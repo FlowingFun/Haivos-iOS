@@ -8,13 +8,14 @@ phones=[d for key,items in json.load(sys.stdin)["devices"].items() if "iOS" in k
 print(next((d for d in phones if d["name"]=="iPhone 16"),phones[0])["udid"])')
 xcodebuild -quiet -project Haivos.xcodeproj -scheme Haivos -configuration Debug \
   -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/DerivedData build
+defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 xcrun simctl boot "$device" || true
 xcrun simctl bootstatus "$device" -b
 xcrun simctl status_bar "$device" override --time "9:41" --batteryLevel 100 || true
 xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimulator/Haivos.app
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 rm -f "$container/Documents/motion-start"
-for page in home havi haviChat agent tools office preferences projects desk login haviReduced dark long haviDark; do
+for page in home havi haviChat agent tools keyboard homeKeyboard office preferences projects desk login haviReduced dark long haviDark; do
     if [[ "$page" = dark ]]; then xcrun simctl ui "$device" appearance dark; fi
     echo "Rendering $page"
     ready="$container/Documents/ready-$page"

@@ -10,6 +10,8 @@
                 if ready {
                     switch page {
                     case "login": SignIn()
+                    case "keyboard":
+                        NavigationStack { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
                     case "agent", "long":
                         NavigationStack {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
@@ -30,7 +32,7 @@
                 api.sample = Self.sample
                 session.demo = api
                 ready = true
-                try? await Task.sleep(for: .seconds(3))
+                try? await Task.sleep(for: .seconds(page == "keyboard" || page == "homeKeyboard" ? 7 : 3))
                 let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                 try? Data().write(to: folder.appendingPathComponent("ready-" + page))
             }

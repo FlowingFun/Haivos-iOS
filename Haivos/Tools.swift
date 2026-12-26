@@ -22,7 +22,7 @@ struct Tools: View {
                         entry.screen
                     } label: {
                         ToolTile(title: entry.rawValue, icon: entry.symbol, color: tone(entry), pinned: entry == pinned)
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(GlassTile(radius: 20))
                         .contextMenu {
                             Button(
                                 entry == pinned ? "从标签栏移除" : "固定到标签栏",
@@ -40,7 +40,10 @@ struct Tools: View {
             if !query.isEmpty && !shortcuts.contains(where: { $0.rawValue.localizedCaseInsensitiveContains(query) }) {
                 ContentUnavailableView.search(text: query)
             }
-        }.navigationTitle("工具")
+        }.background(
+            LinearGradient(colors: [Color.inset, Color.paper], startPoint: .topLeading, endPoint: .bottomTrailing)
+                .ignoresSafeArea()
+        ).navigationTitle("工具")
             .searchable(text: $query, prompt: "查找工具")
             .sensoryFeedback(.selection, trigger: pinned)
             .confirmationDialog(
@@ -63,17 +66,10 @@ struct Tools: View {
 
     func tone(_ item: Shortcut) -> Color {
         switch item {
-        case .projects: .orange
-        case .office: .blue
-        case .extensions: .purple
-        case .models: .indigo
-        case .memories: .pink
-        case .computers: .indigo
-        case .library: .teal
-        case .schedule: .orange
-        case .results: .purple
-        case .workbook: .green
-        case .none: .secondary
+        case .projects, .computers, .library, .workbook: .ocean
+        case .office, .models, .extensions, .results: .adaptive(0x655799, 0xbcb2ef)
+        case .memories, .schedule: .adaptive(0x34787e, 0x8ccbd1)
+        case .none: .subtext
         }
     }
 }
@@ -88,16 +84,15 @@ private struct ToolTile: View {
             HStack {
                 Glyph(symbol: icon, color: color, size: 40)
                 Spacer()
-                if pinned { Image(systemName: "pin.fill").foregroundStyle(.secondary).accessibilityLabel("已固定") }
+                if pinned { Image(systemName: "pin.fill").foregroundStyle(Color.subtext).accessibilityLabel("已固定") }
             }
             HStack {
                 Text(title).font(.headline)
                 Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary).font(.caption.bold())
+                Image(systemName: "chevron.right").foregroundStyle(Color.quiet).font(.caption.bold())
             }
         }.padding(.horizontal, 15).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.mist.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
-            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.quaternary, lineWidth: 0.5))
+
     }
 }
 
@@ -118,7 +113,7 @@ struct Devices: View {
                     } label: {
                         Label(device.name.string, systemImage: "desktopcomputer")
                         Spacer()
-                        Text(device.online.flag ? "在线" : "离线").foregroundStyle(.secondary)
+                        Text(device.online.flag ? "在线" : "离线").foregroundStyle(Color.subtext)
                     }.disabled(!device.online.flag).swipeActions(allowsFullSwipe: false) {
                         Button("解除绑定", role: .destructive) { confirm = device }
                     }
@@ -289,10 +284,10 @@ struct Management: View {
                         Text(item.name.string).font(.headline)
                         if kind == .library {
                             Text("\(item.wiki_page_count.number) 篇文档 · \(item.raw_file_count.number) 份资料")
-                                .foregroundStyle(.secondary).font(.caption)
+                                .foregroundStyle(Color.subtext).font(.caption)
                         } else {
                             Text((item.enabled.flag ? "已启用" : "已暂停") + "  " + item.next_fire_at.string).font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color.subtext)
                         }
                     }.padding(.vertical, 5)
                 }
@@ -357,7 +352,7 @@ struct Editor: View {
                         DatePicker(
                             "运行时间", selection: $time,
                             displayedComponents: rule < 2 ? [.hourAndMinute] : [.date, .hourAndMinute])
-                        Text(TimeZone.current.identifier).foregroundStyle(.secondary)
+                        Text(TimeZone.current.identifier).foregroundStyle(Color.subtext)
                     }
                 }
                 if !error.isEmpty { Notice(error) }
@@ -474,7 +469,7 @@ struct SchedulePage: View {
                 }
             }
             Section("最近执行") {
-                if runs.isEmpty && !busy { Text("还没有执行记录").foregroundStyle(.secondary) }
+                if runs.isEmpty && !busy { Text("还没有执行记录").foregroundStyle(Color.subtext) }
                 ForEach(runs) { row in
                     if manager.device.isEmpty {
                         NavigationLink {
@@ -484,7 +479,7 @@ struct SchedulePage: View {
                                 HStack {
                                     StatusPill(status: row.status.string)
                                     Spacer()
-                                    Text(row.shortDate).font(.caption).foregroundStyle(.secondary)
+                                    Text(row.shortDate).font(.caption).foregroundStyle(Color.subtext)
                                 }
                                 let summary = row.result_summary.string.or(
                                     row.failure_reason.string.or(row.human_reason.string))

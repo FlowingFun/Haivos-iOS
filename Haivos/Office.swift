@@ -32,7 +32,7 @@ struct OfficeHub: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(OfficeJob.label(kind)).font(.headline)
                                 Text(kind == "docx" ? "按字段填入内容" : (kind == "pptx" ? "按标题和要点生成幻灯片" : "按列排序或分组汇总"))
-                                    .foregroundStyle(.secondary).font(.subheadline)
+                                    .foregroundStyle(Color.subtext).font(.subheadline)
                             }
                         }.padding(.vertical, 6)
                     }
@@ -200,7 +200,7 @@ private struct OutputEditor: View {
         } else {
             if kind == "pptx" { Stepper("版式编号 \(item.layout)", value: $item.layout, in: 0...63) }
             Text(kind == "docx" ? "每行一个字段，例如 name=陈晨。" : "每行一页，用 | 分隔标题与要点，例如 计划 | 调研 | 验收。")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(Color.subtext)
             TextField(kind == "docx" ? "字段名=内容" : "标题 | 要点", text: $item.specification, axis: .vertical)
                 .lineLimit(4...15).textInputAutocapitalization(.never).autocorrectionDisabled()
         }
@@ -232,7 +232,7 @@ private struct OfficeEvents: View {
                         Text(
                             "每 \(row.interval_minutes.number) 分钟 · "
                                 + String(row.next_at.string.prefix(16)).replacingOccurrences(of: "T", with: " ")
-                        ).font(.caption).foregroundStyle(.secondary)
+                        ).font(.caption).foregroundStyle(Color.subtext)
                     }
                 }
             }
@@ -270,7 +270,7 @@ struct WriteDestination: View {
         RemoteList(path: "/assistant/document-targets") { data in
             Section("写入位置") {
                 TextField("文件名", text: $filename)
-                if data.items.isEmpty { Text("服务端尚未配置文档位置。").foregroundStyle(.secondary) }
+                if data.items.isEmpty { Text("服务端尚未配置文档位置。").foregroundStyle(Color.subtext) }
                 ForEach(data.items, id: \.kind.string) { target in
                     Button(target[dynamicMember: "label"].string.or(target.kind.string)) { prepare(target) }.disabled(
                         busy || filename.trimmed.isEmpty)

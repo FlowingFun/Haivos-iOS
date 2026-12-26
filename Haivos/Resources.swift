@@ -53,7 +53,7 @@ struct ProfilePage: View {
                             Text(usage.range_start.string)
                             Spacer()
                             Text(usage.range_end.string)
-                        }.font(.caption).foregroundStyle(.secondary)
+                        }.font(.caption).foregroundStyle(Color.subtext)
                     }.padding(.vertical, 8)
                     LabeledContent("输入", value: usage.prompt_tokens.number.formatted())
                     LabeledContent("输出", value: usage.completion_tokens.number.formatted())
@@ -122,7 +122,7 @@ struct ModelDirectory: View {
                     Label(item.display.string.or(item.id), systemImage: "cpu")
                 }
             }
-            Section { Text("在会话输入栏选择模型。供应商和凭据由桌面端管理。").font(.footnote).foregroundStyle(.secondary) }
+            Section { Text("在会话输入栏选择模型。供应商和凭据由桌面端管理。").font(.footnote).foregroundStyle(Color.subtext) }
         }.searchable(text: $query, prompt: "名称或提供方").navigationTitle("可用模型")
     }
 }
@@ -240,13 +240,13 @@ struct ToolSelection: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(item.displayTitle).font(.headline)
-                            Text(item.description.string).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                            Text(item.description.string).font(.caption).foregroundStyle(Color.subtext).lineLimit(3)
                         }
                         Spacer()
                         Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(
                             on ? Color.blue : Color.secondary)
                     }
-                }.buttonStyle(.plain)
+                }.buttonStyle(GlassPress())
             }
         }.navigationTitle("本次使用的扩展").searchable(text: $search)
     }

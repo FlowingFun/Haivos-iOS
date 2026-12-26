@@ -30,7 +30,7 @@ struct HaviPortrait: View {
                 } label: {
                     portrait.contentShape(Rectangle())
                 }
-                .accessibilityLabel("和 Havi 打招呼").buttonStyle(.plain)
+                .accessibilityLabel("和 Havi 打招呼").buttonStyle(GlassPress())
                 .sensoryFeedback(.selection, trigger: touches)
             } else {
                 portrait.accessibilityHidden(true)

@@ -53,9 +53,9 @@ struct WebHandoff: View {
                             controls
                         } else {
                             Text(current.canTake ? "这是云端网页。请核对网址，只在可信服务上操作。登录状态可能保存在云端。" : "另一台设备正在操作，请在原设备交还网页。")
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(Color.subtext)
                             if current.canTake {
-                                Button("接管网页") { perform("take") }.buttonStyle(.borderedProminent).disabled(busy)
+                                Button("接管网页") { perform("take") }.glassButton(primary: true).disabled(busy)
                             }
                         }
                     } else {
@@ -119,8 +119,8 @@ struct WebHandoff: View {
                     Button("向下滚动") { perform("scroll", ["delta_y": 550]) }
                 }.font(.callout).padding(.vertical, 5)
             }.scrollIndicators(.hidden)
-            Button("交还网页并继续任务") { perform("return") }.buttonStyle(.borderedProminent)
-            Text("关闭页面不会自动交还。输入会发送至云端网页。").font(.caption).foregroundStyle(.secondary)
+            Button("交还网页并继续任务") { perform("return") }.glassButton(primary: true)
+            Text("关闭页面不会自动交还。输入会发送至云端网页。").font(.caption).foregroundStyle(Color.subtext)
         }.disabled(busy)
     }
 

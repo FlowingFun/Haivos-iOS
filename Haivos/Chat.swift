@@ -21,6 +21,11 @@ struct Chat: View {
         _follow = State(initialValue: anchor.isEmpty)
     }
 
+    init(continuing model: ChatModel) {
+        _model = State(initialValue: model)
+        _target = State(initialValue: "")
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             if !model.error.isEmpty {
@@ -31,6 +36,61 @@ struct Chat: View {
                 }.padding()
             }
             transcript
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .safeAreaInset(edge: .bottom, spacing: 0) { composerDock }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .tabBar)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 4) {
+                        if model.room.channel == .havi {
+                            HaviPortrait(size: 34, listening: typing || !model.run.isEmpty)
+                        }
+                        VStack {
+                            Text(model.room.title.or(model.room.channel.label)).font(.headline).lineLimit(1)
+                            if !model.room.context.isEmpty {
+                                Text(model.room.context).font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
+                            }
+                        }
+                    }
+                }
+                if model.room.channel == .cloud && !model.room.id.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        NavigationLink {
+                            ConversationDesk(room: model.room)
+                        } label: {
+                            Label("工作台", systemImage: "sidebar.right")
+                        }
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("刷新", systemImage: "arrow.clockwise") { model.reload += 1 }
+                }
+            }
+            .task(id: "\(phase)-\(model.reload)") {
+                guard phase == .active else { return }
+                model.configure(session.api, account: session.account, cache: session.history)
+                if model.room.id.isEmpty && model.reload == 0 && !model.sending { typing = true }
+                await model.watch()
+            }
+            .onDisappear {
+                model.save()
+                if let account = model.account, session.account?.token == account.token && model.writable {
+                    session.history.remember(model.room, timeline: model.timeline, before: model.before)
+                }
+            }
+            .task(id: model.draft.text) {
+                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                if !model.sending { model.save() }
+            }
+            .onChange(of: phase) { if phase == .background { model.save() } }
+            .sheet(isPresented: $options) { ModelOptions(model: model) }
+            .navigationDestination(item: $model.forked) { Chat(room: $0) }
+    }
+
+    private var composerDock: some View {
+        VStack(spacing: 0) {
             if !model.warning.isEmpty {
                 HStack {
                     Notice(model.warning)
@@ -75,60 +135,14 @@ struct Chat: View {
                     model.send()
                 }
             }
-        }
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                HStack(spacing: 4) {
-                    if model.room.channel == .havi { HaviPortrait(size: 34, listening: typing || !model.run.isEmpty) }
-                    VStack {
-                        Text(model.room.title.or(model.room.channel.label)).font(.headline).lineLimit(1)
-                        if !model.room.context.isEmpty {
-                            Text(model.room.context).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                }
-            }
-            if model.room.channel == .cloud && !model.room.id.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        ConversationDesk(room: model.room)
-                    } label: {
-                        Label("工作台", systemImage: "sidebar.right")
-                    }
-                }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("刷新", systemImage: "arrow.clockwise") { model.reload += 1 }
-            }
-        }
-        .task(id: "\(phase)-\(model.reload)") {
-            guard phase == .active else { return }
-            model.configure(session.api, account: session.account, cache: session.history)
-            if model.room.id.isEmpty && model.reload == 0 { typing = true }
-            await model.watch()
-        }
-        .onDisappear {
-            model.save()
-            if let account = model.account, session.account?.token == account.token && model.writable {
-                session.history.remember(model.room, timeline: model.timeline, before: model.before)
-            }
-        }
-        .task(id: model.draft.text) {
-            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
-            if !model.sending { model.save() }
-        }
-        .onChange(of: phase) { if phase == .background { model.save() } }
-        .sheet(isPresented: $options) { ModelOptions(model: model) }
-        .navigationDestination(item: $model.forked) { Chat(room: $0) }
+        }.frame(maxWidth: .infinity)
     }
 
     var transcript: some View {
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 19) {
-                    if locating { Text("正在定位消息…").font(.footnote).foregroundStyle(.secondary) }
+                    if locating { Text("正在定位消息…").font(.footnote).foregroundStyle(Color.subtext) }
                     if model.loading { ProgressView().frame(maxWidth: .infinity) }
                     if !model.before.isEmpty {
                         Button(model.fetching ? "正在读取" : "更早的记录") {
@@ -152,7 +166,7 @@ struct Chat: View {
                             Text(model.room.channel == .workbook ? "上传工作簿，描述处理要求" : "把任务交给 " + model.room.channel.label)
                                 .font(.title3.bold())
                             if model.room.channel == .havi {
-                                Text("聊聊想法，或交给我一件需要跟进的事。").foregroundStyle(.secondary).font(.subheadline)
+                                Text("聊聊想法，或交给我一件需要跟进的事。").foregroundStyle(Color.subtext).font(.subheadline)
                                 HaviSuggestions { example in
                                     model.draft.text = example
                                     typing = true
@@ -194,7 +208,7 @@ struct Chat: View {
                             follow = true
                             reader.scrollTo("bottom")
                         }
-                        .labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle).padding()
+                        .labelStyle(.iconOnly).glassButton().buttonBorderShape(.circle).padding()
                     }
                 }
         }
@@ -249,13 +263,12 @@ private struct HaviSuggestions: View {
                     choose(item.0)
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: item.1).foregroundStyle(.secondary).frame(width: 22)
+                        Image(systemName: item.1).foregroundStyle(Color.subtext).frame(width: 22)
                         Text(item.0).font(.subheadline.weight(.medium))
                         Spacer(minLength: 4)
-                        Image(systemName: "arrow.up.left").font(.footnote).foregroundStyle(.tertiary)
-                    }.padding(.horizontal, 16).frame(minHeight: 48).background(
-                        Color.mist.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
-                }.buttonStyle(.plain)
+                        Image(systemName: "arrow.up.left").font(.footnote).foregroundStyle(Color.quiet)
+                    }.padding(.horizontal, 16).frame(minHeight: 48)
+                }.buttonStyle(GlassTile(radius: 16))
             }
         }.frame(maxWidth: 295).padding(.top, 15)
     }
@@ -286,8 +299,8 @@ struct Composer: View {
     @State private var picking = false
     @State private var camera = false
     @State private var processing = false
-    @AppStorage("accent") private var accent = "默认"
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var picker = false
     private var formats: [String] {
@@ -369,7 +382,7 @@ struct Composer: View {
                                 model.selectedTools.removeAll { $0.id == tool.id }
                             }
                         }
-                    }.font(.caption).buttonStyle(.bordered).disabled(locked)
+                    }.font(.caption).glassButton().disabled(locked)
                 }.scrollIndicators(.hidden)
             }
             if let sheet = model.sheet {
@@ -378,9 +391,14 @@ struct Composer: View {
             if !model.draft.reply.isEmpty { Button("正在补充信息，点此取消") { model.draft.reply = "" }.disabled(locked) }
             HStack(spacing: 0) {
                 if compact { attachments }
-                TextField(model.run.isEmpty ? "输入任务或消息" : "补充说明…", text: $model.draft.text, axis: .vertical)
-                    .lineLimit(1...7).focused(typing).padding(.horizontal, 8).padding(.top, compact ? 0 : 6).disabled(
-                        locked)
+                TextField(
+                    "消息", text: $model.draft.text,
+                    prompt: Text(model.run.isEmpty ? "输入任务或消息" : "补充说明…").foregroundColor(.quiet), axis: .vertical
+                )
+                .foregroundStyle(Color.ink).lineLimit(1...(heightClass == .compact ? 2 : 5)).focused(typing).padding(
+                    .horizontal, 8
+                ).padding(.top, compact ? 0 : 6).disabled(
+                    locked)
                 if compact { settings }
             }.frame(minHeight: compact ? 44 : 24)
             if !compact {
@@ -393,26 +411,19 @@ struct Composer: View {
                             typing.wrappedValue = false
                         } label: {
                             Image(systemName: "keyboard.chevron.compact.down").frame(width: 44, height: 44)
-                        }.foregroundStyle(.secondary).accessibilityLabel("收起键盘")
+                        }.foregroundStyle(Color.subtext).accessibilityLabel("收起键盘")
                     }
                     if model.sending || processing {
                         ProgressView().padding(9)
                     } else {
-                        Button(action: send) {
-                            Image(systemName: "arrow.up").font(.headline.bold()).foregroundStyle(.white)
-                                .frame(width: 40, height: 40).background(
-                                    canSend ? Palette.fill(accent) : Color.secondary.opacity(0.4), in: Circle()
-                                )
-                                .frame(width: 44, height: 44)
-                        }.accessibilityLabel("发送").disabled(!canSend)
-                            .keyboardShortcut(.return, modifiers: .command)
+                        GlassSend(enabled: canSend, send: send)
                     }
                 }
             }
         }.padding(.horizontal, compact ? 6 : 10).padding(.vertical, compact ? 4 : 9)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: compact)
-            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 26))
-            .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.quaternary))
+            .glassPanel(compact ? 29 : 26)
+            .buttonStyle(GlassPress(radius: 22))
             .frame(maxWidth: 760).padding(.horizontal, 13).padding(.vertical, 8)
             .sensoryFeedback(.selection, trigger: model.files.count)
             .photosPicker(

@@ -18,7 +18,7 @@ struct WorkspaceNotes: View {
                     edit = note
                 } label: {
                     Text(note.text.string).reading().padding(.vertical, 4)
-                }.buttonStyle(.plain).swipeActions(allowsFullSwipe: false) {
+                }.buttonStyle(GlassPress()).swipeActions(allowsFullSwipe: false) {
                     Button("忘记", role: .destructive) { remove = note }
                 }
             }
@@ -144,7 +144,7 @@ private struct MatterPage: View {
                     } label: {
                         entry(item)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(GlassPress())
                     .swipeActions(allowsFullSwipe: false) { Button("移除", role: .destructive) { removing = item } }
                 }
                 Button("根据关联内容整理草稿", systemImage: "doc.text") {
@@ -188,7 +188,7 @@ private struct MatterPage: View {
     func entry(_ value: JSON) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(["questions": "待确认", "decisions": "决定", "status": "进展"][value.section.string] ?? "进展").font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.subtext)
             Text(value.text.string)
         }
     }

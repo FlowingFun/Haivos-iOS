@@ -2,17 +2,77 @@ import SwiftUI
 
 struct Home: View {
     @Environment(Session.self) var session
-    @AppStorage("accent") private var accent = "默认"
     @State private var index = HomeIndex()
     @State private var projects = [JSON]()
     @State private var error = ""
     @State private var loading = true
     @State private var filter = false
     @State private var target: Room?
-    @State private var prompt = ""
+    @State private var compose = ChatModel(room: Room(channel: .cloud), initial: "")
+    @State private var submitted: ChatModel?
+    @State private var showNew = false
+    @State private var options = false
+    @FocusState private var typing: Bool
     @Environment(\.scenePhase) var phase
     var active: Int { index.running.count }
     var body: some View {
+        dashboard.scrollDismissesKeyboard(.interactively)
+            .background(HomeBackdrop())
+            .safeAreaInset(edge: .bottom, spacing: 0) { dock }
+            .refreshable { await load() }
+            .sensoryFeedback(.selection, trigger: filter)
+            .task(id: phase) {
+                while phase == .active && !Task.isCancelled {
+                    await load()
+                    do { try await Task.sleep(for: .seconds(active == 0 ? 30 : 8)) } catch { break }
+                }
+            }
+            .navigationTitle("Haivos").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        Directory()
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                    }.accessibilityLabel("搜索会话")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        Preferences()
+                    } label: {
+                        Image(systemName: "person.crop.circle").font(.title2)
+                    }.accessibilityLabel("设置")
+                }
+            }.navigationDestination(item: $target) { Chat(room: $0) }
+            .navigationDestination(isPresented: $showNew) {
+                if let submitted { Chat(continuing: submitted) }
+            }
+            .sheet(isPresented: $options) { ModelOptions(model: compose) }
+            .onAppear { prepare() }
+            #if DEBUG
+                .task {
+                    if ProcessInfo.processInfo.environment["GALLERY"] == "homeKeyboard" {
+                        do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
+                        suggest("帮我调研以下主题，列出对比和参考来源：")
+                    }
+                }
+            #endif
+            .onDisappear { if !compose.sending { compose.save() } }
+            .onChange(of: phase) { if phase == .background { compose.save() } }
+            .onChange(of: compose.room.id) { if !showNew { prepare() } }
+            .onChange(of: showNew) {
+                if !showNew {
+                    prepare()
+                    submitted = nil
+                }
+            }
+            .task(id: compose.draft.text) {
+                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                if !compose.sending && compose.room.id.isEmpty { compose.save() }
+            }
+    }
+
+    private var dashboard: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 23) {
                 hero
@@ -23,7 +83,7 @@ struct Home: View {
                         Projects(creating: true)
                     } label: {
                         Image(systemName: "plus").frame(width: 38, height: 36)
-                    }.accessibilityLabel("新建项目")
+                    }.buttonStyle(GlassTile(radius: 19)).accessibilityLabel("新建项目")
                     NavigationLink {
                         Projects()
                     } label: {
@@ -52,10 +112,11 @@ struct Home: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 6) {
                                     HStack {
-                                        Image(systemName: "folder.fill").foregroundStyle(.orange.gradient).font(.title3)
+                                        Image(systemName: "folder.fill").foregroundStyle(Color.ocean.gradient).font(
+                                            .title3)
                                         Spacer()
                                         if !item.source.missing {
-                                            Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary)
+                                            Image(systemName: "arrow.triangle.branch").foregroundStyle(Color.subtext)
                                         }
                                     }.padding(.bottom, 4)
                                     Text(item.name.string).font(.headline).lineLimit(1)
@@ -64,10 +125,10 @@ struct Home: View {
                                             ? statusName(item.source.status.string)
                                             : "\(index.countByProject[item.id, default: 0]) 个会话"
                                     )
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                    .font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
                                 }.padding(15).frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Color.mist.opacity(0.78), in: RoundedRectangle(cornerRadius: 20))
-                            }.buttonStyle(.plain)
+                                    .background(Color.paper.opacity(0.30), in: RoundedRectangle(cornerRadius: 20))
+                            }.buttonStyle(GlassTile(radius: 20))
                         }
                     }.padding(.top, -12)
                 }
@@ -81,52 +142,64 @@ struct Home: View {
                         Directory()
                     } label: {
                         Image(systemName: "clock.arrow.circlepath").frame(width: 35, height: 36)
-                    }.accessibilityLabel("历史会话")
+                    }.buttonStyle(GlassTile(radius: 18)).accessibilityLabel("历史会话")
                 }
                 if !error.isEmpty { Notice(error) }
                 if loading { ProgressView().frame(maxWidth: .infinity) }
                 if !loading && index.recent.isEmpty && error.isEmpty {
                     Label("发送第一项任务后，进展会显示在这里。", systemImage: "tray")
-                        .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                        .font(.callout).foregroundStyle(Color.subtext).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 LazyVStack(spacing: 0) {
                     ForEach((filter ? index.running : index.recent).prefix(12)) { item in
                         Button {
-                            open(
-                                Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
-                            )
+                            typing = false
+                            target = Room(
+                                channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
                         } label: {
                             RoomRow(item: item, detail: projectName(item)).padding(.vertical, 13)
-                        }.buttonStyle(.plain)
+                        }.buttonStyle(GlassPress())
                         Divider()
                     }
                 }.padding(.top, -12)
             }.frame(maxWidth: 760).padding(.horizontal, 20).padding(.bottom, 28).frame(maxWidth: .infinity)
-        }.refreshable { await load() }
-            .sensoryFeedback(.selection, trigger: filter)
-            .task(id: phase) {
-                while phase == .active && !Task.isCancelled {
-                    await load()
-                    do { try await Task.sleep(for: .seconds(active == 0 ? 30 : 8)) } catch { break }
-                }
+        }
+    }
+
+    private var dock: some View {
+        VStack(spacing: 4) {
+            if !compose.warning.isEmpty { Notice(compose.warning).padding(.horizontal) }
+            if !compose.draft.pending.isEmpty && !compose.sending {
+                Button("核对上次发送的消息") {
+                    submitted = compose
+                    showNew = true
+                }.glassButton()
             }
-            .navigationTitle("Haivos").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink {
-                        Directory()
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                    }.accessibilityLabel("搜索会话")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        Preferences()
-                    } label: {
-                        Image(systemName: "person.crop.circle").font(.title2)
-                    }.accessibilityLabel("设置")
-                }
-            }.navigationDestination(item: $target) { Chat(room: $0, initial: prompt) }
+            Composer(model: compose, typing: $typing, options: $options) {
+                guard !compose.sending && compose.draft.pending.isEmpty else { return }
+                typing = false
+                submitted = compose
+                compose.send()
+                showNew = true
+            }
+        }.frame(maxWidth: .infinity)
+    }
+
+    private func prepare() {
+        guard !showNew else { return }
+        if !compose.room.id.isEmpty { compose = ChatModel(room: Room(channel: .cloud), initial: "") }
+        compose.configure(session.api, account: session.account)
+        compose.writable = true
+    }
+
+    private func suggest(_ text: String) {
+        guard !compose.sending && compose.draft.pending.isEmpty else { return }
+        if compose.draft.text.trimmed.isEmpty {
+            compose.draft.text = text
+        } else {
+            compose.draft.text = text + compose.draft.text
+        }
+        typing = true
     }
 
     var greeting: String {
@@ -144,57 +217,36 @@ struct Home: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(greeting).font(.title.bold())
                     Text(active == 0 ? "今天想完成什么？" : "有 \(active) 个任务正在执行").font(.subheadline).foregroundStyle(
-                        .secondary)
+                        Color.subtext)
                 }
                 Spacer()
                 Emblem(size: 74).padding(-4)
             }
-            Button {
-                open(Room(channel: .cloud))
-            } label: {
-                HStack {
-                    Text("描述一项任务…").foregroundStyle(.secondary)
-                    Spacer()
-                    Image(systemName: "arrow.up").font(.headline.bold()).foregroundStyle(.white).frame(
-                        width: 35, height: 35
-                    )
-                    .background(Palette.fill(accent).gradient, in: Circle())
-                }.padding(.leading, 16).padding(10).background(
-                    Color.paper.opacity(0.95), in: RoundedRectangle(cornerRadius: 18))
-            }.buttonStyle(.plain)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 20) { quickActions }
-                VStack(spacing: 14) { quickActions }
-            }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity)
-        }.padding(19).background(
-            LinearGradient(
-                colors: [.indigo.opacity(0.115), .blue.opacity(0.07), .orange.opacity(0.10)],
-                startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 27))
+                HStack(spacing: 12) { quickActions }
+                VStack(spacing: 10) { quickActions }
+            }.font(.subheadline.weight(.medium)).buttonStyle(GlassTile(radius: 22))
+        }.padding(.top, 6)
     }
 
     @ViewBuilder var quickActions: some View {
         Button {
-            open(Room(channel: .cloud), "帮我调研以下主题，列出对比和参考来源：")
+            suggest("帮我调研以下主题，列出对比和参考来源：")
         } label: {
-            Label("调研", systemImage: "globe")
+            Label("调研", systemImage: "globe").frame(maxWidth: .infinity, minHeight: 44)
         }
         Button {
-            open(Room(channel: .cloud), "整理以下材料，提炼结论和行动项：")
+            suggest("整理以下材料，提炼结论和行动项：")
         } label: {
-            Label("整理", systemImage: "doc.text")
+            Label("整理", systemImage: "doc.text").frame(maxWidth: .infinity, minHeight: 44)
         }
         Button {
-            open(Room(channel: .cloud), "请制定一个分步骤的计划，目标是：")
+            suggest("请制定一个分步骤的计划，目标是：")
         } label: {
-            Label("计划", systemImage: "checklist")
+            Label("计划", systemImage: "checklist").frame(maxWidth: .infinity, minHeight: 44)
         }
     }
 
-    func open(_ room: Room, _ text: String = "") {
-        prompt = text
-        target = room
-    }
     func projectName(_ item: JSON) -> String {
         index.nameByProject[item.project_id.string] ?? item.project_name.string
     }
@@ -220,6 +272,16 @@ struct Home: View {
     }
 }
 
+private struct HomeBackdrop: View {
+    var body: some View {
+        LinearGradient(
+            colors: [Color.adaptive(0xe9f0ff, 0x121a2b), Color.adaptive(0xf7f9fe, 0x0e1118), Color.paper],
+            startPoint: .top, endPoint: .bottom
+        )
+        .ignoresSafeArea()
+    }
+}
+
 struct RoomRow: View {
     let item: JSON
     var detail = ""
@@ -229,16 +291,18 @@ struct RoomRow: View {
                 ProgressView().tint(.blue).frame(width: 34, height: 34).accessibilityLabel("执行中")
             } else {
                 Glyph(
-                    symbol: detail.isEmpty ? "text.alignleft" : "folder", color: detail.isEmpty ? .secondary : .orange,
+                    symbol: detail.isEmpty ? "text.alignleft" : "folder", color: detail.isEmpty ? .secondary : .ocean,
                     size: 34)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title.string.or("新会话")).lineLimit(2).foregroundStyle(.primary)
-                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(Color.subtext) }
             }
             Spacer()
-            if !item.shortDate.isEmpty { Text(item.shortDate).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            if !item.shortDate.isEmpty {
+                Text(item.shortDate).font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
+            }
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Color.quiet)
         }.contentShape(Rectangle())
     }
 }
@@ -292,7 +356,7 @@ struct Directory: View {
                         title: "还没有会话", detail: device.isEmpty ? "新建会话后，记录会保存在这里。" : "请先在电脑端新建会话。",
                         symbol: "text.bubble")
                 } else {
-                    Text("没有匹配的标题").foregroundStyle(.secondary)
+                    Text("没有匹配的标题").foregroundStyle(Color.subtext)
                 }
             }
             ForEach(results) { row in
@@ -305,7 +369,7 @@ struct Directory: View {
                     VStack(alignment: .leading) {
                         Text(row.title.string.or("新会话"))
                         if !row.project_name.string.isEmpty {
-                            Text(row.project_name.string).font(.caption).foregroundStyle(.secondary)
+                            Text(row.project_name.string).font(.caption).foregroundStyle(Color.subtext)
                         }
                     }
                 }.swipeActions(allowsFullSwipe: false) {
@@ -411,7 +475,7 @@ struct Projects: View {
                             Text(
                                 row.source.full_name.string + " · " + row.source.branch.string + " · "
                                     + statusName(row.source.status.string)
-                            ).font(.caption).foregroundStyle(.secondary)
+                            ).font(.caption).foregroundStyle(Color.subtext)
                             Notice(row.source.error.string)
                         }
                     }
@@ -429,7 +493,7 @@ struct Projects: View {
                     }
                 }
             }
-            if !busy && rows.isEmpty { Text("还没有项目，点右上角新建。").foregroundStyle(.secondary) }
+            if !busy && rows.isEmpty { Text("还没有项目，点右上角新建。").foregroundStyle(Color.subtext) }
         }.navigationTitle("项目").searchable(text: $query)
             .toolbar { Button("新建", systemImage: "plus") { creating = true }.disabled(busy) }
             .sheet(isPresented: $importing, onDismiss: { Task { await load() } }) { ImportRepository() }
@@ -472,14 +536,14 @@ private struct MessageHits: View {
     var body: some View {
         Section("消息内容") {
             if query.unicodeScalars.count > 200 {
-                Text("全文搜索最多支持 200 个字符。").foregroundStyle(.secondary)
+                Text("全文搜索最多支持 200 个字符。").foregroundStyle(Color.subtext)
             } else if last != query {
                 ProgressView()
             } else if !error.isEmpty {
                 Notice(error)
             } else {
                 let matches = hits.filter { allowed?.contains($0.conversation_id.string) ?? true }
-                if matches.isEmpty { Text("未找到相关消息").foregroundStyle(.secondary) }
+                if matches.isEmpty { Text("未找到相关消息").foregroundStyle(Color.subtext) }
                 ForEach(Array(matches.enumerated()), id: \.offset) { _, hit in
                     NavigationLink {
                         Chat(
@@ -488,7 +552,8 @@ private struct MessageHits: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(hit.title.string.or("新会话")).font(.subheadline.weight(.semibold))
-                            Text(verbatim: hit.excerpt.string).font(.callout).foregroundStyle(.secondary).lineLimit(4)
+                            Text(verbatim: hit.excerpt.string).font(.callout).foregroundStyle(Color.subtext).lineLimit(
+                                4)
                         }.padding(.vertical, 3)
                     }
                 }

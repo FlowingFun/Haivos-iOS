@@ -51,7 +51,7 @@ struct KnowledgeCare: View {
                 .disabled(busy || running)
             }
             Section("整理记录") {
-                if response.runs.items.isEmpty { Text("暂无记录").foregroundStyle(.secondary) }
+                if response.runs.items.isEmpty { Text("暂无记录").foregroundStyle(Color.subtext) }
                 ForEach(response.runs.items) { run in
                     DisclosureGroup {
                         if !run.conversation_id.string.isEmpty {
@@ -69,7 +69,7 @@ struct KnowledgeCare: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(run.action.string == "lint" ? "检查" : "整理资料")
-                                Text(run.shortDate).font(.caption).foregroundStyle(.secondary)
+                                Text(run.shortDate).font(.caption).foregroundStyle(Color.subtext)
                             }
                             Spacer()
                             StatusPill(status: run.status.string)
@@ -141,7 +141,7 @@ struct KnowledgeLinks: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(node.title.string.or(path))
-                            Text("引用 \(links.count) · 被引用 \(refs.count)").font(.caption).foregroundStyle(.secondary)
+                            Text("引用 \(links.count) · 被引用 \(refs.count)").font(.caption).foregroundStyle(Color.subtext)
                         }
                     }
                 }

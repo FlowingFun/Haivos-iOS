@@ -48,14 +48,14 @@ struct Reports: View {
             }
             ForEach(updates) { item in
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(item.created_at.string).foregroundStyle(.secondary).font(.caption)
+                    Text(item.created_at.string).foregroundStyle(Color.subtext).font(.caption)
                     RichText(item.content.string)
                     ReportLink(item: item)
                 }.padding(.vertical, 5)
             }
             if next > 0 { Button("更多进展") { Task { await load(next) } }.disabled(busy) }
             if busy { ProgressView() }
-            if !busy && updates.isEmpty { Text("暂无进展").foregroundStyle(.secondary) }
+            if !busy && updates.isEmpty { Text("暂无进展").foregroundStyle(Color.subtext) }
         }.task(id: selected) {
             read = false
             updates = []
@@ -87,7 +87,7 @@ struct References: View {
             DisclosureGroup("参考来源 · \(summary.sources.items.count)") {
                 ForEach(summary.sources.items, id: \.call_id.string) { item in
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(item.scope.string.or(item.label.string)).foregroundStyle(.secondary)
+                        Text(item.scope.string.or(item.label.string)).foregroundStyle(Color.subtext)
                         if item.status.string != "success" { Notice("未能完整读取") }
                         ForEach(item.itemsFromPage + [item], id: \.url.string) { entry in
                             if let url = URL(string: entry.url.string), ["https", "http"].contains(url.scheme) {

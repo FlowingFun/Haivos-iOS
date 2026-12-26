@@ -19,7 +19,8 @@ struct GitChanges: View {
                     systemImage: "arrow.triangle.branch")
                 if changes.readonly.flag { Label("此工作区只读", systemImage: "lock").font(.footnote) }
                 if !receipt.isEmpty {
-                    Label("已提交 " + String(receipt.prefix(10)), systemImage: "checkmark.circle").foregroundStyle(.green)
+                    Label("已提交 " + String(receipt.prefix(10)), systemImage: "checkmark.circle").foregroundStyle(
+                        Color.positive)
                 }
             }
             if changes.files.items.isEmpty {
@@ -60,7 +61,7 @@ struct GitChanges: View {
                             } label: {
                                 Image(systemName: kind == .staged ? "minus.circle" : "plus.circle")
                                     .font(.title3).frame(width: 34, height: 40)
-                            }.accessibilityLabel(kind == .staged ? "取消暂存" : "暂存").buttonStyle(.borderless).disabled(
+                            }.accessibilityLabel(kind == .staged ? "取消暂存" : "暂存").buttonStyle(GlassPress()).disabled(
                                 busy)
                         }
                         NavigationLink {
@@ -69,7 +70,7 @@ struct GitChanges: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text((path as NSString).lastPathComponent).font(.body.weight(.medium))
                                 Text(path).font(.caption).lineLimit(2).truncationMode(.middle).foregroundStyle(
-                                    .secondary)
+                                    Color.subtext)
                                 if !file.previous_path.string.isEmpty {
                                     Text("原路径 " + file.previous_path.string).font(.caption)
                                 }
@@ -136,7 +137,7 @@ struct BranchComparison: View {
                                         + reply.token.string.escaped, name: file.path.string)
                             } label: {
                                 HStack {
-                                    Text(file.status.string).font(.caption.monospaced()).foregroundStyle(.secondary)
+                                    Text(file.status.string).font(.caption.monospaced()).foregroundStyle(Color.subtext)
                                     Text(file.path.string)
                                 }
                             }
@@ -192,7 +193,7 @@ private struct ReviewBody: View {
                         }
                     }
                 } else if loaded {
-                    Text("改动较大，请切换到原文件或修改后查看全文。").foregroundStyle(.secondary)
+                    Text("改动较大，请切换到原文件或修改后查看全文。").foregroundStyle(Color.subtext)
                 } else {
                     ProgressView()
                 }

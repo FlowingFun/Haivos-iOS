@@ -54,7 +54,7 @@ struct MemoryList: View {
                     DisclosureGroup {
                         Text(info.content.string).textSelection(.enabled)
                         if !item.evidence.quote.string.isEmpty {
-                            Text(item.evidence.quote.string).foregroundStyle(.secondary)
+                            Text(item.evidence.quote.string).foregroundStyle(Color.subtext)
                         }
                         if !havi {
                             NavigationLink("修订历史") {
@@ -71,7 +71,7 @@ struct MemoryList: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(info.title.string.or(item.name.string)).font(.headline)
-                            Text(info.description.string).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                            Text(info.description.string).font(.subheadline).foregroundStyle(Color.subtext).lineLimit(2)
                             if item.expired.flag { Text("已过期").font(.caption) }
                         }.padding(.vertical, 5)
                     }.disabled(busy)
@@ -95,7 +95,7 @@ struct MemoryList: View {
                                 } else {
                                     change("/haivos/memories/" + row.string.escaped + "/allow" + suffix, "POST", [:])
                                 }
-                            }.buttonStyle(.borderless).disabled(busy)
+                            }.buttonStyle(GlassPress()).disabled(busy)
                         }
                     }
                 }

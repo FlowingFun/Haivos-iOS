@@ -127,8 +127,8 @@ struct HaviHub: View {
                 }.disabled(busy || boot.missing)
                 Spacer()
                 Button("已归档", systemImage: "archivebox") { shortcut = .archived }
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }.buttonStyle(.borderless)
+                    .font(.subheadline).foregroundStyle(Color.subtext)
+            }.buttonStyle(GlassPress())
             ForEach(
                 (boot.conversations.items + more).filter { $0.kind.string == "topic" && $0.archived_at.missing }
             ) { topic in
@@ -162,7 +162,7 @@ struct HaviHub: View {
                         HaviPortrait(size: 86, interactive: true)
                         VStack(alignment: .leading, spacing: 6) {
                             Text("你好，我是 Havi").font(.title3.bold())
-                            Text("有想让我跟进的事吗？").font(.subheadline).foregroundStyle(.secondary)
+                            Text("有想让我跟进的事吗？").font(.subheadline).foregroundStyle(Color.subtext)
                         }
                         Spacer(minLength: 0)
                     }
@@ -173,9 +173,8 @@ struct HaviHub: View {
                             Text("与 Havi 对话").font(.headline)
                             Spacer()
                             Image(systemName: "arrow.up.right").font(.body.bold())
-                        }.padding(.horizontal, 17).padding(.vertical, 13).background(
-                            Color.paper.opacity(0.92), in: RoundedRectangle(cornerRadius: 17))
-                    }.buttonStyle(.plain)
+                        }.padding(.horizontal, 17).padding(.vertical, 13)
+                    }.buttonStyle(GlassTile(radius: 17))
                 }.padding(16).background(
                     LinearGradient(
                         colors: [.cyan.opacity(0.10), .indigo.opacity(0.11)], startPoint: .topLeading,
@@ -187,9 +186,9 @@ struct HaviHub: View {
     @ViewBuilder private var shortcuts: some View {
         Section {
             HStack(spacing: 10) {
-                HaviShortcut(selection: $shortcut, mode: .activity, symbol: "checklist", color: .blue)
-                HaviShortcut(selection: $shortcut, mode: .results, symbol: "doc.on.doc", color: .indigo)
-                HaviShortcut(selection: $shortcut, mode: .commitments, symbol: "repeat", color: .orange)
+                HaviShortcut(selection: $shortcut, mode: .activity, symbol: "checklist", color: .ocean)
+                HaviShortcut(selection: $shortcut, mode: .results, symbol: "doc.on.doc", color: .ocean)
+                HaviShortcut(selection: $shortcut, mode: .commitments, symbol: "repeat", color: .ocean)
             }
         }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         Section {
@@ -423,7 +422,7 @@ struct InventoryLabel: View {
             HStack {
                 StatusPill(status: row.status.string)
                 Text(row.created_at.string.prefix(16).replacingOccurrences(of: "T", with: " ")).foregroundStyle(
-                    .secondary)
+                    Color.subtext)
             }.font(.caption)
         }.padding(.vertical, 5)
     }
@@ -640,9 +639,9 @@ private struct HaviShortcut: View {
                 Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(color)
                 Text(mode.rawValue).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
             }.frame(maxWidth: .infinity).padding(.vertical, 14)
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+
                 .contentShape(RoundedRectangle(cornerRadius: 18))
-        }.buttonStyle(.plain)
+        }.buttonStyle(GlassTile(radius: 18))
     }
 }
 
@@ -674,7 +673,7 @@ struct HaviAssignment: View {
                         if schedule == "cron" {
                             TextField("五字段 Cron 表达式", text: $cron)
                             Text("按 \(TimeZone.current.identifier) 执行，至少间隔 15 分钟。").font(.caption).foregroundStyle(
-                                .secondary)
+                                Color.subtext)
                         }
                     }
                 }
@@ -724,7 +723,7 @@ struct VersionHistory: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("版本 \(book ? item.version.number : item[dynamicMember:"number"].number)").font(.headline)
-                        Text(item.shortDate).font(.caption).foregroundStyle(.secondary)
+                        Text(item.shortDate).font(.caption).foregroundStyle(Color.subtext)
                     }
                 }
             }

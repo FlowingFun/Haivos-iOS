@@ -20,7 +20,7 @@ struct RunMetrics: View {
             VStack(alignment: .leading, spacing: 8) {
                 LabeledContent("成功率", value: rate.formatted(.percent.precision(.fractionLength(1))))
                 ProgressView(value: min(rate, 1)).tint(.green)
-                Text("已结束 \(terminal) 次，成功 \(success) 次").font(.caption).foregroundStyle(.secondary)
+                Text("已结束 \(terminal) 次，成功 \(success) 次").font(.caption).foregroundStyle(Color.subtext)
             }
         }
         if let duration = data.average_duration_ms.raw as? Double {
@@ -60,7 +60,7 @@ struct RunDetails: View {
                 HStack {
                     StatusPill(status: run.status.string)
                     Spacer()
-                    Text(run.shortDate).font(.caption).foregroundStyle(.secondary)
+                    Text(run.shortDate).font(.caption).foregroundStyle(Color.subtext)
                 }
                 if !run.result_summary.string.isEmpty { RichText(run.result_summary.string) }
                 if !run.failure_reason.string.isEmpty { Notice(run.failure_reason.string) }

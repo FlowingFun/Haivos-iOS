@@ -51,7 +51,7 @@ struct MessageRow: View {
                     if reading { ProgressView() }
                     if !line.ref.next_offset.missing && !complete && model.room.channel == .cloud && !reading {
                         Button(output.isEmpty ? "读取完整输出" : "继续读取输出") { Task { await loadTool() } }
-                            .buttonStyle(.bordered)
+                            .glassButton()
                     }
                 } label: {
                     Label(line.tool, systemImage: "terminal").font(.subheadline.weight(.medium)).foregroundStyle(
@@ -67,7 +67,8 @@ struct MessageRow: View {
                                 .vertical, 12
                             )
                             .background(
-                                Palette.color(accent).opacity(scheme == .dark ? 0.22 : 0.12),
+                                accent == "默认"
+                                    ? Color.inset : Palette.color(accent).opacity(scheme == .dark ? 0.20 : 0.10),
                                 in: RoundedRectangle(cornerRadius: 19)
                             ).padding(
                                 .leading, 30)
@@ -87,7 +88,7 @@ struct MessageRow: View {
                     Button("补充信息", systemImage: "arrowshape.turn.up.left") {
                         model.sheet = nil
                         model.draft.reply = line.reply
-                    }.buttonStyle(.bordered).disabled(model.sending || !model.draft.pending.isEmpty)
+                    }.glassButton().disabled(model.sending || !model.draft.pending.isEmpty)
                 }
             }
         }.frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
@@ -257,10 +258,10 @@ struct Decision: View {
             if item.kind.string == "browser" {
                 Label("网页需要你登录", systemImage: "globe").font(.headline)
                 if let url = URL(string: item.browser.url.string), let name = url.host {
-                    Text(name).font(.callout).foregroundStyle(.secondary)
+                    Text(name).font(.callout).foregroundStyle(Color.subtext)
                 }
                 Button("查看云端网页") { showPage = true }
-                    .buttonStyle(.borderedProminent)
+                    .glassButton(primary: true)
                     .fullScreenCover(isPresented: $showPage, onDismiss: refresh) {
                         WebHandoff(item: item)
                     }
@@ -272,11 +273,11 @@ struct Decision: View {
                 Text(verbatim: info.arguments.pretty).reading(code: true).textSelection(
                     .enabled)
                 HStack {
-                    Button("拒绝", role: .destructive) { submit(["decision": "deny"]) }.buttonStyle(.bordered)
+                    Button("拒绝", role: .destructive) { submit(["decision": "deny"]) }.glassButton()
                     if item.approval.allow_task.flag {
-                        Button("允许本任务") { submit(["decision": "allow_task"]) }.buttonStyle(.bordered)
+                        Button("允许本任务") { submit(["decision": "allow_task"]) }.glassButton()
                     }
-                    Button("仅允许本次") { submit(["decision": "allow_once"]) }.buttonStyle(.borderedProminent)
+                    Button("仅允许本次") { submit(["decision": "allow_once"]) }.glassButton(primary: true)
                 }
             } else if !questions.isEmpty {
                 ForEach(questions, id: \.question.string) { q in
@@ -298,10 +299,10 @@ struct Decision: View {
                             VStack(alignment: .leading) {
                                 Label(label, systemImage: selected ? "checkmark.circle.fill" : "circle")
                                 if !option.description.string.isEmpty {
-                                    Text(option.description.string).font(.caption).foregroundStyle(.secondary)
+                                    Text(option.description.string).font(.caption).foregroundStyle(Color.subtext)
                                 }
                             }
-                        }.buttonStyle(.borderless)
+                        }.buttonStyle(GlassPress())
                     }
                     TextField(
                         "其他回答", text: Binding(get: { notes[key] ?? "" }, set: { notes[key] = $0 }), axis: .vertical
@@ -310,7 +311,7 @@ struct Decision: View {
                 HStack {
                     Button("取消") { submit(["answers": Fields(), "cancelled": true]) }
                     Button("提交回答") { submit(["answers": answers, "cancelled": false]) }
-                        .buttonStyle(.borderedProminent).disabled(answers.count != questions.count)
+                        .glassButton(primary: true).disabled(answers.count != questions.count)
                 }
             } else {
                 Text("需要在桌面端继续处理。")
@@ -347,7 +348,7 @@ struct FileDiff: View {
                                     let add = row.type.string == "add"
                                     let del = row.type.string == "del"
                                     Text(verbatim: (add ? "+ " : (del ? "− " : "  ")) + row.text.string)
-                                        .foregroundStyle(add ? Color.green : (del ? Color.red : Color.primary))
+                                        .foregroundStyle(add ? Color.positive : (del ? Color.issue : Color.ink))
                                 }
                             }.reading(code: true).textSelection(.enabled)
                         }.frame(maxHeight: 360)
@@ -356,8 +357,8 @@ struct FileDiff: View {
                         HStack {
                             Text(file.file_path.string.or("文件改动")).lineLimit(2)
                             Spacer()
-                            Text("+\(diff.additions.number)").foregroundStyle(.green)
-                            Text("−\(diff.deletions.number)").foregroundStyle(.red)
+                            Text("+\(diff.additions.number)").foregroundStyle(Color.positive)
+                            Text("−\(diff.deletions.number)").foregroundStyle(Color.issue)
                         }.font(.caption.bold())
                     }
                 }
@@ -377,7 +378,7 @@ struct ConversationDocument: View {
     var body: some View {
         VStack(alignment: .leading) {
             Button(file.label.string.or("查看附件"), systemImage: "doc") { open() }
-                .buttonStyle(.bordered).disabled(busy)
+                .glassButton().disabled(busy)
             if busy { ProgressView() }
             Notice(error)
         }.quickLookPreview($preview).onChange(of: preview) {

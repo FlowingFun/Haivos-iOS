@@ -80,6 +80,7 @@ struct HaivosApp: App {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) {
                 _ in session.history.clear()
             }
+            .buttonStyle(GlassPress())
             .tint(Palette.color(accent))
             .environment(
                 \.openURL,
@@ -110,7 +111,7 @@ struct HaivosApp: App {
 }
 
 extension Color {
-    static let brand = Color(uiColor: .label)
+    static let brand = Color.ink
     static let paper = Color(uiColor: .systemBackground)
     static let mist = Color(uiColor: .secondarySystemBackground)
 }
@@ -154,7 +155,11 @@ struct Notice: View {
     init(_ text: String) { self.text = text }
     var body: some View {
         if !text.isEmpty {
-            Label(text, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.orange)
+            Label {
+                Text(text).foregroundStyle(Color.subtext)
+            } icon: {
+                Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.caution)
+            }.font(.callout)
                 .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isStaticText)
         }
     }
@@ -171,7 +176,7 @@ struct ActionButton: View {
                 if busy { ProgressView().tint(.white) }
                 Text(title).font(.headline)
             }.frame(maxWidth: .infinity).padding(.vertical, 7)
-        }.buttonStyle(.borderedProminent).tint(Palette.fill(accent)).buttonBorderShape(.roundedRectangle(radius: 17))
+        }.glassButton(primary: true).tint(Palette.color(accent)).buttonBorderShape(.roundedRectangle(radius: 17))
             .controlSize(.large).disabled(busy)
     }
 }
@@ -191,32 +196,32 @@ struct SignIn: View {
                 Emblem(size: 94).padding(.bottom, -16)
                 VStack(spacing: 7) {
                     Text("Haivos").font(.system(size: 38, weight: .bold, design: .rounded))
-                    Text(register ? "使用邀请码创建账号" : "登录后继续你的工作").foregroundStyle(.secondary)
+                    Text(register ? "使用邀请码创建账号" : "登录后继续你的工作").foregroundStyle(Color.subtext)
                 }
                 VStack(spacing: 0) {
                     HStack {
-                        Image(systemName: "server.rack").frame(width: 26).foregroundStyle(.secondary)
+                        Image(systemName: "server.rack").frame(width: 26).foregroundStyle(Color.subtext)
                         TextField("HTTPS 服务地址", text: $server).keyboardType(.URL).textContentType(.URL)
                     }.frame(minHeight: 58)
                     Divider()
                     HStack {
-                        Image(systemName: "person").frame(width: 26).foregroundStyle(.secondary)
+                        Image(systemName: "person").frame(width: 26).foregroundStyle(Color.subtext)
                         TextField("用户名", text: $user).textContentType(.username)
                     }.frame(minHeight: 58)
                     Divider()
                     HStack {
-                        Image(systemName: "lock").frame(width: 26).foregroundStyle(.secondary)
+                        Image(systemName: "lock").frame(width: 26).foregroundStyle(Color.subtext)
                         SecureField("密码", text: $password).textContentType(register ? .newPassword : .password)
                     }.frame(minHeight: 58)
                     if register {
                         Divider()
                         HStack {
-                            Image(systemName: "ticket").frame(width: 26).foregroundStyle(.secondary)
+                            Image(systemName: "ticket").frame(width: 26).foregroundStyle(Color.subtext)
                             TextField("邀请码", text: $invitation)
                         }.frame(minHeight: 58)
                     }
                 }.textInputAutocapitalization(.never).autocorrectionDisabled()
-                    .padding(.horizontal, 18).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+                    .padding(.horizontal, 18).glassPanel(22)
                     .disabled(busy)
                 if !error.isEmpty { Notice(error) }
                 ActionButton(title: register ? "注册并登录" : "登录", busy: busy) {
@@ -267,7 +272,7 @@ struct Preferences: View {
                     Glyph(symbol: "person.fill", color: .indigo, size: 46)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(session.account?.user ?? "Haivos").font(.headline)
-                        Text(session.account?.server.host ?? "账号").foregroundStyle(.secondary).font(.caption)
+                        Text(session.account?.server.host ?? "账号").foregroundStyle(Color.subtext).font(.caption)
                     }
                 }.padding(.vertical, 6)
 
@@ -321,7 +326,7 @@ struct Preferences: View {
                             }
                         }
                     }
-                if cleared { Label("已清除", systemImage: "checkmark").foregroundStyle(.secondary) }
+                if cleared { Label("已清除", systemImage: "checkmark").foregroundStyle(Color.subtext) }
             } header: {
                 Text("Havi")
             }

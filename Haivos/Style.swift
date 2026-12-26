@@ -16,18 +16,18 @@ struct StatusPill: View {
     let status: String
     var tint: Color {
         switch status {
-        case "ready", "succeeded", "completed", "complete", "connected", "accepted": .green
-        case "active", "running", "in_progress", "queued", "starting": .blue
+        case "ready", "succeeded", "completed", "complete", "connected", "accepted": .positive
+        case "active", "running", "in_progress", "queued", "starting": .ocean
         case "needs_input", "waiting", "pending", "blocked", "awaiting_review", "needs_attention", "budget_limited":
-            .orange
-        case "failed", "error", "interrupted": .red
+            .caution
+        case "failed", "error", "interrupted": .issue
         default: .secondary
         }
     }
     var body: some View {
         HStack(spacing: 5) {
             Circle().fill(tint).frame(width: 6, height: 6)
-            Text(statusName(status)).font(.caption.weight(.medium))
+            Text(statusName(status)).font(.caption.weight(.medium)).foregroundStyle(Color.ink)
         }.padding(.horizontal, 9).padding(.vertical, 5)
             .background(tint.opacity(0.11), in: Capsule())
             .accessibilityElement(children: .combine)
@@ -44,7 +44,7 @@ struct StatePanel: View {
             if havi { HaviPortrait(size: 82) } else { Glyph(symbol: symbol, size: 48).padding(.bottom, 6) }
             Text(title).font(.headline)
             if !detail.isEmpty {
-                Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(detail).font(.subheadline).foregroundStyle(Color.subtext).multilineTextAlignment(.center)
             }
         }.padding(.vertical, 32).padding(.horizontal, 12).frame(maxWidth: .infinity)
             .listRowBackground(Color.clear).listRowSeparator(.hidden)

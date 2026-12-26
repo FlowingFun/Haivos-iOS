@@ -23,7 +23,7 @@ struct ConversationDesk: View {
                                     Text(folder.path.string).textSelection(.enabled)
                                     Text(folder.exists.flag ? (folder.writable.flag ? "可读写" : "只读") : "不可用").font(
                                         .caption
-                                    ).foregroundStyle(.secondary)
+                                    ).foregroundStyle(Color.subtext)
                                 }
                             }
                         }
@@ -59,7 +59,7 @@ private struct Mission: View {
                 Section {
                     StatusPill(status: goal.status.string)
                     Text(goal.objective.string).reading().textSelection(.enabled)
-                    if !goal.reason.string.isEmpty { Text(goal.reason.string).foregroundStyle(.secondary) }
+                    if !goal.reason.string.isEmpty { Text(goal.reason.string).foregroundStyle(Color.subtext) }
                 }
             }
             if goal.missing || goal.status.string == "complete" {
@@ -140,7 +140,7 @@ private struct PlanList: View {
                         DisclosureGroup {
                             VStack(alignment: .leading, spacing: 10) {
                                 if !task.description.string.isEmpty {
-                                    Text(task.description.string).foregroundStyle(.secondary)
+                                    Text(task.description.string).foregroundStyle(Color.subtext)
                                 }
                                 if !task.result.string.isEmpty { RichText(task.result.string) }
                                 if !task.error.string.isEmpty { Notice(task.error.string) }
@@ -148,7 +148,7 @@ private struct PlanList: View {
                                     Text(verbatim: cmd.string).reading(code: true)
                                 }
                                 if !task.shortDate.isEmpty {
-                                    Text(task.shortDate).font(.caption).foregroundStyle(.secondary)
+                                    Text(task.shortDate).font(.caption).foregroundStyle(Color.subtext)
                                 }
                             }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                         } label: {

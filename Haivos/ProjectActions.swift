@@ -29,7 +29,7 @@ struct ImportRepository: View {
                 if !branch.isEmpty {
                     LabeledContent("分支", value: branch)
                     TextField("项目名称", text: $name)
-                    Text("导入到新的云端项目，保留原仓库不变。").foregroundStyle(.secondary)
+                    Text("导入到新的云端项目，保留原仓库不变。").foregroundStyle(Color.subtext)
                     Button("确认导入") { submit() }.disabled(name.trimmed.isEmpty || name.count > 100)
                 } else {
                     ForEach(

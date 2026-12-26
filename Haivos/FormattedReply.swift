@@ -24,17 +24,17 @@ struct FormattedReply: View, Equatable {
         case .heading(let value, let level):
             inline(value).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline).padding(.top, 3)
         case .quote(let value):
-            inline(value).reading().foregroundStyle(.secondary).padding(.leading, 12).overlay(alignment: .leading) {
+            inline(value).reading().foregroundStyle(Color.subtext).padding(.leading, 12).overlay(alignment: .leading) {
                 Capsule().fill(.tertiary).frame(width: 3)
             }
         case .rule: Divider()
         case .code(let language, let value):
             VStack(alignment: .leading, spacing: 9) {
                 HStack {
-                    Text(language.or("代码")).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Text(language.or("代码")).font(.caption.monospaced()).foregroundStyle(Color.subtext)
                     Spacer()
                     Button("复制代码", systemImage: "doc.on.doc") { UIPasteboard.general.string = value }
-                        .buttonStyle(.borderless).labelStyle(.iconOnly)
+                        .buttonStyle(GlassPress()).labelStyle(.iconOnly)
                 }
                 ScrollView(.horizontal) { Text(verbatim: value).reading(code: true) }
             }.padding(13).background(Color.mist, in: RoundedRectangle(cornerRadius: 14))

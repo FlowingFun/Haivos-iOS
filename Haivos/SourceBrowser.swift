@@ -12,7 +12,7 @@ struct SourceTree: View {
             if query.trimmed.isEmpty {
                 RemoteList(path: root + "/tree") { data in
                     Section(data.root_name.string) { SourceNodes(root: root, nodes: data.entries.items) }
-                    if data.truncated.flag { Text("目录较大，仅展示部分文件。可通过搜索查找。").foregroundStyle(.secondary) }
+                    if data.truncated.flag { Text("目录较大，仅展示部分文件。可通过搜索查找。").foregroundStyle(Color.subtext) }
                 }
             } else if query.trimmed.count > 256 {
                 StatePanel(title: "搜索词过长", detail: "请缩短到 256 个字符以内。")
@@ -34,12 +34,12 @@ struct SourceTree: View {
                                 Text(hit.path.string).font(.subheadline.weight(.medium))
                                 if mode == "text" {
                                     Text("\(hit.line.number)  " + hit.content.string).font(.caption.monospaced())
-                                        .foregroundStyle(.secondary).lineLimit(3)
+                                        .foregroundStyle(Color.subtext).lineLimit(3)
                                 }
                             }
                         }
                     }
-                    if data.truncated.flag { Text(data.reason.string.or("仅显示部分结果")).foregroundStyle(.secondary) }
+                    if data.truncated.flag { Text(data.reason.string.or("仅显示部分结果")).foregroundStyle(Color.subtext) }
                 }
             }
         }.navigationTitle("项目文件")
@@ -108,7 +108,7 @@ private struct SourceViewer: View {
             if !error.isEmpty { Notice(error).padding(.horizontal) }
             if let file {
                 if !file.reason.isEmpty {
-                    Text(file.reason).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+                    Text(file.reason).font(.footnote).foregroundStyle(Color.subtext).padding(.horizontal)
                 }
                 if editor {
                     TextEditor(text: $draft).reading(code: true).autocorrectionDisabled().textInputAutocapitalization(
@@ -209,7 +209,7 @@ private struct SourceText: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(lines.indices, id: \.self) { i in
                         HStack(alignment: .top, spacing: 10) {
-                            Text("\(i+1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(
+                            Text("\(i+1)").font(.caption.monospacedDigit()).foregroundStyle(Color.subtext).frame(
                                 minWidth: 34, alignment: .trailing)
                             Text(verbatim: lines[i]).reading(code: true).textSelection(.enabled)
                         }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
