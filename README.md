@@ -30,6 +30,8 @@ scripts/build-ipa.sh 1.0.0 1
 
 本地可选环境变量 `HAIVOS_API_BASE_URL` 会把地址写入应用，请勿用于公开构建。构建脚本在 `build/Haivos.ipa` 生成 IPA，校验 ZIP 并打印 SHA-256。GitHub Actions 的 iOS 工作流在推送 main 或手动触发时运行，使用工作流序号作为构建号。登录 GitHub 后从运行页面下载 `Haivos-iOS-序号`，解压后用自己的签名安装。产物保留 14 天。
 
+默认沿用 Intel Mac 构建。遇到排队时，可在推送的提交信息中加上 `[arm64]`，改用 Apple 芯片的 macOS 26 构建机。两种构建机使用相同的打包脚本和产物规则。
+
 手动运行工作流、提交信息含 `[gallery]` 或推送到 `codex/ios-*` 分支时还会运行 `scripts/gallery.sh`。它使用 Debug 构建和合成数据生成模拟器截图并录制 Havi 的待机、打招呼和倾听动效，保留 7 天。Release 不包含示例路由。核心测试和历史合并基准可使用 Swift 6.2 在 Linux 或 macOS 运行，覆盖协议、流式增量、消息去重、队列回执、工作簿投影、办公任务参数、文件版本、Git 差异和草稿隔离。模拟数据不覆盖真实服务器部署、设备配对、相机和签名安装。
 
 ## 流式会话性能
