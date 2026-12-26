@@ -13,7 +13,13 @@ struct Chat: View {
     @State private var forget = false
     @FocusState private var typing: Bool
 
-    init(room: Room, initial: String = "") { _model = State(initialValue: ChatModel(room: room, initial: initial)) }
+    @State private var target: String
+    @State private var locating = false
+    init(room: Room, initial: String = "", anchor: String = "") {
+        _model = State(initialValue: ChatModel(room: room, initial: initial))
+        _target = State(initialValue: anchor)
+        _follow = State(initialValue: anchor.isEmpty)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -122,6 +128,7 @@ struct Chat: View {
         ScrollViewReader { reader in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 19) {
+                    if locating { Text("正在定位消息…").font(.footnote).foregroundStyle(.secondary) }
                     if model.loading { ProgressView().frame(maxWidth: .infinity) }
                     if !model.before.isEmpty {
                         Button(model.fetching ? "正在读取" : "更早的记录") {
@@ -172,10 +179,14 @@ struct Chat: View {
                         }
                     }
                     Color.clear.frame(height: 1).id("bottom")
-                        .onAppear { follow = true }
+                        .onAppear { if target.isEmpty { follow = true } }
                 }.frame(maxWidth: wide ? .infinity : 760).padding(18).frame(maxWidth: .infinity)
             }.scrollDismissesKeyboard(.interactively)
                 .simultaneousGesture(DragGesture().onChanged { if $0.translation.height > 10 { follow = false } })
+                .task(id: model.writable) {
+                    guard model.writable, !target.isEmpty else { return }
+                    await locate(reader)
+                }
                 .onChange(of: model.haviDelta.utf8.count) { if follow { reader.scrollTo("bottom") } }
                 .onChange(of: model.queue.messages.items.last?.id) { if follow { reader.scrollTo("bottom") } }
                 .onChange(of: model.timeline.rows.last?.id) { if follow { reader.scrollTo("bottom") } }
@@ -191,6 +202,30 @@ struct Chat: View {
                     }
                 }
         }
+    }
+
+    private func locate(_ reader: ScrollViewProxy) async {
+        let anchor = target
+        locating = true
+        defer { locating = false }
+        for _ in 0..<12 {
+            guard !Task.isCancelled, !model.before.isEmpty, !model.timeline.rows.contains(where: { $0.id == anchor })
+            else { break }
+            let previous = model.before
+            await model.more()
+            if previous == model.before { break }
+        }
+        guard !Task.isCancelled else { return }
+        if model.timeline.rows.contains(where: { $0.id == anchor }) {
+            do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+            follow = false
+            reader.scrollTo(anchor, anchor: .center)
+        } else {
+            model.warning = "在最近加载的记录中未定位到该消息，可以继续读取更早的记录。"
+            follow = true
+            reader.scrollTo("bottom")
+        }
+        target = ""
     }
 
     @ViewBuilder var queue: some View {
@@ -426,18 +461,26 @@ struct ModelOptions: View {
     @Bindable var model: ChatModel
     @Environment(\.dismiss) var dismiss
     @State private var error = ""
+    @State private var search = ""
+    private var matches: [JSON] {
+        model.models.filter { option in
+            search.trimmed.isEmpty || option.id == model.draft.model || option.id == model.draft.taskModel
+                || (option.display.string + " " + option.id + " " + option.provider.string)
+                    .localizedCaseInsensitiveContains(search.trimmed)
+        }
+    }
     var body: some View {
         NavigationStack {
             Form {
                 if !error.isEmpty { Notice(error) }
                 Picker("模型", selection: $model.draft.model) {
                     Text("使用默认模型").tag("")
-                    ForEach(model.models) { Text($0.display.string.or($0.id)).tag($0.id) }
+                    ForEach(matches) { Text($0.display.string.or($0.id)).tag($0.id) }
                 }.pickerStyle(.inline).onChange(of: model.draft.model) { model.draft.effort = "" }
                 if model.room.channel == .havi {
                     Picker("任务模型", selection: $model.draft.taskModel) {
                         Text("跟随聊天").tag(nil as String?)
-                        ForEach(model.models) { Text($0.display.string.or($0.id)).tag(Optional($0.id)) }
+                        ForEach(matches) { Text($0.display.string.or($0.id)).tag(Optional($0.id)) }
                     }
                 }
                 if model.room.channel == .cloud {
@@ -478,14 +521,16 @@ struct ModelOptions: View {
                         if model.draft.permission == "bypass" { Notice("工具可以直接执行操作。只在可信环境中使用。") }
                     }
                 }
-            }.navigationTitle("执行选项").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    Button("完成") {
-                        model.save()
-                        dismiss()
-                    }
+            }.searchable(text: $search, prompt: "查找模型或提供商").navigationTitle("执行选项").navigationBarTitleDisplayMode(
+                .inline
+            )
+            .toolbar {
+                Button("完成") {
+                    model.save()
+                    dismiss()
                 }
-                .task { do { try await model.catalog() } catch { self.error = error.localizedDescription } }
+            }
+            .task { do { try await model.catalog() } catch { self.error = error.localizedDescription } }
         }.presentationDetents([.medium, .large])
     }
 }

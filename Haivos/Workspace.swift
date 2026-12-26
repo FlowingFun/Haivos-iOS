@@ -256,6 +256,11 @@ struct Directory: View {
     @State private var move: JSON?
     @State private var remove: JSON?
     @State private var name = ""
+    @State private var settings = false
+    @State private var updatedName = ""
+    @State private var removed = false
+    @Environment(\.dismiss) private var dismiss
+    var projectTitle: String { updatedName.or(title) }
     var channel: Channel { device.isEmpty ? .cloud : .computer(device) }
     var body: some View {
         List {
@@ -263,9 +268,16 @@ struct Directory: View {
             if !device.isEmpty && !project.isEmpty { BranchPicker(device: device, project: project) }
             if device.isEmpty {
                 NavigationLink {
-                    Chat(room: Room(channel: .cloud, project: project, context: project.isEmpty ? "" : title))
+                    Chat(room: Room(channel: .cloud, project: project, context: project.isEmpty ? "" : projectTitle))
                 } label: {
                     Label("新建会话", systemImage: "square.and.pencil").foregroundStyle(Color.brand)
+                }
+            }
+            if !project.isEmpty && device.isEmpty && query.isEmpty {
+                NavigationLink {
+                    ProjectBranches(project: project, name: projectTitle)
+                } label: {
+                    Label("分支与工作树", systemImage: "arrow.triangle.branch")
                 }
             }
             if loading { ProgressView() }
@@ -274,7 +286,15 @@ struct Directory: View {
                     && (query.isEmpty
                         || ($0.title.string + $0.project_name.string).localizedCaseInsensitiveContains(query))
             }
-            if results.isEmpty && !loading { Text("没有匹配的会话").foregroundStyle(.secondary) }
+            if results.isEmpty && !loading && error.isEmpty {
+                if query.isEmpty {
+                    StatePanel(
+                        title: "还没有会话", detail: device.isEmpty ? "新建会话后，记录会保存在这里。" : "请先在电脑端新建会话。",
+                        symbol: "text.bubble")
+                } else {
+                    Text("没有匹配的标题").foregroundStyle(.secondary)
+                }
+            }
             ForEach(results) { row in
                 NavigationLink {
                     Chat(
@@ -301,7 +321,22 @@ struct Directory: View {
                     }
                 }
             }
-        }.navigationTitle(title).searchable(text: $query, prompt: "搜索会话或项目")
+            if device.isEmpty && query.trimmed.unicodeScalars.count >= 2 {
+                MessageHits(
+                    query: query.trimmed,
+                    allowed: project.isEmpty ? nil : Set(rows.filter { $0.project_id.string == project }.map(\.id)))
+            }
+        }.navigationTitle(projectTitle).searchable(text: $query, prompt: device.isEmpty ? "搜索标题、项目或消息内容" : "搜索会话或项目")
+            .toolbar {
+                if !project.isEmpty && device.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("项目设置", systemImage: "slider.horizontal.3") { settings = true }
+                    }
+                }
+            }
+            .sheet(isPresented: $settings, onDismiss: { if removed { dismiss() } else { Task { await load() } } }) {
+                ProjectSettings(id: project, title: $updatedName, removed: $removed)
+            }
             .task { await load() }.refreshable { await load() }
             .sheet(item: $move, onDismiss: { Task { await load() } }) { MoveRoom(item: $0, device: device) }
             .alert(
@@ -424,5 +459,56 @@ struct Projects: View {
             rows = try await session.api.call("/haivos/projects").rows()
             error = ""
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+private struct MessageHits: View {
+    let query: String
+    let allowed: Set<String>?
+    @Environment(Session.self) private var session
+    @State private var hits = [JSON]()
+    @State private var last = ""
+    @State private var error = ""
+    var body: some View {
+        Section("消息内容") {
+            if query.unicodeScalars.count > 200 {
+                Text("全文搜索最多支持 200 个字符。").foregroundStyle(.secondary)
+            } else if last != query {
+                ProgressView()
+            } else if !error.isEmpty {
+                Notice(error)
+            } else {
+                let matches = hits.filter { allowed?.contains($0.conversation_id.string) ?? true }
+                if matches.isEmpty { Text("未找到相关消息").foregroundStyle(.secondary) }
+                ForEach(Array(matches.enumerated()), id: \.offset) { _, hit in
+                    NavigationLink {
+                        Chat(
+                            room: Room(channel: .cloud, id: hit.conversation_id.string, title: hit.title.string),
+                            anchor: hit.message_id.string)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(hit.title.string.or("新会话")).font(.subheadline.weight(.semibold))
+                            Text(verbatim: hit.excerpt.string).font(.callout).foregroundStyle(.secondary).lineLimit(4)
+                        }.padding(.vertical, 3)
+                    }
+                }
+            }
+        }.task(id: query) {
+            guard (2...200).contains(query.unicodeScalars.count) else { return }
+            do {
+                try await Task.sleep(for: .milliseconds(380))
+                let answer = try await session.api.call("/haivos/conversations/message-search?q=" + query.escaped)
+                    .rows()
+                try Task.checkCancellation()
+                hits = answer.filter { !$0.conversation_id.string.isEmpty && !$0.message_id.string.isEmpty }
+                error = ""
+                last = query
+            } catch {
+                if !Task.isCancelled {
+                    self.error = error.localizedDescription
+                    last = query
+                }
+            }
+        }
     }
 }

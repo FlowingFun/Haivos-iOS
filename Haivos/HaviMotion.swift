@@ -4,7 +4,13 @@ struct HaviPortrait: View {
     var size: CGFloat = 76
     var listening = false
     var interactive = false
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
+    private var reduce: Bool {
+        #if DEBUG
+            if ProcessInfo.processInfo.environment["GALLERY"] == "haviReduced" { return true }
+        #endif
+        return reducedMotion
+    }
     @Environment(\.scenePhase) private var phase
     @State private var touches = 0
     @State private var visible = false

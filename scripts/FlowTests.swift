@@ -44,6 +44,34 @@ import Foundation
         let foreign = JSON(["id": "one", "opts": ["targetAgentId": "agent"]] as Fields)
         precondition((try? Service.dispatchBody(room, item: foreign)) == nil)
         print("Office operations, batch limits, document history and tool selection passed")
+        let partsMD = ReplyBlock.split(
+            "# 标题\n\n> 引用\n- [x] 任务\n```swift\nlet a = 2\n```\n| a | b |\n| --- | --- |\n| 1 | 2 |")
+        guard partsMD.count == 5, case .code("swift", "let a = 2") = partsMD[3], case .table(let rows) = partsMD.last,
+            rows.last == ["1", "2"]
+        else { fatalError("Markdown parsing failed") }
+        let snapshot: Fields = [
+            "workspace_key": "abc", "version": "one", "path": "a.txt", "text": "\u{feff}a\r\nb", "newline": "crlf",
+        ]
+        let source = try SourceFile(JSON(snapshot), path: "a.txt")
+        precondition(source.text == "a\nb")
+        let change = JSON(try source.save(source.text + "\nc"))
+        precondition(change.expected_version.string == "one" && change.workspace_key.string == "abc")
+        precondition(change.text.string == "\u{feff}a\r\nb\r\nc")
+        precondition((try? SourceFile(JSON(snapshot), path: "b.txt")) == nil)
+        var readOnly = snapshot
+        readOnly["readonly_reason"] = "只读"
+        let locked = try SourceFile(JSON(readOnly), path: "a.txt")
+        precondition((try? locked.save("c")) == nil)
+        let unknown = JSON(["index": "?", "worktree": "?"])
+        precondition(FileChange.allCases.filter { $0.contains(unknown) } == [.untracked])
+        let both = JSON(["index": "A", "worktree": "M"])
+        precondition(FileChange.allCases.filter { $0.contains(both) } == [.unstaged, .staged])
+        let comparison = await ReviewLine.comparison("a\nb\nc", "a\nd\nc\ne")
+        precondition(comparison?.filter { $0.sign == "−" }.map(\.content) == ["b"])
+        precondition(comparison?.filter { $0.sign == "+" }.map(\.content) == ["d", "e"])
+        let massive = await ReviewLine.comparison(String(repeating: "a\n", count: 1600), "")
+        precondition(massive == nil)
+        print("Source identity, version, read-only mode, BOM, CRLF and bounded Git review passed")
         let remote = Room(channel: .computer("mac"), id: "C")
         precondition(Draft.location(owner, room) != Draft.location(other, room))
         precondition(Draft.location(owner, room) != Draft.location(owner, remote))

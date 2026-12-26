@@ -466,10 +466,36 @@ struct SchedulePage: View {
                 Button("立即执行") { update("run") }
                 if !item.enabled.flag { Button("完成并归档", role: .destructive) { archive = true } }
             }
+            if manager.device.isEmpty {
+                NavigationLink {
+                    RunMetrics(id: item.id)
+                } label: {
+                    Label("运行统计", systemImage: "chart.bar")
+                }
+            }
             Section("最近执行") {
+                if runs.isEmpty && !busy { Text("还没有执行记录").foregroundStyle(.secondary) }
                 ForEach(runs) { row in
-                    DisclosureGroup(statusName(row.status.string) + "  " + row.created_at.string) {
-                        RichText(row.result_summary.string.or(row.failure_reason.string.or(row.human_reason.string)))
+                    if manager.device.isEmpty {
+                        NavigationLink {
+                            RunDetails(id: row.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    StatusPill(status: row.status.string)
+                                    Spacer()
+                                    Text(row.shortDate).font(.caption).foregroundStyle(.secondary)
+                                }
+                                let summary = row.result_summary.string.or(
+                                    row.failure_reason.string.or(row.human_reason.string))
+                                if !summary.isEmpty { Text(summary).font(.subheadline).lineLimit(2) }
+                            }
+                        }
+                    } else {
+                        DisclosureGroup(statusName(row.status.string) + "  " + row.created_at.string) {
+                            RichText(
+                                row.result_summary.string.or(row.failure_reason.string.or(row.human_reason.string)))
+                        }
                     }
                 }
             }
@@ -538,8 +564,35 @@ struct LibraryPage: View {
             }
             Button(item.archived_at.missing ? "收起知识库" : "恢复知识库") { confirmArchive = true }
             if active.status.string == "running" { Label("整理中", systemImage: "clock") }
-            NavigationLink("索引") { document("index", "索引", "") }
-            NavigationLink("日志") { document("log", "日志", "") }
+            Section("知识库") {
+                if manager.device.isEmpty {
+                    NavigationLink {
+                        KnowledgeCare(id: item.id, files: files, archived: !item.archived_at.missing)
+                    } label: {
+                        Label("知识维护", systemImage: "books.vertical")
+                    }
+                    NavigationLink {
+                        KnowledgeLinks(manager: manager, id: item.id)
+                    } label: {
+                        Label("文档关联", systemImage: "link")
+                    }
+                    NavigationLink {
+                        document("schema", "整理规则", "")
+                    } label: {
+                        Label("整理规则", systemImage: "list.bullet.rectangle")
+                    }
+                }
+                NavigationLink {
+                    document("index", "索引", "")
+                } label: {
+                    Label("索引", systemImage: "list.bullet")
+                }
+                NavigationLink {
+                    document("log", "日志", "")
+                } label: {
+                    Label("日志", systemImage: "clock.arrow.circlepath")
+                }
+            }
             Section("知识文档") {
                 ForEach(
                     wiki.filter { query.isEmpty || $0.path.string.localizedCaseInsensitiveContains(query) },

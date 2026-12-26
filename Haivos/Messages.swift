@@ -4,33 +4,7 @@ import SwiftUI
 struct RichText: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View {
-        let blocks = text.components(separatedBy: "```")
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(blocks.indices, id: \.self) { index in
-                let value = blocks[index]
-                if index % 2 == 1 {
-                    let code = value.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false)
-                    VStack(alignment: .leading) {
-                        HStack {
-                            Text(String(code.first ?? "")).font(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            Button("复制代码", systemImage: "doc.on.doc") {
-                                UIPasteboard.general.string = String(code.last ?? "")
-                            }.labelStyle(.iconOnly)
-                        }
-                        ScrollView(.horizontal) {
-                            Text(verbatim: String(code.last ?? "")).reading(code: true)
-                        }
-                    }.padding(13).background(Color.mist, in: RoundedRectangle(cornerRadius: 14))
-                } else if !value.trimmed.isEmpty {
-                    let attr = try? AttributedString(
-                        markdown: value.trimmed, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
-                    Text(attr ?? AttributedString(value)).reading()
-                }
-            }
-        }.textSelection(.enabled)
-    }
+    var body: some View { FormattedReply(source: text).equatable() }
 }
 
 // Render incoming tokens without re-parsing an unfinished Markdown document.
@@ -53,6 +27,7 @@ struct MessageRow: View {
     let line: Line
     let model: ChatModel
     var streaming = false
+    var canFork = true
     @AppStorage("accent") private var accent = "默认"
     @Environment(\.colorScheme) private var scheme
     @State private var expanded = false
@@ -73,6 +48,11 @@ struct MessageRow: View {
                         .enabled
                     )
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    if reading { ProgressView() }
+                    if !line.ref.next_offset.missing && !complete && model.room.channel == .cloud && !reading {
+                        Button(output.isEmpty ? "读取完整输出" : "继续读取输出") { Task { await loadTool() } }
+                            .buttonStyle(.bordered)
+                    }
                 } label: {
                     Label(line.tool, systemImage: "terminal").font(.subheadline.weight(.medium)).foregroundStyle(
                         Color.primary.opacity(0.85))
@@ -114,7 +94,7 @@ struct MessageRow: View {
             .contextMenu {
                 Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text + output }
                 if !line.text.isEmpty { ShareLink(item: line.text + output) }
-                if !streaming && model.room.channel == .cloud && line.tool.isEmpty && model.run.isEmpty {
+                if canFork && !streaming && model.room.channel == .cloud && line.tool.isEmpty && model.run.isEmpty {
                     Button("从此处分支", systemImage: "arrow.triangle.branch") { fork = true }.disabled(
                         !model.writable || model.sending)
                 }
@@ -149,10 +129,15 @@ struct MessageRow: View {
 
     func loadTool() async {
         guard !line.ref.next_offset.missing, model.room.channel == .cloud else { return }
-        var offset = line.ref.next_offset.number
+        guard !reading, !complete else { return }
+        reading = true
+        defer { reading = false }
+        var offset = nextOffset ?? line.ref.next_offset.number
         var content = ""
         do {
-            while offset < line.ref.total.number && content.utf8.count < 240000 {
+            var finished = false
+            while offset < line.ref.total.number && content.utf8.count < 64000 {
+                try Task.checkCancellation()
                 let path =
                     model.room.base + "/messages/" + line.id.escaped
                     + "/content?field=result&offset=\(offset)&revision=" + line.ref.revision.string.escaped
@@ -161,11 +146,17 @@ struct MessageRow: View {
                     part.offset.number == offset, !part.content.string.isEmpty
                 else { throw Failure("工具输出已变化。") }
                 content += part.content.string
-                if part.next_offset.missing { break }
+                if part.next_offset.missing {
+                    finished = true
+                    break
+                }
                 guard part.next_offset.number > offset else { throw Failure("输出分页有误。") }
                 offset = part.next_offset.number
             }
-            output = content
+            try Task.checkCancellation()
+            nextOffset = offset
+            complete = finished || offset >= line.ref.total.number
+            output += content
         } catch { if !Task.isCancelled { model.warning = error.localizedDescription } }
     }
 }
