@@ -20,8 +20,16 @@ struct Draft: Codable {
             account.server.absoluteString, account.userID, room.channel.label, room.channel.device ?? "",
             room.id.isEmpty ? room.project : "", room.id,
         ].map { Data($0.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_") }.joined(separator: ".")
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Drafts").appendingPathComponent(path)
+        var folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Drafts")
+        // Keep existing filenames for short keys. Long server paths and device
+        // IDs can overflow the filesystem's 255-byte component limit.
+        var suffix = path[...]
+        while suffix.count > 210 {
+            folder.appendPathComponent("part-" + suffix.prefix(200))
+            suffix = suffix.dropFirst(200)
+        }
+        return folder.appendingPathComponent(String(suffix))
     }
 
     func write(_ url: URL) throws {
@@ -54,6 +62,7 @@ final class ChatModel {
     var models = [JSON]()
     var before = ""
     var writable = false
+    private var restored = false
     var loading = true
     var sending = false
     var fetching = false
@@ -73,11 +82,17 @@ final class ChatModel {
         draft.text = initial
     }
 
-    func configure(_ service: Service, account: Account?) {
+    func configure(_ service: Service, account: Account?, cache: HistoryCache? = nil) {
         guard !configured else { return }
         self.account = account
         api = service
         configured = true
+        if let cached = cache?.lookup(room) {
+            restored = true
+            timeline = cached.timeline
+            before = cached.before
+            loading = false
+        }
         if let account, let data = try? Data(contentsOf: Draft.location(account, room)),
             let saved = try? JSONDecoder().decode(Draft.self, from: data), draft.text.isEmpty || !saved.pending.isEmpty
         {
@@ -196,6 +211,11 @@ final class ChatModel {
         let rows = try value.messages.rows().filter {
             run.isEmpty || $0.data.run_id.string != run || $0.display_type.string == "user"
         }.compactMap(Line.history)
+        if restored && Set(rows.map(\.id)).isDisjoint(with: timeline.rows.lazy.map(\.id)) {
+            timeline = Timeline()
+            before = value.history.next_before.string
+        }
+        restored = false
         timeline.replace(rows)
         if run.isEmpty {
             live = nil
@@ -297,9 +317,12 @@ final class ChatModel {
     func havi() async throws {
         publish()
         let boot = try await api.call("/havi/bootstrap")
-        let turns = try await api.call("/havi/messages?conversation_id=" + room.id.escaped + "&limit=50").rows()
+        let service = api!
+        let key = room.id.escaped
+        async let updates = service.call("/havi/updates?conversation_id=" + key)
+        let turns = try await service.call("/havi/messages?conversation_id=" + key + "&limit=50").rows()
         try Task.checkCancellation()
-        let reports = try? await api.call("/havi/updates?conversation_id=" + room.id.escaped)
+        let reports = try? await updates
         try Task.checkCancellation()
         if timeline.rows.isEmpty { before = Self.cursor(turns, limit: 50) }
         let current = turns.first { ["queued", "running", "waiting", "stopping"].contains($0.status.string) }

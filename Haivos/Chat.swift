@@ -85,11 +85,16 @@ struct Chat: View {
         }
         .task(id: "\(phase)-\(model.reload)") {
             guard phase == .active else { return }
-            model.configure(session.api, account: session.account)
+            model.configure(session.api, account: session.account, cache: session.history)
             if model.room.id.isEmpty && model.reload == 0 { typing = true }
             await model.watch()
         }
-        .onDisappear { model.save() }
+        .onDisappear {
+            model.save()
+            if let account = model.account, session.account?.token == account.token && model.writable {
+                session.history.remember(model.room, timeline: model.timeline, before: model.before)
+            }
+        }
         .task(id: model.draft.text) {
             do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
             if !model.sending { model.save() }
@@ -186,6 +191,45 @@ struct Composer: View {
     @State private var picking = false
     @State private var camera = false
     @State private var processing = false
+    @AppStorage("accent") private var accent = "默认"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var picker = false
+    private var compact: Bool {
+        !typing.wrappedValue && model.draft.text.isEmpty && model.files.isEmpty && model.sheet == nil
+            && model.draft.reply.isEmpty && !locked && !typeSize.isAccessibilitySize
+    }
+    @ViewBuilder private var attachments: some View {
+        if model.room.channel.agent {
+            Menu {
+                Button("从相册选择", systemImage: "photo.on.rectangle") { picker = true }
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button("拍照", systemImage: "camera") { camera = true }
+                }
+            } label: {
+                Image(systemName: "plus").font(.title3.weight(.medium)).frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }.disabled(locked || model.files.count >= 6).accessibilityLabel("添加图片")
+        } else if model.room.channel == .workbook {
+            Button {
+                picking = true
+            } label: {
+                Image(systemName: "paperclip").font(.title3).frame(width: 44, height: 44)
+            }.disabled(!model.draft.reply.isEmpty || locked).accessibilityLabel("选择 Excel 工作簿")
+        }
+    }
+    @ViewBuilder private var settings: some View {
+        if model.room.channel != .workbook {
+            Button {
+                options = true
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "slider.horizontal.3")
+                    if !compact { Text(model.draft.model.or("默认模型")).lineLimit(1).font(.subheadline) }
+                }.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }.accessibilityLabel("执行选项，" + model.draft.model.or("默认模型")).disabled(locked)
+        }
+    }
     private var canSend: Bool {
         !locked && model.writable && (model.room.channel.agent || model.run.isEmpty)
             && (!model.draft.text.trimmed.isEmpty || !model.files.isEmpty)
@@ -208,46 +252,50 @@ struct Composer: View {
             if let sheet = model.sheet {
                 Button(sheet.0, systemImage: "xmark.circle") { model.sheet = nil }.disabled(locked)
             }
-            if !model.draft.reply.isEmpty { Button("正在补充信息，点此取消") { model.draft.reply = "" } }
-            TextField(model.run.isEmpty ? "输入任务或消息" : "补充说明…", text: $model.draft.text, axis: .vertical)
-                .lineLimit(1...7).focused(typing).padding(.horizontal, 8).padding(.top, 6).disabled(locked)
-            HStack(spacing: 16) {
-                if model.room.channel.agent {
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                        Button("拍照", systemImage: "camera") { camera = true }.labelStyle(.iconOnly).disabled(
-                            locked || model.files.count >= 6)
+            if !model.draft.reply.isEmpty { Button("正在补充信息，点此取消") { model.draft.reply = "" }.disabled(locked) }
+            HStack(spacing: 0) {
+                if compact { attachments }
+                TextField(model.run.isEmpty ? "输入任务或消息" : "补充说明…", text: $model.draft.text, axis: .vertical)
+                    .lineLimit(1...7).focused(typing).padding(.horizontal, 8).padding(.top, compact ? 0 : 6).disabled(
+                        locked)
+                if compact { settings }
+            }.frame(minHeight: compact ? 44 : 24)
+            if !compact {
+                HStack(spacing: 8) {
+                    attachments
+                    settings
+                    Spacer(minLength: 2)
+                    if typing.wrappedValue && !typeSize.isAccessibilitySize {
+                        Button {
+                            typing.wrappedValue = false
+                        } label: {
+                            Image(systemName: "keyboard.chevron.compact.down").frame(width: 44, height: 44)
+                        }.foregroundStyle(.secondary).accessibilityLabel("收起键盘")
                     }
-                    PhotosPicker(
-                        selection: $photos, maxSelectionCount: max(1, 6 - model.files.count), matching: .images
-                    ) {
-                        Image(systemName: "photo.on.rectangle").font(.title3).frame(width: 35, height: 36)
-                    }.accessibilityLabel("添加照片").disabled(locked || model.files.count == 6)
-                }
-                if model.room.channel == .workbook {
-                    Button("选择 Excel", systemImage: "paperclip") { picking = true }.disabled(
-                        !model.draft.reply.isEmpty || locked)
-                } else {
-                    Button(model.draft.model.or("默认模型"), systemImage: "slider.horizontal.3") { options = true }
-                        .lineLimit(1).font(.subheadline).disabled(locked)
-                }
-                Spacer()
-                if model.sending || processing {
-                    ProgressView().padding(9)
-                } else {
-                    Button(action: send) {
-                        Image(systemName: "arrow.up").font(.headline.bold()).foregroundStyle(.white)
-                            .frame(width: 40, height: 40).background(
-                                canSend ? Color.brand : Color.secondary.opacity(0.4), in: Circle()
-                            )
-                            .frame(width: 44, height: 44)
-                    }.accessibilityLabel("发送").disabled(!canSend)
-                        .keyboardShortcut(.return, modifiers: .command)
+                    if model.sending || processing {
+                        ProgressView().padding(9)
+                    } else {
+                        Button(action: send) {
+                            Image(systemName: "arrow.up").font(.headline.bold()).foregroundStyle(.white)
+                                .frame(width: 40, height: 40).background(
+                                    canSend ? Palette.fill(accent) : Color.secondary.opacity(0.4), in: Circle()
+                                )
+                                .frame(width: 44, height: 44)
+                        }.accessibilityLabel("发送").disabled(!canSend)
+                            .keyboardShortcut(.return, modifiers: .command)
+                    }
                 }
             }
-        }.padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 26))
+        }.padding(.horizontal, compact ? 6 : 10).padding(.vertical, compact ? 4 : 9)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: compact)
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 26))
             .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.quaternary))
             .frame(maxWidth: 760).padding(.horizontal, 13).padding(.vertical, 8)
             .sensoryFeedback(.selection, trigger: model.files.count)
+            .photosPicker(
+                isPresented: $picker, selection: $photos, maxSelectionCount: max(1, 6 - model.files.count),
+                matching: .images
+            )
             .onChange(of: photos) { loadPhotos() }
             .fullScreenCover(isPresented: $camera) {
                 Camera { image in

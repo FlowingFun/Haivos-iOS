@@ -13,8 +13,9 @@ xcrun simctl bootstatus "$device" -b
 xcrun simctl status_bar "$device" override --time "9:41" --batteryLevel 100 || true
 xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimulator/Haivos.app
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
-for page in login home agent havi tools dark; do
+for page in login home agent havi tools dark long; do
     if [[ "$page" = dark ]]; then xcrun simctl ui "$device" appearance dark; fi
+    echo "Rendering $page"
     ready="$container/Documents/ready-$page"
     rm -f "$ready"
     SIMCTL_CHILD_GALLERY="$page" xcrun simctl launch --terminate-running-process "$device" app.haivos.ios -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN

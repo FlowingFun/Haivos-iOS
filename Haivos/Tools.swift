@@ -4,8 +4,9 @@ import UniformTypeIdentifiers
 struct Tools: View {
     @AppStorage("pinned") var pinned = Shortcut.none
     @State private var query = ""
+    @State private var replacing: Shortcut?
     @Environment(\.dynamicTypeSize) private var type
-    private let shortcuts: [Shortcut] = [.projects, .computers, .library, .schedule, .results]
+    private let shortcuts: [Shortcut] = [.projects, .computers, .library, .schedule, .results, .workbook]
     var body: some View {
         ScrollView {
             LazyVGrid(
@@ -25,24 +26,28 @@ struct Tools: View {
                                 entry == pinned ? "从标签栏移除" : "固定到标签栏",
                                 systemImage: entry == pinned ? "pin.slash" : "pin"
                             ) {
-                                pinned = entry == pinned ? .none : entry
+                                if pinned != .none && entry != pinned {
+                                    replacing = entry
+                                } else {
+                                    pinned = entry == pinned ? .none : entry
+                                }
                             }
                         }
                 }
-                if query.isEmpty || "工作簿".contains(query) {
-                    NavigationLink {
-                        Inventory(mode: .books)
-                    } label: {
-                        ToolTile(title: "工作簿", icon: "tablecells", color: .green)
-                    }.buttonStyle(.plain)
-                }
             }.padding(.horizontal, 20).frame(maxWidth: 760)
-            if !query.isEmpty && !("工作簿".contains(query) || shortcuts.contains { $0.rawValue.contains(query) }) {
+            if !query.isEmpty && !shortcuts.contains(where: { $0.rawValue.localizedCaseInsensitiveContains(query) }) {
                 ContentUnavailableView.search(text: query)
             }
         }.navigationTitle("工具")
             .searchable(text: $query, prompt: "查找工具")
             .sensoryFeedback(.selection, trigger: pinned)
+            .confirmationDialog(
+                "要替换标签栏中的“\(pinned.rawValue)”吗？",
+                isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }),
+                titleVisibility: .visible, presenting: replacing
+            ) { entry in
+                Button("替换为“\(entry.rawValue)”") { pinned = entry }
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
@@ -61,6 +66,7 @@ struct Tools: View {
         case .library: .teal
         case .schedule: .orange
         case .results: .purple
+        case .workbook: .green
         case .none: .secondary
         }
     }
@@ -142,7 +148,10 @@ struct Devices: View {
                 paired = true
                 code = ""
             }
-            if !remove.isEmpty { try await session.api.call("/remote/devices/" + remove.escaped, method: "DELETE") }
+            if !remove.isEmpty {
+                try await session.api.call("/remote/devices/" + remove.escaped, method: "DELETE")
+                session.history.forget(remove)
+            }
             rows = try await session.api.call("/remote/devices").rows()
             error = ""
         } catch { self.error = error.localizedDescription }

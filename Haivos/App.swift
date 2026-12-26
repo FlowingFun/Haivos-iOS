@@ -39,6 +39,7 @@ private enum Vault {
 @MainActor @Observable
 final class Session {
     var account = Vault.load()
+    let history = HistoryCache()
     var api: Service {
         #if DEBUG
             if let demo { return demo }
@@ -51,6 +52,7 @@ final class Session {
     #endif
     func set(_ next: Account?) throws {
         try Vault.save(next)
+        history.clear()
         account = next
     }
 }
@@ -75,6 +77,9 @@ struct HaivosApp: App {
                 #endif
             }
             .environment(session)
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) {
+                _ in session.history.clear()
+            }
             .tint(Palette.color(accent))
             .environment(
                 \.openURL,
@@ -154,6 +159,7 @@ struct Notice: View {
 }
 
 struct ActionButton: View {
+    @AppStorage("accent") private var accent = "默认"
     var title: String
     var busy: Bool
     let action: () -> Void
@@ -163,7 +169,7 @@ struct ActionButton: View {
                 if busy { ProgressView().tint(.white) }
                 Text(title).font(.headline)
             }.frame(maxWidth: .infinity).padding(.vertical, 7)
-        }.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 17))
+        }.buttonStyle(.borderedProminent).tint(Palette.fill(accent)).buttonBorderShape(.roundedRectangle(radius: 17))
             .controlSize(.large).disabled(busy)
     }
 }

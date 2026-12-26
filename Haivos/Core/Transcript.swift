@@ -253,3 +253,47 @@ struct HomeIndex {
         }
     }
 }
+
+// Session-scoped, read-only history. Never replay queue state, approvals or
+// run controls from a previous visit. Large scrollbacks stay out of the cache.
+@MainActor
+final class HistoryCache {
+    struct Entry {
+        let channel: Channel
+        let id: String
+        let timeline: Timeline
+        let before: String
+        let cost: Int
+    }
+    private var entries = [Entry]()
+    private let capacity: Int
+    init(capacity: Int = 6) { self.capacity = capacity }
+
+    func lookup(_ room: Room) -> Entry? {
+        entries.last { $0.id == room.id && $0.channel == room.channel }
+    }
+
+    func remember(_ room: Room, timeline: Timeline, before: String) {
+        guard room.channel.agent, !room.id.isEmpty else { return }
+        remove(room)
+        guard !timeline.rows.isEmpty, timeline.rows.count <= 240 else { return }
+        var cost = 0
+        for line in timeline.rows {
+            guard line.changes.missing else { return }
+            cost += line.text.utf8.count + 512
+            guard cost <= 2_000_000 else { return }
+        }
+        let remote = room.channel.device != nil
+        entries.append(Entry(channel: room.channel, id: room.id, timeline: timeline, before: before, cost: cost))
+        if entries.filter({ ($0.channel.device != nil) == remote }).count > capacity,
+            let first = entries.firstIndex(where: { ($0.channel.device != nil) == remote })
+        {
+            entries.remove(at: first)
+        }
+        while entries.reduce(0, { $0 + $1.cost }) > 8_000_000 { entries.removeFirst() }
+    }
+
+    func remove(_ room: Room) { entries.removeAll { $0.channel == room.channel && $0.id == room.id } }
+    func forget(_ device: String) { entries.removeAll { $0.channel.device == device } }
+    func clear() { entries.removeAll() }
+}

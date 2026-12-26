@@ -7,6 +7,7 @@ enum Shortcut: String, CaseIterable {
     case library = "知识库"
     case schedule = "定时任务"
     case results = "成果"
+    case workbook = "工作簿"
     var symbol: String {
         switch self {
         case .none: "minus.circle"
@@ -15,6 +16,7 @@ enum Shortcut: String, CaseIterable {
         case .library: "books.vertical"
         case .schedule: "calendar"
         case .results: "doc.on.doc"
+        case .workbook: "tablecells"
         }
     }
     @ViewBuilder var screen: some View {
@@ -25,6 +27,7 @@ enum Shortcut: String, CaseIterable {
         case .library: Management(kind: .library)
         case .schedule: Management(kind: .schedule)
         case .results: Inventory(mode: .results)
+        case .workbook: Inventory(mode: .books)
         }
     }
 }
@@ -37,6 +40,11 @@ struct Palette {
         ("樱花粉", 0xb64e86), ("玫瑰粉", 0xc23e63), ("莓果红", 0xb42b4c), ("朱红", 0xd03629),
         ("向日葵黄", 0xa36d00), ("琥珀橙", 0xbe5e08), ("暖橙", 0xc3502e), ("可可棕", 0x976747),
     ]
+    static func fill(_ name: String) -> Color {
+        let hex = choices.first { $0.0 == name }?.1 ?? choices[0].1
+        func component(_ value: UInt32) -> Double { Double(value & 255) / 255 }
+        return Color(red: component(hex >> 16), green: component(hex >> 8), blue: component(hex))
+    }
     static func color(_ name: String) -> Color {
         let hex = choices.first { $0.0 == name }?.1 ?? choices[0].1
         return Color(

@@ -12,6 +12,8 @@ struct HaviHub: View {
     @State private var busy = false
     @State private var more = [JSON]()
     @State private var cursor = ""
+    @State private var paging = false
+    @State private var paged = false
     @Environment(\.scenePhase) var phase
     var body: some View {
         List {
@@ -104,23 +106,27 @@ struct HaviHub: View {
                     }
                 }
                 if !cursor.isEmpty {
-                    Button("更多话题") {
+                    Button(paging ? "正在读取…" : "更多话题") {
+                        paging = true
                         Task {
+                            defer { paging = false }
                             do {
                                 let page = try await session.api.call(
                                     "/havi/conversations?archived=false&before=" + cursor.escaped)
-                                more += page.topics.items
+                                let existing = Set((boot.conversations.items + more).map(\.id))
+                                more += page.topics.items.filter { !existing.contains($0.id) }
                                 cursor = page.next_before.string
+                                paged = true
                             } catch { self.error = error.localizedDescription }
                         }
-                    }
+                    }.disabled(paging)
                 }
                 NavigationLink("已归档") { Inventory(mode: .archived) }
             }
         }.navigationTitle("Havi").refreshable { await load() }
             .task(id: phase) {
                 while phase == .active && !Task.isCancelled {
-                    await load()
+                    await load(keepPage: true)
                     do { try await Task.sleep(for: .seconds(20)) } catch { break }
                 }
             }
@@ -174,18 +180,22 @@ struct HaviHub: View {
             } catch { self.error = error.localizedDescription }
         }
     }
-    func load() async {
+    func load(keepPage: Bool = false) async {
         do {
             let result = try await session.api.call("/havi/bootstrap")
             try Task.checkCancellation()
             boot = result
-            more = []
-            cursor = ""
-            if let topics = try? await session.api.call("/havi/conversations?archived=false") {
-                more = topics.topics.items.filter { !result.conversations.items.containsID($0.id) }
-                cursor = topics.next_before.string
-            }
             error = ""
+            let known = Set(result.conversations.items.map(\.id))
+            more.removeAll { known.contains($0.id) }
+            if paging || (keepPage && paged) { return }
+            if let topics = try? await session.api.call("/havi/conversations?archived=false") {
+                try Task.checkCancellation()
+                guard !paging, !(keepPage && paged) else { return }
+                more = topics.topics.items.filter { !known.contains($0.id) }
+                cursor = topics.next_before.string
+                paged = false
+            }
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }

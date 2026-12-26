@@ -2,6 +2,7 @@ import SwiftUI
 
 struct Home: View {
     @Environment(Session.self) var session
+    @AppStorage("accent") private var accent = "默认"
     @State private var index = HomeIndex()
     @State private var projects = [JSON]()
     @State private var error = ""
@@ -34,7 +35,8 @@ struct Home: View {
                                 Directory(project: item.id, title: item.name.string)
                             } label: {
                                 VStack(alignment: .leading, spacing: 9) {
-                                    Image(systemName: "folder.fill").foregroundStyle(Color.brand.gradient).font(.title3)
+                                    Image(systemName: "folder.fill").foregroundStyle(Palette.color(accent).gradient)
+                                        .font(.title3)
                                     Text(item.name.string).font(.headline).lineLimit(1)
                                     Text("\(index.countByProject[item.id, default: 0]) 个会话").font(.caption)
                                         .foregroundStyle(.secondary)
@@ -131,7 +133,7 @@ struct Home: View {
                     Image(systemName: "arrow.up").font(.headline.bold()).foregroundStyle(.white).frame(
                         width: 35, height: 35
                     )
-                    .background(Color.brand.gradient, in: Circle())
+                    .background(Palette.fill(accent).gradient, in: Circle())
                 }.padding(.leading, 16).padding(10).background(
                     Color.paper.opacity(0.87), in: RoundedRectangle(cornerRadius: 18))
             }.buttonStyle(.plain)
@@ -141,7 +143,8 @@ struct Home: View {
             }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity)
         }.padding(19).background(
             LinearGradient(
-                colors: [.brand.opacity(0.13), .cyan.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                colors: [Palette.color(accent).opacity(0.14), Palette.color(accent).opacity(0.045)],
+                startPoint: .topLeading, endPoint: .bottomTrailing),
             in: RoundedRectangle(cornerRadius: 27))
     }
 
@@ -177,7 +180,12 @@ struct Home: View {
             async let catalog = api.call("/haivos/projects")
             let result = try await api.call("/haivos/conversations").rows()
             try Task.checkCancellation()
-            let items = try await catalog.rows()
+            let items: [JSON]
+            do { items = try await catalog.rows() } catch {
+                try Task.checkCancellation()
+                index = HomeIndex(rooms: result, projects: projects)
+                throw error
+            }
             try Task.checkCancellation()
             index = HomeIndex(rooms: result, projects: items)
             projects = items
@@ -299,6 +307,7 @@ struct Directory: View {
                 } else {
                     try await session.api.call(path, method: "DELETE")
                 }
+                if name == nil { session.history.remove(Room(channel: channel, id: id)) }
                 await load()
             } catch { self.error = error.localizedDescription }
         }

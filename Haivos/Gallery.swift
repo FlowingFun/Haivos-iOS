@@ -10,12 +10,12 @@
                 if ready {
                     switch page {
                     case "login": SignIn()
-                    case "agent":
+                    case "agent", "long":
                         NavigationStack {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
-                    case "havi": NavigationStack { HaviHub() }
-                    case "tools": NavigationStack { Tools() }
+                    case "havi": MainTabs(selected: 1)
+                    case "tools": MainTabs(selected: 2)
                     default: MainTabs()
                     }
                 }
@@ -46,7 +46,7 @@
                     ] as Fields)
             case "/havi/conversations?archived=false": return JSON(["topics": []])
             case let s where s.contains("/bootstrap?"):
-                let rows: [Fields] = [
+                var rows: [Fields] = [
                     ["message_id": "a", "display_type": "user", "data": ["content": "帮我整理本周的发布计划，列出上线前还需要确认的事情。"]],
                     ["message_id": "b", "display_type": "tool_call", "data": ["tool_name": "读取项目周报", "result": "完成"]],
                     [
@@ -57,6 +57,17 @@
                         ],
                     ],
                 ]
+                if ProcessInfo.processInfo.environment["GALLERY"] == "long" {
+                    let earlier: [Fields] = (0..<96).map { i in
+                        [
+                            "message_id": "history-\(i)", "display_type": i % 2 == 0 ? "user" : "assistant",
+                            "data": [
+                                "content": "第 \(i / 2 + 1) 轮 · " + (i % 2 == 0 ? "核对发布前的准备工作" : "已整理好检查项，下一步验证草稿和附件。")
+                            ],
+                        ]
+                    }
+                    rows = earlier + rows
+                }
                 return JSON(["messages": rows, "run": ["active": false]] as Fields)
             case let s where s.hasSuffix("/queue"): return JSON(["messages": [], "revision": 0] as Fields)
             default: throw Failure("无示例数据")

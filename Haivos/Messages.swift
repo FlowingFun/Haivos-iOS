@@ -53,6 +53,8 @@ struct MessageRow: View {
     let line: Line
     let model: ChatModel
     var streaming = false
+    @AppStorage("accent") private var accent = "默认"
+    @Environment(\.colorScheme) private var scheme
     @State private var expanded = false
     @State private var output = ""
     @State private var reading = false
@@ -78,7 +80,10 @@ struct MessageRow: View {
                         Text(verbatim: line.text + output).textSelection(.enabled).padding(.horizontal, 16).padding(
                             .vertical, 12
                         )
-                        .background(Color.brand.opacity(0.11), in: RoundedRectangle(cornerRadius: 19)).padding(
+                        .background(
+                            Palette.color(accent).opacity(scheme == .dark ? 0.22 : 0.12),
+                            in: RoundedRectangle(cornerRadius: 19)
+                        ).padding(
                             .leading, 30)
                     } else if streaming {
                         StreamingText(text: line.text)
