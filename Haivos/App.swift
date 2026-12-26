@@ -254,6 +254,8 @@ struct Preferences: View {
     @State private var repeatPassword = ""
     @State private var busy = false
     @State private var confirm = false
+    @State private var clearPage = false
+    @State private var cleared = false
     @State private var error = ""
     var body: some View {
         Form {
@@ -267,6 +269,29 @@ struct Preferences: View {
                 }
             }
             Section("个性化") { Customization() }
+            Section {
+                Button("清除云端网页登录状态", role: .destructive) { clearPage = true }
+                    .disabled(busy)
+                    .confirmationDialog(
+                        "确定清除 Havi 保存的网页登录状态？后续任务可能需要重新登录。", isPresented: $clearPage, titleVisibility: .visible
+                    ) {
+                        Button("确定清除", role: .destructive) {
+                            busy = true
+                            cleared = false
+                            error = ""
+                            Task {
+                                defer { busy = false }
+                                do {
+                                    try await session.api.call("/havi/browser/state", method: "DELETE")
+                                    cleared = true
+                                } catch { self.error = error.localizedDescription }
+                            }
+                        }
+                    }
+                if cleared { Label("已清除", systemImage: "checkmark").foregroundStyle(.secondary) }
+            } header: {
+                Text("Havi")
+            }
             Section("更改密码") {
                 SecureField("当前密码", text: $original).textContentType(.password)
                 SecureField("新密码", text: $next).textContentType(.newPassword)

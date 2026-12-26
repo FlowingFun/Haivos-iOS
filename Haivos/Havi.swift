@@ -40,11 +40,11 @@ struct HaviHub: View {
                     }
                 }
             }
-            let pending = boot.attention.items.filter { $0.status.string == "pending" }
+            let pending = boot.attention.items.filter { $0.status.string == "pending" && $0.kind.string != "memory" }
             if !pending.isEmpty {
                 Section("等待你处理") {
                     ForEach(pending) { item in
-                        Decision(item: item, busy: busy) { result in
+                        Decision(item: item, busy: busy, refresh: { Task { await load(keepPage: true) } }) { result in
                             action { try await session.api.haviResponse(item, result) }
                         }
                     }

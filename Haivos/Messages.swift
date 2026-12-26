@@ -242,13 +242,25 @@ struct FileLink: View {
 struct Decision: View {
     let item: JSON
     let busy: Bool
+    let refresh: () -> Void
     let submit: (Fields) -> Void
+    @State private var showPage = false
     @State private var choices = [String: [String]]()
     @State private var notes = [String: String]()
     var questions: [JSON] { item.data.questions.items + item.questions.items }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if item.type.string == "permission_request" || item.kind.string == "permission" {
+            if item.kind.string == "browser" {
+                Label("网页需要你登录", systemImage: "globe").font(.headline)
+                if let url = URL(string: item.browser.url.string), let name = url.host {
+                    Text(name).font(.callout).foregroundStyle(.secondary)
+                }
+                Button("查看云端网页") { showPage = true }
+                    .buttonStyle(.borderedProminent)
+                    .fullScreenCover(isPresented: $showPage, onDismiss: refresh) {
+                        WebHandoff(item: item)
+                    }
+            } else if item.type.string == "permission_request" || item.kind.string == "permission" {
                 let info = item.data.missing ? item.approval : item.data
                 Label("确认操作 · " + info.tool_name.string, systemImage: "lock.shield").font(.headline)
                 if !info.action.string.isEmpty { Text(info.action.string) }

@@ -22,7 +22,7 @@ jobs:
           retention-days: 14
   preview:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/codex/ios-') || contains(github.event.head_commit.message, '[gallery]')
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5

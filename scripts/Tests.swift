@@ -70,6 +70,30 @@ import Foundation
             ], projects: [JSON(["id": "P", "name": "示例"])])
         precondition(
             index.running.map(\.id) == ["A"] && index.countByProject["P"] == 2 && index.nameByProject["P"] == "示例")
+        var frame: Fields = [
+            "handoff": ["id": "sample", "url": "https://example.org/auth?private=hidden"], "version": 3,
+            "mode": "waiting", "controlled": false, "width": 390, "height": 844, "frame_id": "f",
+        ]
+        let preview = try BrowserFrame(JSON(frame), handoff: "sample")
+        precondition(preview.host == "https://example.org")
+        precondition((try? BrowserFrame(JSON(frame), handoff: "other")) == nil)
+        let take = try preview.body("take", controller: "device")
+        precondition(take["frame_id"] == nil && take["expected_version"] as? Int == 3)
+        precondition((try? preview.body("text", controller: "device", values: ["text": "x"])) == nil)
+        frame["mode"] = "human"
+        let observer = try BrowserFrame(JSON(frame), handoff: "sample")
+        precondition((try? observer.body("return", controller: "device")) == nil)
+        frame["controlled"] = true
+        let owner = try BrowserFrame(JSON(frame), handoff: "sample")
+        let click = try owner.body("click", controller: "device", values: ["x": 389, "y": 843, "expected_version": 4])
+        precondition(click["frame_id"] as? String == "f" && click["expected_version"] as? Int == 3)
+        precondition((try? owner.body("click", controller: "device", values: ["x": 390, "y": 0])) == nil)
+        precondition(
+            (try? owner.body("text", controller: "device", values: ["text": String(repeating: "x", count: 4097)]))
+                == nil)
+        let returned = try owner.body("return", controller: "device")
+        precondition(returned["frame_id"] == nil && returned["action"] as? String == "return")
+        print("Web handoff ownership, stale frames, coordinate bounds and return tests passed")
         print("Service, history, input, tool and stream tests passed")
     }
 }

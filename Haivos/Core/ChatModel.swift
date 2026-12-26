@@ -332,7 +332,8 @@ final class ChatModel {
         haviDelta = run.isEmpty ? "" : lines.first(where: { $0.id == liveID })?.text ?? ""
         timeline.replace(run.isEmpty ? lines : lines.filter { $0.id != liveID })
         requests = boot.attention.items.filter {
-            $0.status.string == "pending" && (turns.containsID($0.run_id.string) || $0.run_id.string == run)
+            $0.status.string == "pending" && $0.kind.string != "memory"
+                && (turns.containsID($0.run_id.string) || $0.run_id.string == run)
         }
         writable = true
         loading = false

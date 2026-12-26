@@ -201,3 +201,71 @@ struct Service {
 extension JSON {
     var itemsFromPage: [JSON] { self[dynamicMember: "items"].items }
 }
+
+struct BrowserFrame {
+    let frame: JSON
+    var ownsControl: Bool { frame.mode.string == "human" && frame.controlled.flag }
+    var canTake: Bool { frame.mode.string == "waiting" }
+    var returned: Bool { frame.mode.string == "returned" }
+    var host: String {
+        guard let url = URL(string: frame.handoff.url.string), let host = url.host else { return "未知站点" }
+        return (url.scheme ?? "") + "://" + host + (url.port.map { ":\($0)" } ?? "")
+    }
+
+    init(_ frame: JSON, handoff: String) throws {
+        guard !handoff.isEmpty, frame.handoff.id == handoff, frame.version.number > 0,
+            ["waiting", "human", "returned"].contains(frame.mode.string)
+        else {
+            throw Failure("网页请求已变化，请返回并重新打开。")
+        }
+        self.frame = frame
+    }
+
+    func body(_ action: String, controller: String, values: Fields = [:]) throws -> Fields {
+        guard !controller.isEmpty, action == "take" ? canTake : ownsControl else {
+            throw Failure("当前设备没有网页控制权。")
+        }
+        var result: Fields = ["controller_id": controller, "expected_version": frame.version.number, "action": action]
+        if action == "take" || action == "return" { return result }
+        result["frame_id"] = try frame.frame_id.required()
+        switch action {
+        case "text":
+            guard let input = values["text"] as? String, !input.isEmpty, input.utf8.count <= 4096,
+                !input.contains("\0")
+            else { throw Failure("请缩短输入内容。") }
+            result["text"] = input
+        case "click":
+            guard let x = values["x"] as? Int, let y = values["y"] as? Int, x >= 0, y >= 0,
+                x < frame.width.number, y < frame.height.number
+            else { throw Failure("请点按网页内的内容。") }
+            result["x"] = x
+            result["y"] = y
+        case "key":
+            guard let key = values["key"] as? String,
+                ["Tab", "Enter", "Escape", "Backspace", "ArrowUp", "ArrowDown"].contains(key)
+            else {
+                throw Failure("不支持这个按键。")
+            }
+            result["key"] = key
+        case "scroll":
+            guard let delta = values["delta_y"] as? Int, (-2000...2000).contains(delta) else {
+                throw Failure("滚动范围无效。")
+            }
+            result["delta_y"] = delta
+        default: throw Failure("不支持此操作。")
+        }
+        return result
+    }
+
+    func imageData() async throws -> Data {
+        let header = "data:image/jpeg;base64,"
+        let content = frame.image.string
+        guard (1...1280).contains(frame.width.number), (1...900).contains(frame.height.number),
+            content.hasPrefix(header), content.utf8.count < 8_000_000,
+            let bytes = Data(base64Encoded: String(content.dropFirst(header.count)))
+        else {
+            throw Failure("网页画面读取失败。")
+        }
+        return bytes
+    }
+}

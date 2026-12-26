@@ -130,10 +130,14 @@ struct Chat: View {
                     if !model.haviDelta.isEmpty { StreamingText(text: model.haviDelta) }
                     queue
                     ForEach(model.live?.requests ?? [], id: \.data.call_id.string) { item in
-                        Decision(item: item, busy: model.sending) { model.respond(item, $0) }
+                        Decision(item: item, busy: model.sending, refresh: { model.reload += 1 }) {
+                            model.respond(item, $0)
+                        }
                     }
                     ForEach(model.requests) { item in
-                        Decision(item: item, busy: model.sending) { model.respond(item, $0) }
+                        Decision(item: item, busy: model.sending, refresh: { model.reload += 1 }) {
+                            model.respond(item, $0)
+                        }
                     }
                     Color.clear.frame(height: 1).id("bottom")
                         .onAppear { follow = true }
