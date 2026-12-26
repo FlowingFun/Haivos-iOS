@@ -13,6 +13,7 @@ xcrun simctl bootstatus "$device" -b
 xcrun simctl status_bar "$device" override --time "9:41" --batteryLevel 100 || true
 xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimulator/Haivos.app
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
+rm -f "$container/Documents/motion-start"
 for page in login home agent havi tools haviChat office preferences projects dark long haviDark; do
     if [[ "$page" = dark ]]; then xcrun simctl ui "$device" appearance dark; fi
     echo "Rendering $page"
@@ -25,4 +26,18 @@ for page in login home agent havi tools haviChat office preferences projects dar
     done
     test -f "$ready" || exit 1
     xcrun simctl io "$device" screenshot "build/screens/$page.png"
+    if [[ "$page" = havi ]]; then
+        xcrun simctl io "$device" recordVideo --codec=h264 build/screens/havi-motion.mp4 >build/movie.log 2>&1 &
+        video=$!
+        sleep 2
+        touch "$container/Documents/motion-start"
+        sleep 14
+        kill -INT "$video" || true
+        for attempt in {1..30}; do
+            if ! kill -0 "$video" 2>/dev/null; then break; fi
+            sleep 1
+        done
+        kill -TERM "$video" 2>/dev/null || true
+        wait "$video" || cat build/movie.log
+    fi
 done

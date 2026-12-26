@@ -16,6 +16,34 @@ import Foundation
         let owner = Account(server: origin, user: "demo", userID: "one", token: "opaque")
         let other = Account(server: origin, user: "demo", userID: "two", token: "opaque")
         let room = Room(channel: .cloud, id: "C")
+        let word = OfficeOutput(specification: "name=张三\ncode=a=b")
+        let filled = JSON(try OfficeOutput.request([word], ext: "docx"))
+        precondition(filled.fields.items.last?.value.string == "a=b")
+        let duplicate = OfficeOutput(specification: "a=1\na=2")
+        precondition((try? duplicate.operation("docx")) == nil)
+        let slides = JSON(try OfficeOutput(specification: "总结|交付|验证").operation("pptx"))
+        precondition(slides.slides.items.first?.bullets.items.count == 2)
+        var sheet = OfficeOutput(sheet: "Sheet1", cells: "a1:c25", column: "b", descending: true)
+        let sorted = JSON(try sheet.operation("xlsx"))
+        precondition(sorted.key_column.string == "B" && sorted.descending.flag)
+        sheet.group = true
+        sheet.value = "c"
+        let batch = JSON(try OfficeOutput.request([sheet, sheet], ext: "xlsx"))
+        precondition(
+            batch.action.string == "publish_batch" && batch.itemsFromPage.last?.operation.value_column.string == "C")
+        precondition((try? OfficeOutput.request(Array(repeating: sheet, count: 5), ext: "xlsx")) == nil)
+        let parts = [["type": "document", "attachment_id": "doc"]]
+        let data: Fields = ["content_parts": parts, "content": "test"]
+        let message = JSON(["message_id": "one", "data": data, "display_type": "user"] as Fields)
+        precondition(Line.history(message)?.documents.first?.attachment_id.string == "doc")
+        let options: Fields = ["fastMode": true, "selectedExtensions": [["id": "tool"]], "contentParts": parts]
+        let post = JSON(try Service.dispatchBody(room, item: JSON(["id": "one", "opts": options] as Fields)))
+        precondition(
+            post.fast_mode.flag && post.selected_extensions.items.first?.id == "tool"
+                && post.content_parts.items.count == 1)
+        let foreign = JSON(["id": "one", "opts": ["targetAgentId": "agent"]] as Fields)
+        precondition((try? Service.dispatchBody(room, item: foreign)) == nil)
+        print("Office operations, batch limits, document history and tool selection passed")
         let remote = Room(channel: .computer("mac"), id: "C")
         precondition(Draft.location(owner, room) != Draft.location(other, room))
         precondition(Draft.location(owner, room) != Draft.location(owner, remote))

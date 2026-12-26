@@ -9,6 +9,13 @@ struct HaviPortrait: View {
     @State private var touches = 0
     @State private var visible = false
 
+    #if DEBUG
+        @State private var recordingInput = false
+        private var isListening: Bool { listening || recordingInput }
+    #else
+        private var isListening: Bool { listening }
+    #endif
+
     var body: some View {
         Group {
             if interactive && !reduce {
@@ -23,6 +30,23 @@ struct HaviPortrait: View {
                 portrait.accessibilityHidden(true)
             }
         }.onAppear { visible = true }.onDisappear { visible = false }
+            #if DEBUG
+                .task {
+                    guard interactive, ProcessInfo.processInfo.environment["GALLERY"] == "havi" else { return }
+                    let signal = URL.documentsDirectory.appendingPathComponent("motion-start")
+                    do {
+                        while !FileManager.default.fileExists(atPath: signal.path) {
+                            try await Task.sleep(for: .milliseconds(200))
+                        }
+                        try await Task.sleep(for: .seconds(8))
+                        touches += 1
+                        try await Task.sleep(for: .seconds(1))
+                        recordingInput = true
+                        try await Task.sleep(for: .seconds(4))
+                        recordingInput = false
+                    } catch { return }
+                }
+            #endif
     }
 
     @ViewBuilder private var portrait: some View {
@@ -30,7 +54,7 @@ struct HaviPortrait: View {
             if reduce || !visible || phase != .active {
                 Image("HaviMascot").renderingMode(.original).resizable().scaledToFit()
             } else {
-                MotionCanvas(listening: listening, touches: touches)
+                MotionCanvas(listening: isListening, touches: touches)
             }
         }.frame(width: size, height: size * 124 / 120)
     }

@@ -98,9 +98,9 @@ extension View {
 }
 
 extension JSON {
-    var displayTitle: String { display_name.string.or(title.string.or(name.string.or(id))) }
+    var displayTitle: String { self.display_name.string.or(self.title.string.or(self.name.string.or(id))) }
     var shortDate: String {
-        let raw = updated_at.string.or(created_at.string)
+        let raw = self.updated_at.string.or(self.created_at.string)
         if let date = try? Date(raw, strategy: .iso8601) {
             return date.formatted(.relative(presentation: .named))
         }
