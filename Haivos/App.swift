@@ -1,0 +1,241 @@
+import SwiftUI
+import Security
+
+private enum Vault {
+    static var query: Fields {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier ?? "Haivos",
+         kSecAttrAccount as String: "session"]
+    }
+    static func load() -> Account? {
+        var q = query
+        q[kSecReturnData as String] = true
+        var result: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        return try? JSONDecoder().decode(Account.self, from: data)
+    }
+    static func save(_ account: Account?) throws {
+        guard let account else {
+            let code = SecItemDelete(query as CFDictionary)
+            guard code == errSecSuccess || code == errSecItemNotFound else { throw Failure("无法清除钥匙串。") }
+            return
+        }
+        let values: Fields = [kSecValueData as String: try JSONEncoder().encode(account),
+                              kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        var code = SecItemUpdate(query as CFDictionary, values as CFDictionary)
+        if code == errSecItemNotFound { code = SecItemAdd(query.merging(values) { _, new in new } as CFDictionary, nil) }
+        guard code == errSecSuccess else { throw Failure("无法保存登录信息，请解锁后再试。") }
+    }
+}
+
+@MainActor @Observable
+final class Session {
+    var account = Vault.load()
+    var api: Service {
+        #if DEBUG
+        if let demo { return demo }
+        #endif
+        guard let account else { return Service(URL(string: "https://invalid.invalid")!) }
+        return Service(account.server, token: account.token)
+    }
+    #if DEBUG
+    var demo: Service?
+    #endif
+    func set(_ next: Account?) throws {
+        try Vault.save(next)
+        account = next
+    }
+}
+
+@main
+struct HaivosApp: App {
+    @State private var session = Session()
+    @AppStorage("appearance") private var appearance = 0
+    var body: some Scene {
+        WindowGroup {
+            Group {
+                #if DEBUG
+                if let page = ProcessInfo.processInfo.environment["GALLERY"] {
+                    Gallery(page: page)
+                } else { root }
+                #else
+                root
+                #endif
+            }
+            .environment(session)
+            .tint(.brand)
+            .preferredColorScheme(appearance == 0 ? nil : (appearance == 1 ? .light : .dark))
+        }
+    }
+    @ViewBuilder var root: some View {
+        if let user = session.account {
+            MainTabs().id(user.token)
+        } else { SignIn() }
+    }
+}
+
+extension Color {
+    static let brand = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark ? UIColor(red: 0.66, green: 0.66, blue: 1, alpha: 1)
+            : UIColor(red: 0.29, green: 0.27, blue: 0.87, alpha: 1)
+    })
+    static let paper = Color(uiColor: .systemBackground)
+    static let mist = Color(uiColor: .secondarySystemBackground)
+}
+
+struct Emblem: View {
+    var size: CGFloat
+    var body: some View {
+        Image("Emblem").resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
+struct MainTabs: View {
+    @State var selected = 0
+    var body: some View {
+        TabView(selection: $selected) {
+            NavigationStack { Home() }
+                .tabItem { Label("工作台", systemImage: "square.grid.2x2") }.tag(0)
+            NavigationStack { HaviHub() }
+                .tabItem { Label("Havi", systemImage: "waveform") }.tag(1)
+            NavigationStack { Tools() }
+                .tabItem { Label("工具", systemImage: "square.stack.3d.up") }.tag(2)
+        }
+    }
+}
+
+struct Notice: View {
+    var text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        if !text.isEmpty {
+            Label(text, systemImage: "exclamationmark.circle").font(.callout).foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isStaticText)
+        }
+    }
+}
+
+struct ActionButton: View {
+    var title: String
+    var busy: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            HStack {
+                if busy { ProgressView().tint(.white) }
+                Text(title).font(.headline)
+            }.frame(maxWidth: .infinity).padding(.vertical, 7)
+        }.buttonStyle(.borderedProminent).buttonBorderShape(.roundedRectangle(radius: 17))
+            .controlSize(.large).disabled(busy)
+    }
+}
+
+struct SignIn: View {
+    @Environment(Session.self) private var session
+    @AppStorage("server") var server = Bundle.main.object(forInfoDictionaryKey: "Server") as? String ?? ""
+    @State private var user = ""
+    @State private var password = ""
+    @State private var invitation = ""
+    @State private var register = false
+    @State private var busy = false
+    @State private var error = ""
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 22) {
+                Emblem(size: 108).padding(.bottom, -22)
+                VStack(spacing: 7) {
+                    Text("Haivos").font(.system(size: 38, weight: .bold, design: .rounded))
+                    Text(register ? "使用邀请码创建账号" : "登录你的智能工作台").foregroundStyle(.secondary)
+                }
+                VStack(spacing: 0) {
+                    HStack {
+                        Image(systemName: "server.rack")
+                        TextField("HTTPS 服务地址", text: $server).keyboardType(.URL).textContentType(.URL)
+                    }.frame(minHeight: 58)
+                    Divider()
+                    HStack {
+                        Image(systemName: "person")
+                        TextField("用户名", text: $user).textContentType(.username)
+                    }.frame(minHeight: 58)
+                    Divider()
+                    HStack {
+                        Image(systemName: "lock")
+                        SecureField("密码", text: $password).textContentType(register ? .newPassword : .password)
+                    }.frame(minHeight: 58)
+                    if register {
+                        Divider()
+                        HStack {
+                            Image(systemName: "ticket")
+                            TextField("邀请码", text: $invitation)
+                        }.frame(minHeight: 58)
+                    }
+                }.textInputAutocapitalization(.never).autocorrectionDisabled()
+                    .padding(.horizontal, 18).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+                    .disabled(busy)
+                Notice(error)
+                ActionButton(title: register ? "注册并登录" : "登录", busy: busy) {
+                    busy = true
+                    Task {
+                        defer { busy = false }
+                        do {
+                            let url = try Account.address(server)
+                            let result = try await Service(url).login(user.trimmed, password: password, invitation: register ? invitation.trimmed : nil)
+                            try session.set(result)
+                            server = url.absoluteString
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }.disabled(user.trimmed.isEmpty || server.trimmed.isEmpty || password.isEmpty || (register && invitation.trimmed.isEmpty))
+                Button(register ? "已有账号，返回登录" : "使用邀请码注册") {
+                    register.toggle()
+                    error = ""
+                }.disabled(busy)
+            }.frame(maxWidth: 410).padding(.horizontal, 26).padding(.top, 68).frame(maxWidth: .infinity)
+        }.scrollDismissesKeyboard(.interactively)
+            .background(LinearGradient(colors: [.brand.opacity(0.13), .paper, .cyan.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
+    }
+}
+
+struct Preferences: View {
+    @Environment(Session.self) var session
+    @AppStorage("appearance") var appearance = 0
+    @State private var original = ""
+    @State private var next = ""
+    @State private var busy = false
+    @State private var confirm = false
+    @State private var error = ""
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("账号", value: session.account?.user ?? "")
+                LabeledContent("服务器", value: session.account?.server.absoluteString ?? "")
+                Picker("外观", selection: $appearance) {
+                    Text("跟随系统").tag(0)
+                    Text("浅色").tag(1)
+                    Text("深色").tag(2)
+                }
+            }
+            Section("更改密码") {
+                SecureField("当前密码", text: $original).textContentType(.password)
+                SecureField("新密码", text: $next).textContentType(.newPassword)
+                Button("保存并重新登录") { finish(change: true) }.disabled(original.isEmpty || next.isEmpty || busy)
+            }
+            Notice(error)
+            Button("退出登录", role: .destructive) { confirm = true }.disabled(busy)
+                .confirmationDialog("退出当前账号？", isPresented: $confirm) {
+                    Button("退出登录", role: .destructive) { finish(change: false) }
+                }
+        }.navigationTitle("设置")
+    }
+
+    func finish(change: Bool) {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let api = session.api
+                if change { try await api.call("/account/password", ["current_password": original, "new_password": next]) }
+                try session.set(nil)
+                _ = try? await api.call("/account/logout", [:])
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}

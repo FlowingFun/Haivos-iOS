@@ -1,0 +1,172 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+typealias Fields = [String: Any]
+
+extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+    var escaped: String {
+        addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_~"))) ?? ""
+    }
+    func or(_ fallback: String) -> String { isEmpty ? fallback : self }
+}
+
+func identifier() -> String { UUID().uuidString.lowercased() }
+
+struct Failure: LocalizedError {
+    var message: String
+    var status: Int
+    init(_ message: String, _ status: Int = 0) { self.message = message; self.status = status }
+    var errorDescription: String? { message }
+}
+
+// Events and task outputs have open-ended fields. Require identifiers and
+// structural fields at the service boundary before using them for a write.
+@dynamicMemberLookup
+struct JSON: Identifiable {
+    let raw: Any
+    init(_ value: Any? = nil) { raw = value ?? NSNull() }
+    init(data: Data) throws { raw = try JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed) }
+    subscript(dynamicMember key: String) -> JSON { JSON((raw as? Fields)?[key]) }
+    var id: String { self[dynamicMember: "id"].string }
+    var string: String { raw as? String ?? "" }
+    var number: Int { raw as? Int ?? 0 }
+    var flag: Bool { raw as? Bool == true }
+    var items: [JSON] { (raw as? [Any] ?? []).map { JSON($0) } }
+    var missing: Bool { raw is NSNull }
+    var pretty: String {
+        guard let data = try? JSONSerialization.data(withJSONObject: raw, options: [.prettyPrinted, .sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes]) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+    func required() throws -> String {
+        guard !string.isEmpty else { throw Failure("服务响应缺少必要字段，请检查服务版本。") }
+        return string
+    }
+    func rows() throws -> [JSON] {
+        guard raw is [Any] else { throw Failure("服务未返回有效列表。") }
+        return items
+    }
+}
+
+struct Account: Codable {
+    let server: URL
+    let user: String
+    let userID: String
+    let token: String
+
+    static func address(_ input: String) throws -> URL {
+        let value = input.trimmed
+        guard !value.isEmpty, !value.contains(where: { $0.isWhitespace }),
+              var parts = URLComponents(string: value.contains("://") ? value : "https://" + value),
+              parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty,
+              parts.user == nil, parts.password == nil, parts.fragment == nil, parts.query == nil,
+              !parts.path.contains("\\"), !parts.path.split(separator: "/").contains("..") else {
+            throw Failure("请输入有效的 HTTPS 服务地址，不含账号、查询参数或片段。")
+        }
+        while parts.path.hasSuffix("/") { parts.path.removeLast() }
+        if parts.path.hasSuffix("/api/v1") { parts.path.removeLast(7) }
+        guard let url = parts.url else { throw Failure("无法识别服务地址。") }
+        return url
+    }
+}
+
+private final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
+struct Service {
+    let server: URL
+    let token: String
+    init(_ server: URL, token: String = "") { self.server = server; self.token = token }
+    static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        config.timeoutIntervalForRequest = 35
+        return URLSession(configuration: config, delegate: RefuseRedirects(), delegateQueue: nil)
+    }()
+
+    func request(_ route: String, method: String = "GET", body: Fields? = nil, key: String? = nil) throws -> URLRequest {
+        guard route.hasPrefix("/"), let url = URL(string: server.absoluteString + "/api/v1" + route) else { throw Failure("地址有误。") }
+        var request = URLRequest(url: url)
+        request.httpMethod = method
+        if !token.isEmpty { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        if let key { request.setValue(key, forHTTPHeaderField: "Idempotency-Key") }
+        if let body {
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        return request
+    }
+
+    static func validate(_ response: URLResponse, data: Data = Data()) throws {
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            let error = try? JSON(data: data)
+            let reason = code == 401 ? "登录已失效或账号密码有误，请重新登录。" : "请求失败（\(code)）"
+            throw Failure(error?.detail.string.or(error?.message.string.or(reason) ?? reason) ?? reason, code)
+        }
+    }
+
+    func download(_ request: URLRequest) async throws -> Data {
+        let (data, response) = try await Self.session.data(for: request)
+        try Self.validate(response, data: data)
+        return data
+    }
+
+    static func decode(_ data: Data, cloud: Bool) throws -> JSON {
+        if data.isEmpty { return JSON() }
+        let result = try JSON(data: data)
+        guard cloud else { return result }
+        guard result.code.raw as? Int == 0 else { throw Failure(result.message.string.or("云端未返回有效结果。")) }
+        return result.data
+    }
+
+    @discardableResult
+    func call(_ route: String, _ body: Fields? = nil, method: String? = nil, key: String? = nil) async throws -> JSON {
+        #if DEBUG
+        if let mock = sample { return try mock(route) }
+        #endif
+        let request = try request(route, method: method ?? (body == nil ? "GET" : "POST"), body: body, key: key)
+        return try Self.decode(await download(request), cloud: route.hasPrefix("/haivos/"))
+    }
+    #if DEBUG
+    var sample: ((String) throws -> JSON)?
+    #endif
+
+    func login(_ username: String, password: String, invitation: String?) async throws -> Account {
+        if let invitation {
+            try await call("/account/register", ["username": username, "password": password, "invitation": invitation])
+        }
+        let result = try await call("/account/login", ["username": username, "password": password, "client": "native"])
+        return try Account(server: server, user: result.account.username.required(),
+                           userID: result.account[dynamicMember: "id"].required(), token: result.token.required())
+    }
+
+    func relay(_ device: String, _ operation: String, _ payload: Fields = [:], requestID: String = identifier(), recover: Bool = false) async throws -> JSON {
+        let path = "/remote/devices/" + device.escaped + "/commands"
+        let receipt = path + "/" + requestID.escaped
+        var state = try await recover ? call(receipt) : call(path, ["request_id": requestID, "created_at": Date().timeIntervalSince1970,
+                                                                  "operation": operation, "payload": payload])
+        for _ in 0..<60 {
+            try Task.checkCancellation()
+            guard state.request_id.string == requestID else { throw Failure("电脑回执与当前操作不符。") }
+            if state.state.string == "completed" {
+                if ["projects","conversations","snapshot","events","image","models","queue"].contains(operation) {
+                    _ = try? await call(receipt, method: "DELETE")
+                }
+                guard state.result.ok.flag else { throw Failure(state.result.error.string.or("电脑未能完成此操作。"), 422) }
+                return state.result.value
+            }
+            guard ["queued","dispatched"].contains(state.state.string) else { break }
+            try await Task.sleep(for: .milliseconds(500))
+            state = try await call(receipt)
+        }
+        throw Failure("电脑未返回结果，请检查连接。")
+    }
+}

@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build/screens
+device=$(xcrun simctl list devices available -j | python3 -c '
+import json,sys
+phones=[d for key,items in json.load(sys.stdin)["devices"].items() if "iOS" in key for d in items if d["name"].startswith("iPhone")]
+print(next((d for d in phones if d["name"]=="iPhone 16"),phones[0])["udid"])')
+xcrun simctl boot "$device" || true
+xcodebuild -quiet -project Haivos.xcodeproj -scheme Haivos -configuration Debug \
+  -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/DerivedData build
+xcrun simctl bootstatus "$device" -b
+xcrun simctl status_bar "$device" override --time "9:41" --batteryLevel 100 || true
+xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimulator/Haivos.app
+container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
+for page in login home agent havi tools dark; do
+    if [[ "$page" = dark ]]; then xcrun simctl ui "$device" appearance dark; fi
+    ready="$container/Documents/ready-$page"
+    rm -f "$ready"
+    SIMCTL_CHILD_GALLERY="$page" xcrun simctl launch --terminate-running-process "$device" app.haivos.ios -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
+    for n in {1..90}; do
+        if test -f "$ready"; then break; fi
+        sleep 1
+    done
+    test -f "$ready" || exit 1
+    xcrun simctl io "$device" screenshot "build/screens/$page.png"
+done

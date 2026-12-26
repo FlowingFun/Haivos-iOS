@@ -1,0 +1,37 @@
+name: iOS
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-26-intel
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: xcodebuild -version
+      - run: scripts/test.sh
+      - run: scripts/benchmark.sh
+      - run: scripts/build-ipa.sh 1.0.0 "$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Haivos-iOS-${{ github.run_number }}
+          path: build/Haivos.ipa
+          if-no-files-found: error
+          retention-days: 14
+  preview:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/codex/ios-')
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: scripts/gallery.sh
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Simulator-${{ github.run_number }}
+          path: build/screens
+          if-no-files-found: error
+          retention-days: 7

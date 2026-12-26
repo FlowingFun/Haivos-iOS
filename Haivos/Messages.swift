@@ -1,0 +1,212 @@
+import SwiftUI
+import QuickLook
+
+struct RichText: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        let blocks = text.components(separatedBy:"```")
+        VStack(alignment:.leading,spacing:10) {
+            ForEach(blocks.indices, id:\.self) { index in
+                let value = blocks[index]
+                if index % 2 == 1 {
+                    let code = value.split(separator:"\n",maxSplits:1,omittingEmptySubsequences:false)
+                    VStack(alignment:.leading) {
+                        HStack {
+                            Text(String(code.first ?? "")).font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("复制代码",systemImage:"doc.on.doc") { UIPasteboard.general.string = String(code.last ?? "") }.labelStyle(.iconOnly)
+                        }
+                        ScrollView(.horizontal) { Text(verbatim:String(code.last ?? "")).font(.system(.callout,design:.monospaced)) }
+                    }.padding(13).background(Color.mist,in:RoundedRectangle(cornerRadius:14))
+                } else if !value.trimmed.isEmpty {
+                    let attr = try? AttributedString(markdown:value.trimmed,options:.init(interpretedSyntax:.inlineOnlyPreservingWhitespace))
+                    Text(attr ?? AttributedString(value)).lineSpacing(5)
+                }
+            }
+        }.textSelection(.enabled)
+    }
+}
+
+struct MessageRow: View {
+    let line: Line
+    let model: ChatModel
+    @Binding var viewed: URL?
+    @State private var expanded = false
+    @State private var output = ""
+    var body: some View {
+        VStack(alignment:line.mine ? .trailing : .leading,spacing:10) {
+            if !line.tool.isEmpty {
+                DisclosureGroup(isExpanded:$expanded) {
+                    Text(verbatim:line.text + output).font(.system(.footnote,design:.monospaced)).textSelection(.enabled)
+                        .frame(maxWidth:.infinity,alignment:.leading)
+                } label: {
+                    Label(line.tool,systemImage:"terminal").font(.subheadline).foregroundStyle(.secondary)
+                }.padding(12).background(Color.mist,in:RoundedRectangle(cornerRadius:15))
+                    .task(id:expanded) { if expanded && output.isEmpty { await loadTool() } }
+            } else {
+                ForEach(line.photos,id:\.self) { id in Attachment(id:id,model:model) }
+                if !line.text.isEmpty {
+                    if line.mine {
+                        Text(verbatim:line.text).textSelection(.enabled).padding(.horizontal,16).padding(.vertical,12)
+                            .background(Color.brand.opacity(0.11),in:RoundedRectangle(cornerRadius:19)).padding(.leading,30)
+                    } else { RichText(line.text) }
+                }
+                ForEach(line.files,id:\.file.id) { item in FileLink(file:item.file) }
+                if !line.reply.isEmpty {
+                    Button("补充信息",systemImage:"arrowshape.turn.up.left") { model.draft.reply = line.reply }.buttonStyle(.bordered)
+                }
+            }
+        }.frame(maxWidth:.infinity,alignment:line.mine ? .trailing : .leading)
+            .contextMenu { Button("复制",systemImage:"doc.on.doc") { UIPasteboard.general.string = line.text + output } }
+    }
+
+    func loadTool() async {
+        guard !line.ref.next_offset.missing, model.room.channel == .cloud else { return }
+        var offset = line.ref.next_offset.number
+        var content = ""
+        do {
+            while offset < line.ref.total.number && content.utf8.count < 240000 {
+                let path = model.room.base + "/messages/" + line.id.escaped + "/content?field=result&offset=\(offset)&revision=" + line.ref.revision.string.escaped
+                let part = try await model.api.call(path)
+                guard part.revision.string == line.ref.revision.string, part.message_id.string == line.id,
+                      part.offset.number == offset, !part.content.string.isEmpty else { throw Failure("工具输出已变化。") }
+                content += part.content.string
+                if part.next_offset.missing { break }
+                guard part.next_offset.number > offset else { throw Failure("输出分页有误。") }
+                offset = part.next_offset.number
+            }
+            output = content
+        } catch { if !Task.isCancelled { model.warning = error.localizedDescription } }
+    }
+}
+
+struct Attachment: View {
+    let id: String
+    let model: ChatModel
+    @State private var image: UIImage?
+    @State private var preview = false
+    @State private var failure = false
+    @State private var retry = 0
+    var body: some View {
+        Group {
+            if let image {
+                Button { preview = true } label: {
+                    Image(uiImage:image).resizable().scaledToFit().frame(maxWidth:260,maxHeight:260).clipShape(RoundedRectangle(cornerRadius:16))
+                }.fullScreenCover(isPresented:$preview) {
+                    ZStack(alignment:.topTrailing) {
+                        Color.black.ignoresSafeArea()
+                        Image(uiImage:image).resizable().scaledToFit().frame(maxWidth:.infinity,maxHeight:.infinity)
+                        Button("关闭") { preview = false }.foregroundStyle(.white).padding()
+                    }
+                }
+            } else if failure { Button("重新加载图片") { retry += 1 } }
+            else { ProgressView() }
+        }.task(id:retry) {
+            failure = false
+            do {
+                let bytes: Data
+                if let device = model.room.channel.device {
+                    let result = try await model.api.relay(device,"image",["conversation_id":model.room.id,"attachment_id":id])
+                    bytes = Data(base64Encoded:result.data_base64.string) ?? Data()
+                } else { bytes = try await model.api.download(model.api.request("/haivos/attachments/" + id.escaped + "/content")) }
+                image = UIImage(data:bytes)
+                failure = image == nil
+            } catch { failure = true }
+        }
+    }
+}
+
+struct FileLink: View {
+    @Environment(Session.self) var session
+    let file: JSON
+    @State private var url: URL?
+    @State private var busy = false
+    @State private var error = ""
+    @State private var directory: URL?
+    var body: some View {
+        VStack {
+            Button(file.name.string.or("打开成果"),systemImage:"doc") {
+                busy = true
+                Task {
+                    defer { busy = false }
+                    do {
+                        let api = session.api
+                        let data = try await api.download(api.request("/assistant/files/" + file.id.escaped + "/content"))
+                        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(identifier())
+                        let name = (file.name.string as NSString).lastPathComponent
+                        guard !name.isEmpty, ![".","..","/"].contains(name) else { throw Failure("文件名无效。") }
+                        try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
+                        let path = folder.appendingPathComponent(name)
+                        try data.write(to:path,options:.completeFileProtection)
+                        directory = folder
+                        url = path
+                    } catch { self.error = error.localizedDescription }
+                }
+            }.disabled(busy)
+            if busy { ProgressView() }
+            Notice(error)
+        }.quickLookPreview($url).onChange(of:url) {
+            if url == nil, let directory { try? FileManager.default.removeItem(at:directory) }
+        }
+    }
+}
+
+struct Decision: View {
+    let item: JSON
+    let busy: Bool
+    let submit: (Fields) -> Void
+    @State private var choices = [String:[String]]()
+    @State private var notes = [String:String]()
+    var questions: [JSON] { item.data.questions.items + item.questions.items }
+    var body: some View {
+        VStack(alignment:.leading,spacing:12) {
+            if item.type.string == "permission_request" || item.kind.string == "permission" {
+                let info = item.data.missing ? item.approval : item.data
+                Label("确认操作 · " + info.tool_name.string,systemImage:"lock.shield").font(.headline)
+                if !info.action.string.isEmpty { Text(info.action.string) }
+                Text(info.reason.string)
+                Text(verbatim:info.arguments.pretty).font(.system(.footnote,design:.monospaced)).textSelection(.enabled)
+                HStack {
+                    Button("拒绝",role:.destructive) { submit(["decision":"deny"]) }.buttonStyle(.bordered)
+                    Button("仅允许本次") { submit(["decision":"allow_once"]) }.buttonStyle(.borderedProminent)
+                }
+            } else if !questions.isEmpty {
+                ForEach(questions,id:\.question.string) { q in
+                    let key = q.question.string
+                    Text(key).font(.headline)
+                    ForEach(q.options.items,id:\.label.string) { option in
+                        let label = option.label.string
+                        let selected = choices[key,default:[]].contains(label)
+                        Button {
+                            if selected { choices[key]?.removeAll { $0 == label } }
+                            else if q.multi_select.flag { choices[key,default:[]].append(label) }
+                            else { choices[key] = [label]; notes[key] = "" }
+                        } label: {
+                            VStack(alignment:.leading) {
+                                Label(label,systemImage:selected ? "checkmark.circle.fill" : "circle")
+                                if !option.description.string.isEmpty { Text(option.description.string).font(.caption).foregroundStyle(.secondary) }
+                            }
+                        }.buttonStyle(.borderless)
+                    }
+                    TextField("其他回答",text:$notes[key,default:""],axis:.vertical).textFieldStyle(.roundedBorder)
+                }
+                HStack {
+                    Button("取消") { submit(["answers":Fields(),"cancelled":true]) }
+                    Button("提交回答") { submit(["answers":answers,"cancelled":false]) }
+                        .buttonStyle(.borderedProminent).disabled(answers.count != questions.count)
+                }
+            } else { Text("需要在桌面端继续处理。") }
+        }.padding(16).background(Color.brand.opacity(0.08),in:RoundedRectangle(cornerRadius:20)).disabled(busy)
+    }
+    var answers: Fields {
+        var result = Fields()
+        for question in questions {
+            let key = question.question.string
+            let note = notes[key,default:""].trimmed
+            let values = choices[key,default:[]] + (note.isEmpty ? [] : [note])
+            if let last = values.last { result[key] = question.multi_select.flag ? values as Any : last }
+        }
+        return result
+    }
+}

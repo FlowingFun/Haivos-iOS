@@ -1,0 +1,50 @@
+#if DEBUG
+import SwiftUI
+
+struct Gallery: View {
+    let page: String
+    @Environment(Session.self) var session
+    @State private var ready = false
+    var body: some View {
+        Group {
+            if ready {
+                switch page {
+                case "login": SignIn()
+                case "agent":
+                    NavigationStack { Chat(room:Room(channel:.cloud,id:"1",title:"梳理本周发布计划",context:"移动端")) }
+                case "havi": NavigationStack { HaviHub() }
+                case "tools": NavigationStack { Tools() }
+                default: MainTabs()
+                }
+            }
+        }.task {
+            var api = Service(URL(string:"https://example.invalid")!)
+            api.sample = Self.sample
+            session.demo = api
+            ready = true
+            try? await Task.sleep(for:.seconds(3))
+            let folder = FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0]
+            try? Data().write(to:folder.appendingPathComponent("ready-" + page))
+        }
+    }
+
+    static func sample(_ path:String) throws -> JSON {
+        switch path {
+        case "/haivos/conversations":
+            return JSON([["id":"1","title":"梳理本周发布计划","project_id":"p","run_active":true] as Fields,
+                         ["id":"2","title":"整理客户访谈纪要","project_id":"q"],["id":"3","title":"检查更新说明与版本号"]])
+        case "/haivos/projects": return JSON([["id":"p","name":"移动端"],["id":"q","name":"产品研究"]])
+        case "/havi/bootstrap": return JSON(["main_conversation_id":"main","conversations":[["id":"day","title":"周末徒步计划","kind":"topic"]]] as Fields)
+        case "/havi/conversations?archived=false": return JSON(["topics":[]])
+        case let s where s.contains("/bootstrap?"):
+            let rows:[Fields] = [
+                ["message_id":"a","display_type":"user","data":["content":"帮我整理本周的发布计划，列出上线前还需要确认的事情。"]],
+                ["message_id":"b","display_type":"tool_call","data":["tool_name":"读取项目周报","result":"完成"]],
+                ["message_id":"c","display_type":"assistant","data":["content":"本周有两项更新准备上线，分别是**离线草稿**和**文件预览**。\n\n**周三 · 联调**\n验证断网后重新打开会话，确认草稿能恢复。\n\n**周四 · 验收**\n用实际文档检查预览效果，补齐深色模式截图。\n\n**周五 · 发布**\n确认签名和版本号后，分批开放更新。"]]]
+            return JSON(["messages":rows,"run":["active":false]] as Fields)
+        case let s where s.hasSuffix("/queue"): return JSON(["messages":[],"revision":0] as Fields)
+        default: throw Failure("无示例数据")
+        }
+    }
+}
+#endif

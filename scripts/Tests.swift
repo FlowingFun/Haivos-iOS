@@ -1,0 +1,45 @@
+import Foundation
+
+@main struct Tests {
+    static func main() throws {
+        for address in ["","http://example.org","https://user:pass@example.org","example.org?token=123","https://example.org/#secret","https://example.org/../x"] {
+            precondition((try? Account.address(address)) == nil)
+        }
+        let origin = try Account.address("example.org/app/api/v1/")
+        precondition(origin.absoluteString == "https://example.org/app")
+        let api = Service(origin, token:"fake")
+        let room = Room(channel:.cloud,id:"conversation")
+        let request = try api.request(room.history("abc/def?"))
+        precondition(request.url!.absoluteString.contains("/app/api/v1/haivos/chat/completions/conversation/bootstrap"))
+        precondition(request.url!.absoluteString.hasSuffix("abc%2Fdef%3F"))
+        precondition(request.value(forHTTPHeaderField:"Authorization") == "Bearer fake")
+        let ok = try Service.decode(Data(#"{"code":0,"data":[{"id":"A"}]}"#.utf8), cloud:true)
+        precondition(ok.items.first?.id == "A")
+        precondition((try? Service.decode(Data("{}".utf8),cloud:true)) == nil)
+        let message = JSON(["message_id":"m","display_type":"user","data":["content":"你好","images":[["attachment_id":"a"]],"content_parts":[["type":"image","attachment_id":"a"]]] as Fields] as Fields)
+        let line = Line.history(message)!
+        precondition(line.mine && line.text == "你好" && line.photos == ["a"])
+        let merged = Line.merge([line],[Line(id:"m",text:"new")])
+        precondition(merged.count == 1 && merged.first?.text == "new")
+        let body = try Service.dispatchBody(room,item:JSON(["id":"orig","text":"x","opts":["permissionMode":"ask","reasoningEffort":"high"]] as Fields))
+        precondition(body["queued_input_id"] as? String == "orig" && body["permission_mode"] as? String == "ask")
+        var run = LiveRun(conversation:room.id,run:"r")
+        func event(_ n:Int,_ type:String,conversation:String = "conversation",id:String = "r") -> JSON {
+            JSON(["conversation_id":conversation,"run_id":id,"sequence":n,"type":type,"data":["content":"好","call_id":"t"]] as Fields)
+        }
+        run.apply(event(0,"text_delta"))
+        run.apply(event(0,"text_delta"))
+        run.apply(event(1,"text_delta",id:"other"))
+        run.apply(event(1,"text_delta",conversation:"other"))
+        run.apply(event(1,"text_delta"))
+        precondition(run.lines.count == 1 && run.lines[0].text == "好好")
+        run.apply(event(2,"permission_request"))
+        precondition(run.requests.count == 1)
+        run.apply(event(3,"tool_result"))
+        precondition(run.requests.isEmpty)
+        run.apply(event(4,"agent_done"))
+        run.apply(event(5,"text_delta"))
+        precondition(run.finished && run.sequence == 4)
+        print("Service, history, input, tool and stream tests passed")
+    }
+}
