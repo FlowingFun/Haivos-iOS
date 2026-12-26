@@ -1,16 +1,21 @@
-import SwiftUI
 import Security
+import SwiftUI
 
 private enum Vault {
     static var query: Fields {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Bundle.main.bundleIdentifier ?? "Haivos",
-         kSecAttrAccount as String: "session"]
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: Bundle.main.bundleIdentifier ?? "Haivos",
+            kSecAttrAccount as String: "session",
+        ]
     }
     static func load() -> Account? {
         var q = query
         q[kSecReturnData as String] = true
         var result: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else {
+            return nil
+        }
         return try? JSONDecoder().decode(Account.self, from: data)
     }
     static func save(_ account: Account?) throws {
@@ -19,10 +24,14 @@ private enum Vault {
             guard code == errSecSuccess || code == errSecItemNotFound else { throw Failure("无法清除钥匙串。") }
             return
         }
-        let values: Fields = [kSecValueData as String: try JSONEncoder().encode(account),
-                              kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        let values: Fields = [
+            kSecValueData as String: try JSONEncoder().encode(account),
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+        ]
         var code = SecItemUpdate(query as CFDictionary, values as CFDictionary)
-        if code == errSecItemNotFound { code = SecItemAdd(query.merging(values) { _, new in new } as CFDictionary, nil) }
+        if code == errSecItemNotFound {
+            code = SecItemAdd(query.merging(values) { _, new in new } as CFDictionary, nil)
+        }
         guard code == errSecSuccess else { throw Failure("无法保存登录信息，请解锁后再试。") }
     }
 }
@@ -32,13 +41,13 @@ final class Session {
     var account = Vault.load()
     var api: Service {
         #if DEBUG
-        if let demo { return demo }
+            if let demo { return demo }
         #endif
         guard let account else { return Service(URL(string: "https://invalid.invalid")!) }
         return Service(account.server, token: account.token)
     }
     #if DEBUG
-    var demo: Service?
+        var demo: Service?
     #endif
     func set(_ next: Account?) throws {
         try Vault.save(next)
@@ -49,35 +58,50 @@ final class Session {
 @main
 struct HaivosApp: App {
     @State private var session = Session()
+    @AppStorage("accent") private var accent = "默认"
+    @Environment(\.scenePhase) var phase
     @AppStorage("appearance") private var appearance = 0
     var body: some Scene {
         WindowGroup {
             Group {
                 #if DEBUG
-                if let page = ProcessInfo.processInfo.environment["GALLERY"] {
-                    Gallery(page: page)
-                } else { root }
+                    if let page = ProcessInfo.processInfo.environment["GALLERY"] {
+                        Gallery(page: page)
+                    } else {
+                        root
+                    }
                 #else
-                root
+                    root
                 #endif
             }
             .environment(session)
-            .tint(.brand)
+            .tint(Palette.color(accent))
             .preferredColorScheme(appearance == 0 ? nil : (appearance == 1 ? .light : .dark))
         }
     }
     @ViewBuilder var root: some View {
         if let user = session.account {
-            MainTabs().id(user.token)
-        } else { SignIn() }
+            MainTabs().id(user.token).task(id: phase) {
+                guard phase == .active else { return }
+                do {
+                    try await session.api.call("/account/session")
+                } catch let failure as Failure where failure.status == 401 {
+                    if !Task.isCancelled && session.account?.token == user.token { try? session.set(nil) }
+                } catch { /* Keep the account during transient outages. */  }
+            }
+        } else {
+            SignIn()
+        }
     }
 }
 
 extension Color {
-    static let brand = Color(uiColor: UIColor { traits in
-        traits.userInterfaceStyle == .dark ? UIColor(red: 0.66, green: 0.66, blue: 1, alpha: 1)
-            : UIColor(red: 0.29, green: 0.27, blue: 0.87, alpha: 1)
-    })
+    static let brand = Color(
+        uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0.66, green: 0.66, blue: 1, alpha: 1)
+                : UIColor(red: 0.29, green: 0.27, blue: 0.87, alpha: 1)
+        })
     static let paper = Color(uiColor: .systemBackground)
     static let mist = Color(uiColor: .secondarySystemBackground)
 }
@@ -91,12 +115,18 @@ struct Emblem: View {
 
 struct MainTabs: View {
     @State var selected = 0
+    @AppStorage("pinned") var pinned = Shortcut.none
     var body: some View {
         TabView(selection: $selected) {
             NavigationStack { Home() }
                 .tabItem { Label("工作台", systemImage: "square.grid.2x2") }.tag(0)
             NavigationStack { HaviHub() }
                 .tabItem { Label("Havi", systemImage: "waveform") }.tag(1)
+            if pinned != .none {
+                NavigationStack { pinned.screen }.id(pinned).tabItem {
+                    Label(pinned.rawValue, systemImage: pinned.symbol)
+                }.tag(3)
+            }
             NavigationStack { Tools() }
                 .tabItem { Label("工具", systemImage: "square.stack.3d.up") }.tag(2)
         }
@@ -178,19 +208,26 @@ struct SignIn: View {
                         defer { busy = false }
                         do {
                             let url = try Account.address(server)
-                            let result = try await Service(url).login(user.trimmed, password: password, invitation: register ? invitation.trimmed : nil)
+                            let result = try await Service(url).login(
+                                user.trimmed, password: password, invitation: register ? invitation.trimmed : nil)
                             try session.set(result)
                             server = url.absoluteString
                         } catch { self.error = error.localizedDescription }
                     }
-                }.disabled(user.trimmed.isEmpty || server.trimmed.isEmpty || password.isEmpty || (register && invitation.trimmed.isEmpty))
+                }.disabled(
+                    user.trimmed.isEmpty || server.trimmed.isEmpty || password.isEmpty
+                        || (register && invitation.trimmed.isEmpty))
                 Button(register ? "已有账号，返回登录" : "使用邀请码注册") {
                     register.toggle()
                     error = ""
                 }.disabled(busy)
             }.frame(maxWidth: 410).padding(.horizontal, 26).padding(.top, 68).frame(maxWidth: .infinity)
         }.scrollDismissesKeyboard(.interactively)
-            .background(LinearGradient(colors: [.brand.opacity(0.13), .paper, .cyan.opacity(0.05)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea())
+            .background(
+                LinearGradient(
+                    colors: [.brand.opacity(0.13), .paper, .cyan.opacity(0.05)], startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ).ignoresSafeArea())
     }
 }
 
@@ -199,6 +236,7 @@ struct Preferences: View {
     @AppStorage("appearance") var appearance = 0
     @State private var original = ""
     @State private var next = ""
+    @State private var repeatPassword = ""
     @State private var busy = false
     @State private var confirm = false
     @State private var error = ""
@@ -213,10 +251,14 @@ struct Preferences: View {
                     Text("深色").tag(2)
                 }
             }
+            Section("个性化") { Customization() }
             Section("更改密码") {
                 SecureField("当前密码", text: $original).textContentType(.password)
                 SecureField("新密码", text: $next).textContentType(.newPassword)
-                Button("保存并重新登录") { finish(change: true) }.disabled(original.isEmpty || next.isEmpty || busy)
+                SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword)
+                if !repeatPassword.isEmpty && next != repeatPassword { Notice("两次密码不一致") }
+                Button("保存并重新登录") { finish(change: true) }.disabled(
+                    original.isEmpty || next.isEmpty || next != repeatPassword || busy)
             }
             Notice(error)
             Button("退出登录", role: .destructive) { confirm = true }.disabled(busy)
@@ -232,7 +274,9 @@ struct Preferences: View {
             defer { busy = false }
             do {
                 let api = session.api
-                if change { try await api.call("/account/password", ["current_password": original, "new_password": next]) }
+                if change {
+                    try await api.call("/account/password", ["current_password": original, "new_password": next])
+                }
                 try session.set(nil)
                 _ = try? await api.call("/account/logout", [:])
             } catch { self.error = error.localizedDescription }

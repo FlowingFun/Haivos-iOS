@@ -5,14 +5,38 @@ struct Tools: View {
     var body: some View {
         List {
             Section("工作空间") {
-                NavigationLink { Projects() } label: { Label("项目",systemImage:"folder.fill") }
-                NavigationLink { Devices() } label: { Label("电脑会话",systemImage:"desktopcomputer") }
-                NavigationLink { Management(kind:.library) } label: { Label("知识库",systemImage:"books.vertical.fill") }
-                NavigationLink { Management(kind:.schedule) } label: { Label("定时任务",systemImage:"calendar") }
+                NavigationLink {
+                    Projects()
+                } label: {
+                    Label("项目", systemImage: "folder.fill")
+                }
+                NavigationLink {
+                    Devices()
+                } label: {
+                    Label("电脑会话", systemImage: "desktopcomputer")
+                }
+                NavigationLink {
+                    Management(kind: .library)
+                } label: {
+                    Label("知识库", systemImage: "books.vertical.fill")
+                }
+                NavigationLink {
+                    Management(kind: .schedule)
+                } label: {
+                    Label("定时任务", systemImage: "calendar")
+                }
             }
             Section {
-                NavigationLink { Inventory(mode:.books) } label: { Label("工作簿",systemImage:"tablecells") }
-                NavigationLink { Preferences() } label: { Label("设置",systemImage:"gearshape") }
+                NavigationLink {
+                    Inventory(mode: .books)
+                } label: {
+                    Label("工作簿", systemImage: "tablecells")
+                }
+                NavigationLink {
+                    Preferences()
+                } label: {
+                    Label("设置", systemImage: "gearshape")
+                }
             }
         }.navigationTitle("工具")
     }
@@ -31,35 +55,47 @@ struct Devices: View {
             Section("我的电脑") {
                 ForEach(rows) { device in
                     NavigationLink {
-                        DeviceSpace(device:device)
+                        DeviceSpace(device: device)
                     } label: {
-                        Label(device.name.string,systemImage:"desktopcomputer")
+                        Label(device.name.string, systemImage: "desktopcomputer")
                         Spacer()
                         Text(device.online.flag ? "在线" : "离线").foregroundStyle(.secondary)
-                    }.disabled(!device.online.flag).swipeActions(allowsFullSwipe:false) {
-                        Button("解除绑定",role:.destructive) { confirm = device }
+                    }.disabled(!device.online.flag).swipeActions(allowsFullSwipe: false) {
+                        Button("解除绑定", role: .destructive) { confirm = device }
                     }
                 }
                 if rows.isEmpty && !busy { Text("还没有绑定电脑").foregroundStyle(.secondary) }
             }
             Section {
-                TextField("八位配对码",text:$code).textInputAutocapitalization(.characters).autocorrectionDisabled()
-                Button("连接电脑") { Task { await update(pair:true) } }.disabled(code.trimmed.count != 8 || busy)
+                TextField("八位配对码", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                Button("连接电脑") { Task { await update(pair: true) } }.disabled(code.trimmed.count != 8 || busy)
                 if paired { Text("请在电脑上确认手机接入，然后下拉刷新。") }
-            } header: { Text("添加电脑") } footer: { Text("在已登录同一账号的电脑上打开 Haivos 设置，进入「手机接入」获取配对码。请保持电脑在线。") }
+            } header: {
+                Text("添加电脑")
+            } footer: {
+                Text("在已登录同一账号的电脑上打开 Haivos 设置，进入「手机接入」获取配对码。请保持电脑在线。")
+            }
             if busy { ProgressView() }
             Notice(error)
         }.navigationTitle("电脑会话").task { await update() }.refreshable { await update() }
-            .confirmationDialog("解除与“\(confirm?.name.string ?? "")”的绑定？",isPresented:.init(get:{confirm != nil},set:{if !$0 {confirm = nil}}),titleVisibility:.visible,presenting:confirm) { item in
-                Button("解除绑定",role:.destructive) { Task { await update(remove:item.id) } }
+            .confirmationDialog(
+                "解除与“\(confirm?.name.string ?? "")”的绑定？",
+                isPresented: .init(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
+                titleVisibility: .visible, presenting: confirm
+            ) { item in
+                Button("解除绑定", role: .destructive) { Task { await update(remove: item.id) } }
             }
     }
-    func update(pair:Bool = false,remove:String = "") async {
+    func update(pair: Bool = false, remove: String = "") async {
         busy = true
         defer { busy = false }
         do {
-            if pair { try await session.api.call("/remote/pairings/approve",["code":code.trimmed]); paired = true; code = "" }
-            if !remove.isEmpty { try await session.api.call("/remote/devices/" + remove.escaped,method:"DELETE") }
+            if pair {
+                try await session.api.call("/remote/pairings/approve", ["code": code.trimmed])
+                paired = true
+                code = ""
+            }
+            if !remove.isEmpty { try await session.api.call("/remote/devices/" + remove.escaped, method: "DELETE") }
             rows = try await session.api.call("/remote/devices").rows()
             error = ""
         } catch { self.error = error.localizedDescription }
@@ -79,65 +115,78 @@ struct DeviceSpace: View {
         List {
             Notice(error)
             if busy { ProgressView() }
-            NavigationLink("全部会话") { Directory(title:device.name.string,device:device.id) }
-            Button("新建会话",systemImage:"square.and.pencil") { Task { await load(conversation:"") } }
+            NavigationLink("全部会话") { Directory(title: device.name.string, device: device.id) }
+            Button("新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: "") } }
             Section("项目") {
                 ForEach(projects) { item in
-                    NavigationLink(item.name.string) { Directory(project:item.id,title:item.name.string,device:device.id) }
-                        .swipeActions { Button("新建会话") { Task { await load(conversation:item.id) } }.tint(.brand) }
+                    NavigationLink(item.name.string) {
+                        Directory(project: item.id, title: item.name.string, device: device.id)
+                    }
+                    .swipeActions { Button("新建会话") { Task { await load(conversation: item.id) } }.tint(.brand) }
                 }
-                Button("新建项目",systemImage:"plus") { create = true }
+                Button("新建项目", systemImage: "plus") { create = true }
             }
             Section {
-                NavigationLink("知识库") { Management(kind:.library,device:device.id) }
-                NavigationLink("定时任务") { Management(kind:.schedule,device:device.id) }
+                NavigationLink("知识库") { Management(kind: .library, device: device.id) }
+                NavigationLink("定时任务") { Management(kind: .schedule, device: device.id) }
             }
         }.navigationTitle(device.name.string).task { await load() }.refreshable { await load() }
-            .navigationDestination(item:$target) { Chat(room:$0) }
-            .alert("新建电脑项目",isPresented:$create) {
-                TextField("项目名",text:$name)
-                Button("新建") { Task { await load(add:true) } }.disabled(name.trimmed.isEmpty)
-                Button("取消",role:.cancel) {}
+            .navigationDestination(item: $target) { Chat(room: $0) }
+            .alert("新建电脑项目", isPresented: $create) {
+                TextField("项目名", text: $name)
+                Button("新建") { Task { await load(add: true) } }.disabled(name.trimmed.isEmpty)
+                Button("取消", role: .cancel) {}
             }
     }
-    func load(add:Bool = false,conversation:String? = nil) async {
+    func load(add: Bool = false, conversation: String? = nil) async {
         guard !busy else { return }
         busy = true
         defer { busy = false }
         do {
             let api = session.api
-            if add { _ = try await api.relay(device.id,"create-project",["name":name.trimmed]); name = "" }
+            if add {
+                _ = try await api.relay(device.id, "create-project", ["name": name.trimmed])
+                name = ""
+            }
             if let conversation {
                 let project: Any = conversation.isEmpty ? NSNull() : conversation as Any
-                let result = try await api.relay(device.id,"create-conversation",["project_id":project,"client_conversation_id":identifier()])
-                target = Room(channel:.computer(device.id),id:result.id,context:device.name.string)
-            } else { projects = try await api.relay(device.id,"projects").rows() }
+                let result = try await api.relay(
+                    device.id, "create-conversation", ["project_id": project, "client_conversation_id": identifier()])
+                target = Room(channel: .computer(device.id), id: result.id, context: device.name.string)
+            } else {
+                projects = try await api.relay(device.id, "projects").rows()
+            }
             error = ""
         } catch { self.error = error.localizedDescription }
     }
 }
 
-enum Area:String { case library = "知识库", schedule = "定时任务" }
+enum Area: String {
+    case library = "知识库"
+    case schedule = "定时任务"
+}
 
 struct Manager {
-    let api:Service
-    let device:String
-    @discardableResult func request(_ op:String, _ path:String, id:String = "", params:Fields = [:], post:Bool = false) async throws -> JSON {
+    let api: Service
+    let device: String
+    @discardableResult func request(
+        _ op: String, _ path: String, id: String = "", params: Fields = [:], post: Bool = false
+    ) async throws -> JSON {
         var body = params
         if !device.isEmpty {
             if !id.isEmpty { body["id"] = id }
-            return try await api.relay(device,op,body)
+            return try await api.relay(device, op, body)
         }
         if op == "create-knowledge" { body["user_id"] = "default" }
-        if op == "task-action" { body.removeValue(forKey:"action") }
-        if op == "knowledge-import" { body.removeValue(forKey:"id") }
-        return try await api.call("/haivos" + path,post ? body : nil)
+        if op == "task-action" { body.removeValue(forKey: "action") }
+        if op == "knowledge-import" { body.removeValue(forKey: "id") }
+        return try await api.call("/haivos" + path, post ? body : nil)
     }
 }
 
 struct Management: View {
     @Environment(Session.self) var session
-    let kind:Area
+    let kind: Area
     var device = ""
     @State private var rows = [JSON]()
     @State private var query = ""
@@ -145,39 +194,55 @@ struct Management: View {
     @State private var error = ""
     @State private var creating = false
     @State private var loading = true
-    var manager:Manager { Manager(api:session.api,device:device) }
+    var manager: Manager { Manager(api: session.api, device: device) }
     var body: some View {
         List {
             Notice(error)
-            Picker("状态",selection:$archived) { Text("当前").tag(false); Text("已归档").tag(true) }.pickerStyle(.segmented)
+            Picker("状态", selection: $archived) {
+                Text("当前").tag(false)
+                Text("已归档").tag(true)
+            }.pickerStyle(.segmented)
             if loading { ProgressView() }
-            let visible = rows.filter { $0.archived_at.missing != archived && (query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query)) }
+            let visible = rows.filter {
+                $0.archived_at.missing != archived
+                    && (query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query))
+            }
             if visible.isEmpty && !loading { Text("暂无记录").foregroundStyle(.secondary) }
             ForEach(visible) { item in
                 NavigationLink {
-                    if kind == .library { LibraryPage(manager:manager,item:item) }
-                    else { SchedulePage(manager:manager,item:item) }
+                    if kind == .library {
+                        LibraryPage(manager: manager, item: item)
+                    } else {
+                        SchedulePage(manager: manager, item: item)
+                    }
                 } label: {
-                    VStack(alignment:.leading,spacing:7) {
+                    VStack(alignment: .leading, spacing: 7) {
                         Text(item.name.string).font(.headline)
                         if kind == .library {
-                            Text("\(item.wiki_page_count.number) 篇文档 · \(item.raw_file_count.number) 份资料").foregroundStyle(.secondary).font(.caption)
+                            Text("\(item.wiki_page_count.number) 篇文档 · \(item.raw_file_count.number) 份资料")
+                                .foregroundStyle(.secondary).font(.caption)
                         } else {
-                            Text((item.enabled.flag ? "已启用" : "已暂停") + "  " + item.next_fire_at.string).font(.caption).foregroundStyle(.secondary)
+                            Text((item.enabled.flag ? "已启用" : "已暂停") + "  " + item.next_fire_at.string).font(.caption)
+                                .foregroundStyle(.secondary)
                         }
-                    }.padding(.vertical,5)
+                    }.padding(.vertical, 5)
                 }
             }
-        }.navigationTitle(kind.rawValue).searchable(text:$query)
-            .toolbar { Button("新建",systemImage:"plus") { creating = true } }
+        }.navigationTitle(kind.rawValue).searchable(text: $query)
+            .toolbar { Button("新建", systemImage: "plus") { creating = true } }
             .task { await load() }.refreshable { await load() }
-            .sheet(isPresented:$creating,onDismiss:{ Task { await load() } }) { Editor(manager:manager,kind:kind) }
+            .sheet(isPresented: $creating, onDismiss: { Task { await load() } }) {
+                Editor(manager: manager, kind: kind)
+            }
     }
     func load() async {
         defer { loading = false }
         do {
             let library = kind == .library
-            rows = try await manager.request(library ? "knowledge-bases" : "tasks",library ? "/knowledge-bases?include_archived=true" : "/loops?include_archived=true").rows()
+            rows = try await manager.request(
+                library ? "knowledge-bases" : "tasks",
+                library ? "/knowledge-bases?include_archived=true" : "/loops?include_archived=true"
+            ).rows()
             error = ""
         } catch { self.error = error.localizedDescription }
     }
@@ -185,8 +250,8 @@ struct Management: View {
 
 struct Editor: View {
     @Environment(\.dismiss) var dismiss
-    let manager:Manager
-    let kind:Area
+    let manager: Manager
+    let kind: Area
     var item = JSON()
     var importing = false
     @State private var name = ""
@@ -203,25 +268,32 @@ struct Editor: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField(importing ? "文件名，如 notes.md" : "名称",text:$name)
-                TextField(kind == .schedule ? "任务要求" : (importing ? "资料内容" : "简介"),text:$text,axis:.vertical).lineLimit(4...12)
+                TextField(importing ? "文件名，如 notes.md" : "名称", text: $name)
+                TextField(kind == .schedule ? "任务要求" : (importing ? "资料内容" : "简介"), text: $text, axis: .vertical)
+                    .lineLimit(4...12)
                 if importing { Button("从文件导入") { picker = true } }
                 if kind == .schedule {
-                    Picker("项目",selection:$project) {
+                    Picker("项目", selection: $project) {
                         Text("无项目").tag("")
                         ForEach(projects) { Text($0.name.string).tag($0.id) }
                     }
-                    Picker("重复",selection:$rule) {
+                    Picker("重复", selection: $rule) {
                         if !original.isEmpty { Text("保持原计划").tag(-1) }
-                        Text("每天").tag(0); Text("工作日").tag(1); Text("每周").tag(2); Text("每月").tag(3)
+                        Text("每天").tag(0)
+                        Text("工作日").tag(1)
+                        Text("每周").tag(2)
+                        Text("每月").tag(3)
                     }
                     if rule >= 0 {
-                        DatePicker("运行时间",selection:$time,displayedComponents:rule < 2 ? [.hourAndMinute] : [.date,.hourAndMinute])
+                        DatePicker(
+                            "运行时间", selection: $time,
+                            displayedComponents: rule < 2 ? [.hourAndMinute] : [.date, .hourAndMinute])
                         Text(TimeZone.current.identifier).foregroundStyle(.secondary)
                     }
                 }
                 Notice(error)
-                ActionButton(title:"保存",busy:busy) { save() }.disabled(name.trimmed.isEmpty || ((kind == .schedule || importing) && text.trimmed.isEmpty))
+                ActionButton(title: "保存", busy: busy) { save() }.disabled(
+                    name.trimmed.isEmpty || ((kind == .schedule || importing) && text.trimmed.isEmpty))
             }.navigationTitle(importing ? "导入资料" : (item.id.isEmpty ? "新建" : "编辑") + kind.rawValue)
                 .toolbar { Button("取消") { dismiss() }.disabled(busy) }
                 .task {
@@ -231,18 +303,24 @@ struct Editor: View {
                         project = item.project_id.string
                     }
                     if kind == .schedule {
-                        original = item.config.triggers.items.filter { $0.type.string == "cron" }.map { ["cron":$0.cron.string,"timezone":$0.timezone.string] }
+                        original = item.config.triggers.items.filter { $0.type.string == "cron" }.map {
+                            ["cron": $0.cron.string, "timezone": $0.timezone.string]
+                        }
                         if !original.isEmpty { rule = -1 }
-                        do { projects = try await manager.request("projects","/projects").rows() } catch { self.error = error.localizedDescription }
+                        do { projects = try await manager.request("projects", "/projects").rows() } catch {
+                            self.error = error.localizedDescription
+                        }
                     }
                 }
-                .fileImporter(isPresented:$picker,allowedContentTypes:[.plainText,.html,.text]) { result in
+                .fileImporter(isPresented: $picker, allowedContentTypes: [.plainText, .html, .text]) { result in
                     do {
                         let url = try result.get()
                         let scoped = url.startAccessingSecurityScopedResource()
                         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                        let data = try Data(contentsOf:url)
-                        guard data.count <= 64000, let value = String(data:data,encoding:.utf8) else { throw Failure("请选择 64 KB 内的 UTF-8 文件。") }
+                        let data = try Data(contentsOf: url)
+                        guard data.count <= 64000, let value = String(data: data, encoding: .utf8) else {
+                            throw Failure("请选择 64 KB 内的 UTF-8 文件。")
+                        }
                         name = url.lastPathComponent
                         text = value
                     } catch { self.error = error.localizedDescription }
@@ -258,22 +336,36 @@ struct Editor: View {
                 let new = item.id.isEmpty
                 let suffix = new ? "" : "/" + item.id.escaped + "/edit"
                 if importing {
-                    guard !name.contains("/"), !name.contains("\\"), ["txt","md","html"].contains((name.trimmed as NSString).pathExtension.lowercased()), text.utf8.count <= 64000 else { throw Failure("支持 64 KB 内的 md、txt、html 文件。") }
-                    try await manager.request("knowledge-import","/knowledge-bases/" + item.id.escaped + "/raw-text",id:item.id,params:["file_name":name.trimmed,"content":text],post:true)
+                    guard !name.contains("/"), !name.contains("\\"),
+                        ["txt", "md", "html"].contains((name.trimmed as NSString).pathExtension.lowercased()),
+                        text.utf8.count <= 64000
+                    else { throw Failure("支持 64 KB 内的 md、txt、html 文件。") }
+                    try await manager.request(
+                        "knowledge-import", "/knowledge-bases/" + item.id.escaped + "/raw-text", id: item.id,
+                        params: ["file_name": name.trimmed, "content": text], post: true)
                 } else if kind == .library {
-                    var body:Fields = ["name":name.trimmed,"description":text.trimmed]
+                    var body: Fields = ["name": name.trimmed, "description": text.trimmed]
                     if new { body["client_base_id"] = key }
-                    try await manager.request(new ? "create-knowledge" : "update-knowledge","/knowledge-bases" + suffix,id:item.id,params:body,post:true)
+                    try await manager.request(
+                        new ? "create-knowledge" : "update-knowledge", "/knowledge-bases" + suffix, id: item.id,
+                        params: body, post: true)
                 } else {
-                    let c = Calendar(identifier:.gregorian).dateComponents([.hour,.minute,.weekday,.day],from:time)
+                    let c = Calendar(identifier: .gregorian).dateComponents(
+                        [.hour, .minute, .weekday, .day], from: time)
                     let day = rule == 3 ? String(c.day ?? 1) : "*"
-                    let week = rule == 1 ? "1-5" : (rule == 2 ? String((c.weekday ?? 1)-1) : "*")
+                    let week = rule == 1 ? "1-5" : (rule == 2 ? String((c.weekday ?? 1) - 1) : "*")
                     let cron = "\(c.minute ?? 0) \(c.hour ?? 0) \(day) * \(week)"
-                    let schedule: [Fields] = rule == -1 ? original : [["cron":cron,"timezone":TimeZone.current.identifier]]
-                    var body:Fields = ["name":name.trimmed,"instruction":text.trimmed,"schedule":schedule]
+                    let schedule: [Fields] =
+                        rule == -1 ? original : [["cron": cron, "timezone": TimeZone.current.identifier]]
+                    var body: Fields = ["name": name.trimmed, "instruction": text.trimmed, "schedule": schedule]
                     body["project_id"] = project.isEmpty ? NSNull() : project as Any
-                    if new { body["client_task_id"] = key } else { body["expected_activation_version"] = item.activation_version.number }
-                    try await manager.request(new ? "create-task" : "update-task","/loops" + suffix,id:item.id,params:body,post:true)
+                    if new {
+                        body["client_task_id"] = key
+                    } else {
+                        body["expected_activation_version"] = item.activation_version.number
+                    }
+                    try await manager.request(
+                        new ? "create-task" : "update-task", "/loops" + suffix, id: item.id, params: body, post: true)
                 }
                 dismiss()
             } catch { self.error = error.localizedDescription }
@@ -282,27 +374,28 @@ struct Editor: View {
 }
 
 struct SchedulePage: View {
-    let manager:Manager
-    @State var item:JSON
+    let manager: Manager
+    @State var item: JSON
     @State private var runs = [JSON]()
     @State private var error = ""
     @State private var edit = false
     @State private var archive = false
     @State private var busy = false
-    var path:String { "/loops/" + item.id.escaped }
+    var path: String { "/loops/" + item.id.escaped }
     var body: some View {
         List {
             Notice(error)
             Text(item.config.goal.objective.string.or(item.description.string))
-            ForEach(item.config.triggers.items.filter { $0.type.string == "cron" },id:\.cron.string) { row in
-                LabeledContent(row.timezone.string,value:row.cron.string)
+            ForEach(item.config.triggers.items.filter { $0.type.string == "cron" }, id: \.cron.string) { row in
+                LabeledContent(row.timezone.string, value: row.cron.string)
             }
-            if !item.archived_at.missing { Text("已归档") }
-            else {
+            if !item.archived_at.missing {
+                Text("已归档")
+            } else {
                 Button("编辑计划") { edit = true }.disabled(item.config.missing)
                 Button(item.enabled.flag ? "暂停任务" : "启用任务") { update(item.enabled.flag ? "disable" : "enable") }
                 Button("立即执行") { update("run") }
-                if !item.enabled.flag { Button("完成并归档",role:.destructive) { archive = true } }
+                if !item.enabled.flag { Button("完成并归档", role: .destructive) { archive = true } }
             }
             Section("最近执行") {
                 ForEach(runs) { row in
@@ -312,29 +405,37 @@ struct SchedulePage: View {
                 }
             }
         }.disabled(busy).navigationTitle(item.name.string).task { await load() }.refreshable { await load() }
-            .sheet(isPresented:$edit,onDismiss:{ update("") }) { Editor(manager:manager,kind:.schedule,item:item) }
-            .confirmationDialog("归档后不能恢复，保留历史记录。",isPresented:$archive,titleVisibility:.visible) {
-                Button("确认归档",role:.destructive) { update("archive") }
+            .sheet(isPresented: $edit, onDismiss: { update("") }) {
+                Editor(manager: manager, kind: .schedule, item: item)
+            }
+            .confirmationDialog("归档后不能恢复，保留历史记录。", isPresented: $archive, titleVisibility: .visible) {
+                Button("确认归档", role: .destructive) { update("archive") }
             }
     }
-    func update(_ action:String) { Task { await load(action) } }
-    func load(_ action:String = "") async {
+    func update(_ action: String) { Task { await load(action) } }
+    func load(_ action: String = "") async {
         busy = true
         defer { busy = false }
         do {
             if !action.isEmpty {
-                var body:Fields = ["action":action]
+                var body: Fields = ["action": action]
                 if action == "run" { body["idempotency_key"] = identifier() }
-                try await manager.request("task-action",path + "/" + (action == "run" ? "runs" : action),id:item.id,params:body,post:true)
+                try await manager.request(
+                    "task-action", path + "/" + (action == "run" ? "runs" : action), id: item.id, params: body,
+                    post: true)
             }
-            var detail = try await manager.request("task-detail",path,id:item.id)
+            var detail = try await manager.request("task-detail", path, id: item.id)
             if manager.device.isEmpty {
-                let revisions = try await manager.request("",path + "/revisions")
+                let revisions = try await manager.request("", path + "/revisions")
                 if let config = revisions.items.first(where: { $0.id == detail.current_revision_id.string })?.config,
-                   var json = detail.raw as? Fields { json["config"] = config.raw; detail = JSON(json) }
+                    var json = detail.raw as? Fields
+                {
+                    json["config"] = config.raw
+                    detail = JSON(json)
+                }
             }
             item = detail
-            runs = try await manager.request("task-runs",path + "/runs?limit=30",id:item.id).rows()
+            runs = try await manager.request("task-runs", path + "/runs?limit=30", id: item.id).rows()
             error = ""
         } catch { self.error = error.localizedDescription }
     }
@@ -348,57 +449,86 @@ struct LibraryPage: View {
     @State private var error = ""
     @State private var editor = false
     @State private var importing = false
+    @State private var confirmArchive = false
+    @State private var active = JSON()
     @State private var query = ""
-    var root:String { "/knowledge-bases/" + item.id.escaped }
+    var root: String { "/knowledge-bases/" + item.id.escaped }
     var body: some View {
         List {
             Notice(error)
             if !item.description.string.isEmpty { Text(item.description.string) }
             if item.archived_at.missing {
-                Button("导入资料",systemImage:"square.and.arrow.down") { importing = true; editor = true }
-                Button("编辑知识库",systemImage:"pencil") { importing = false; editor = true }
+                Button("导入资料", systemImage: "square.and.arrow.down") {
+                    importing = true
+                    editor = true
+                }
+                Button("编辑知识库", systemImage: "pencil") {
+                    importing = false
+                    editor = true
+                }
             }
-            NavigationLink("索引") { document("index","索引","") }
-            NavigationLink("日志") { document("log","日志","") }
+            Button(item.archived_at.missing ? "收起知识库" : "恢复知识库") { confirmArchive = true }
+            if active.status.string == "running" { Label("整理中", systemImage: "clock") }
+            NavigationLink("索引") { document("index", "索引", "") }
+            NavigationLink("日志") { document("log", "日志", "") }
             Section("知识文档") {
-                ForEach(wiki.filter { query.isEmpty || $0.path.string.localizedCaseInsensitiveContains(query) },id:\.path.string) { file in
-                    NavigationLink(file.path.string) { document("wiki",file.name.string,file.path.string) }
+                ForEach(
+                    wiki.filter { query.isEmpty || $0.path.string.localizedCaseInsensitiveContains(query) },
+                    id: \.path.string
+                ) { file in
+                    NavigationLink(file.path.string) { document("wiki", file.name.string, file.path.string) }
                 }
             }
             Section("原始资料") {
-                ForEach(files.filter { query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query) },id:\.path.string) { file in
-                    NavigationLink(file.name.string) { document("source",file.name.string,file.path.string) }
+                ForEach(
+                    files.filter { query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query) },
+                    id: \.path.string
+                ) { file in
+                    NavigationLink(file.name.string) { document("source", file.name.string, file.path.string) }
                 }
             }
-        }.navigationTitle(item.name.string).searchable(text:$query)
+        }.navigationTitle(item.name.string).searchable(text: $query)
             .task { await load() }.refreshable { await load() }
-            .sheet(isPresented:$editor,onDismiss:{ Task { await load() } }) {
-                Editor(manager:manager,kind:.library,item:item,importing:importing)
+            .confirmationDialog("更新知识库显示状态？资料和文档都会保留。", isPresented: $confirmArchive, titleVisibility: .visible) {
+                Button("确认") {
+                    Task {
+                        do {
+                            try await manager.request(
+                                "update-knowledge", root + "/edit", id: item.id,
+                                params: ["archived": item.archived_at.missing], post: true)
+                            await load()
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }
+            }
+            .sheet(isPresented: $editor, onDismiss: { Task { await load() } }) {
+                Editor(manager: manager, kind: .library, item: item, importing: importing)
             }
     }
-    func document(_ kind:String,_ name:String,_ path:String) -> some View {
-        DocumentPage(manager:manager,base:item.id,kind:kind,name:name,path:path)
+    func document(_ kind: String, _ name: String, _ path: String) -> some View {
+        DocumentPage(manager: manager, base: item.id, kind: kind, name: name, path: path)
     }
-    func flatten(_ nodes:[JSON]) -> [JSON] {
+    func flatten(_ nodes: [JSON]) -> [JSON] {
         nodes.flatMap { $0.kind.string == "file" ? [$0] : flatten($0.children.items) }
     }
     func load() async {
         do {
-            item = try await manager.request("knowledge-base",root,id:item.id)
-            let tree = try await manager.request("knowledge-tree",root + "/wiki/tree",id:item.id)
+            item = try await manager.request("knowledge-base", root, id: item.id)
+            let tree = try await manager.request("knowledge-tree", root + "/wiki/tree", id: item.id)
             wiki = flatten(tree.entries.items)
-            files = try await manager.request("knowledge-sources",root + "/raw-files",id:item.id).files.items
+            files = try await manager.request("knowledge-sources", root + "/raw-files", id: item.id).files.items
+            active = try await manager.request("knowledge-active", root + "/runs/active", id: item.id)
             error = ""
         } catch { self.error = error.localizedDescription }
     }
 }
 
 struct DocumentPage: View {
-    let manager:Manager
-    let base:String
-    let kind:String
-    let name:String
-    let path:String
+    let manager: Manager
+    let base: String
+    let kind: String
+    let name: String
+    let path: String
     @State private var text = ""
     @State private var error = ""
     @State private var loading = true
@@ -407,13 +537,15 @@ struct DocumentPage: View {
             Notice(error)
             if loading { ProgressView() }
             RichText(text).padding()
-        }.navigationTitle(name).toolbar { ShareLink(item:text) }.task {
+        }.navigationTitle(name).toolbar { ShareLink(item: text) }.task {
             defer { loading = false }
             do {
                 let end = path.isEmpty ? kind : (kind == "source" ? "raw-text" : "wiki/file") + "?path=" + path.escaped
-                var body:Fields = ["kind":kind]
+                var body: Fields = ["kind": kind]
                 if !path.isEmpty { body["path"] = path }
-                text = try await manager.request("knowledge-document","/knowledge-bases/" + base.escaped + "/" + end,id:base,params:body).content.string
+                text = try await manager.request(
+                    "knowledge-document", "/knowledge-bases/" + base.escaped + "/" + end, id: base, params: body
+                ).content.string
             } catch { self.error = error.localizedDescription }
         }
     }

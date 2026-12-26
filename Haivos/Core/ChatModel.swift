@@ -1,18 +1,25 @@
 import Foundation
-import Observation
+
+#if canImport(SwiftUI)
+    import Observation
+#endif
 
 struct Draft: Codable {
     var text = ""
     var pending = ""
     var reply = ""
     var model = ""
+    var taskModel: String?
     var effort = ""
     var permission = "ask"
 
     static func location(_ account: Account, _ room: Room) -> URL {
-        let path = [account.server.absoluteString, account.userID, room.channel.label, room.channel.device ?? "",
-                    room.id.isEmpty ? room.project : "", room.id].map { Data($0.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_") }.joined(separator: ".")
-        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Drafts").appendingPathComponent(path)
+        let path = [
+            account.server.absoluteString, account.userID, room.channel.label, room.channel.device ?? "",
+            room.id.isEmpty ? room.project : "", room.id,
+        ].map { Data($0.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_") }.joined(separator: ".")
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Drafts").appendingPathComponent(path)
     }
 
     func write(_ url: URL) throws {
@@ -21,7 +28,10 @@ struct Draft: Codable {
     }
 }
 
-@MainActor @Observable
+#if canImport(SwiftUI)
+    @Observable
+#endif
+@MainActor
 final class ChatModel {
     var room: Room
     var draft = Draft()
@@ -51,7 +61,10 @@ final class ChatModel {
     private var bookID = ""
     private var currentTask = ""
 
-    init(room: Room, initial: String) { self.room = room; draft.text = initial }
+    init(room: Room, initial: String) {
+        self.room = room
+        draft.text = initial
+    }
 
     func configure(_ service: Service, account: Account?) {
         guard !configured else { return }
@@ -59,25 +72,33 @@ final class ChatModel {
         api = service
         configured = true
         if let account, let data = try? Data(contentsOf: Draft.location(account, room)),
-           let saved = try? JSONDecoder().decode(Draft.self, from: data), draft.text.isEmpty || !saved.pending.isEmpty {
+            let saved = try? JSONDecoder().decode(Draft.self, from: data), draft.text.isEmpty || !saved.pending.isEmpty
+        {
             draft = saved
         }
     }
 
     func save() {
         guard let account else { return }
-        do { try draft.write(Draft.location(account, room)) }
-        catch { warning = "草稿未能保存到本机。" }
+        do { try draft.write(Draft.location(account, room)) } catch { warning = "草稿未能保存到本机。" }
     }
 
     func watch() async {
         var delay = 1
         while !Task.isCancelled {
             do {
-                if room.id.isEmpty { loading = false; writable = true; return }
-                if room.channel.agent { try await agent() }
-                else if room.channel == .havi { try await havi() }
-                else { try await workbook() }
+                if room.id.isEmpty {
+                    loading = false
+                    writable = true
+                    return
+                }
+                if room.channel.agent {
+                    try await agent()
+                } else if room.channel == .havi {
+                    try await havi()
+                } else {
+                    try await workbook()
+                }
                 delay = 1
                 try await Task.sleep(for: .seconds(run.isEmpty ? 10 : 1))
             } catch {
@@ -95,14 +116,18 @@ final class ChatModel {
         if let device = room.channel.device {
             var body: Fields = ["conversation_id": room.id]
             if let cursor { body["before_message_id"] = cursor }
-            do { return try await api.relay(device, "snapshot", body) }
-            catch let failure as Failure where failure.message.contains("过大") {
-                var buffer = "", index = 0
+            do { return try await api.relay(device, "snapshot", body) } catch let failure as Failure
+                where failure.message.contains("过大")
+            {
+                var buffer = ""
+                var index = 0
                 while index < 128 {
                     body["index"] = index
                     let part = try await api.relay(device, "snapshot-chunk", body)
                     let id = try part.snapshot_id.required()
-                    guard index == part.index.number, index < part.total.number, index == 0 || id == body["snapshot_id"] as? String else {
+                    guard index == part.index.number, index < part.total.number,
+                        index == 0 || id == body["snapshot_id"] as? String
+                    else {
                         throw Failure("会话分段已变更，请刷新。")
                     }
                     body["snapshot_id"] = id
@@ -128,8 +153,11 @@ final class ChatModel {
             run.isEmpty || $0.data.run_id.string != run || $0.display_type.string == "user"
         }.compactMap(Line.history)
         latest = rows
-        if run.isEmpty { live = nil }
-        else if live?.run != run || live?.finished == true { live = LiveRun(conversation: room.id, run: run) }
+        if run.isEmpty {
+            live = nil
+        } else if live?.run != run || live?.finished == true {
+            live = LiveRun(conversation: room.id, run: run)
+        }
         error = ""
         loading = false
         if !selectedAgent && !sending {
@@ -148,11 +176,13 @@ final class ChatModel {
         }
         guard let cursor = live, !run.isEmpty else { return }
         if let device = room.channel.device {
-            let batch = try await api.relay(device, "events", ["conversation_id":room.id, "run_id":run, "after_sequence":cursor.sequence])
+            let batch = try await api.relay(
+                device, "events", ["conversation_id": room.id, "run_id": run, "after_sequence": cursor.sequence])
             try Task.checkCancellation()
             for event in batch.events.items { live?.apply(event) }
         } else {
-            try await api.events(room.base + "/stream?run_id=" + run.escaped, after: cursor.sequence) { [weak self] event in
+            try await api.events(room.base + "/stream?run_id=" + run.escaped, after: cursor.sequence) {
+                [weak self] event in
                 guard let self, !Task.isCancelled else { return false }
                 self.live?.apply(event)
                 return self.live?.finished == false
@@ -169,8 +199,10 @@ final class ChatModel {
     func getQueue() async throws -> JSON {
         let value: JSON
         if let device = room.channel.device {
-            value = try await api.relay(device, "queue", ["conversation_id":room.id])
-        } else { value = try await api.call(room.base + "/queue") }
+            value = try await api.relay(device, "queue", ["conversation_id": room.id])
+        } else {
+            value = try await api.call(room.base + "/queue")
+        }
         guard value.revision.raw is Int, value.messages.raw is [Any] else { throw Failure("无法读取消息队列。") }
         return value
     }
@@ -183,8 +215,11 @@ final class ChatModel {
         body["revision"] = current.revision.number
         if let device = room.channel.device {
             body["conversation_id"] = room.id
-            queue = try await api.relay(device, "queue-action", body, requestID: action == "append" ? draft.pending : identifier())
-        } else { queue = try await api.call(room.base + "/queue/actions", body) }
+            queue = try await api.relay(
+                device, "queue-action", body, requestID: action == "append" ? draft.pending : identifier())
+        } else {
+            queue = try await api.call(room.base + "/queue/actions", body)
+        }
     }
 
     func checkReceipt() async throws {
@@ -193,7 +228,8 @@ final class ChatModel {
         var found = queue.dispatched_id.string == id || queue.messages.items.contains { $0.id == id }
         if !found {
             if let device = room.channel.device {
-                let receipt = try await api.relay(device, "input-receipt", ["conversation_id":room.id,"client_input_id":id])
+                let receipt = try await api.relay(
+                    device, "input-receipt", ["conversation_id": room.id, "client_input_id": id])
                 found = receipt.client_input_id.string == id
             } else {
                 let receipt = try await api.call(room.base + "/inputs/" + id.escaped)
@@ -207,11 +243,15 @@ final class ChatModel {
         let boot = try await api.call("/havi/bootstrap")
         let turns = try await api.call("/havi/messages?conversation_id=" + room.id.escaped + "&limit=50").rows()
         try Task.checkCancellation()
-        latest = Self.turns(turns, book: false)
+        let reports = try? await api.call("/havi/updates?conversation_id=" + room.id.escaped)
+        try Task.checkCancellation()
+        latest = Self.haviLines(turns, updates: reports?.itemsFromPage ?? [])
         if older.isEmpty { before = Self.cursor(turns, limit: 50) }
-        let current = turns.last { ["queued","running","waiting","stopping"].contains($0.status.string) }
+        let current = turns.first { ["queued", "running", "waiting", "stopping"].contains($0.status.string) }
         run = current?.id ?? ""
-        requests = boot.attention.items.filter { $0.status.string == "pending" && (turns.containsID($0.run_id.string) || $0.run_id.string == run) }
+        requests = boot.attention.items.filter {
+            $0.status.string == "pending" && (turns.containsID($0.run_id.string) || $0.run_id.string == run)
+        }
         writable = true
         loading = false
         error = ""
@@ -221,11 +261,25 @@ final class ChatModel {
             guard let self, !Task.isCancelled else { return false }
             if event.type.string == "text_delta", event.run_id.string == self.run, !self.run.isEmpty {
                 let id = self.run + "-result"
-                if let index = self.latest.lastIndex(where: { $0.id == id }) { self.latest[index].text += event.content.string }
-                else { self.latest.append(Line(id: id, text: event.content.string)) }
+                if let index = self.latest.lastIndex(where: { $0.id == id }) {
+                    self.latest[index].text += event.content.string
+                } else {
+                    self.latest.append(Line(id: id, text: event.content.string))
+                }
             }
-            return !["run_status","run_created","attention_changed","update_created","conversation_deleted"].contains(event.type.string)
+            return !["run_status", "run_created", "attention_changed", "update_created", "conversation_deleted"]
+                .contains(event.type.string)
         }
+    }
+
+    static func haviLines(_ rows: [JSON], updates: [JSON]) -> [Line] {
+        var entries = rows.map { ($0.sequence.number, 0, Self.turns([$0], book: false)) }
+        for update in updates
+        where !update.run_id.string.isEmpty && update.commitment_id.missing && update.attention_id.missing {
+            let line = Line(id: "update-" + update.id, text: update.content.string, report: update)
+            entries.append((update.anchor_sequence.number, 1 + update.event_cursor.number, [line]))
+        }
+        return entries.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.flatMap { $0.2 }
     }
 
     func workbook() async throws {
@@ -234,10 +288,12 @@ final class ChatModel {
         latest = Self.turns(messages, book: true)
         if older.isEmpty { before = Self.cursor(messages, limit: 30) }
         let last = messages.max { $0.sequence.number < $1.sequence.number }
-        if let last, ["planning","queued","running"].contains(last.status.string) {
+        if let last, ["planning", "queued", "running"].contains(last.status.string) {
             currentTask = last.task.task_id.string
             run = last.task.run_id.string
-        } else { run = "" }
+        } else {
+            run = ""
+        }
         writable = true
         loading = false
         error = ""
@@ -252,10 +308,17 @@ final class ChatModel {
         rows.sorted { $0.sequence.number < $1.sequence.number }.flatMap { row -> [Line] in
             let id = book ? row.message_id.string : row.id
             var lines: [Line] = []
-            if !row.content.string.isEmpty { lines.append(Line(id:id, text:row.content.string, mine:true)) }
-            let answer = book ? row.question.string.or(row.response.string.or(row.error_message.string.or(statusName(row.status.string)))) : row.output.string.or(row.error.string)
+            if !row.content.string.isEmpty { lines.append(Line(id: id, text: row.content.string, mine: true)) }
+            let answer =
+                book
+                ? row.question.string.or(
+                    row.response.string.or(row.error_message.string.or(statusName(row.status.string))))
+                : row.output.string.or(row.error.string)
             if !answer.isEmpty || !row.attachments.items.isEmpty {
-                lines.append(Line(id:id + "-result", text:answer, files:row.attachments.items, reply:row.reply_allowed.flag ? id : ""))
+                lines.append(
+                    Line(
+                        id: id + "-result", text: answer, files: row.attachments.items,
+                        reply: row.reply_allowed.flag ? id : "", sources: row.source_summary))
             }
             return lines
         }
@@ -273,7 +336,10 @@ final class ChatModel {
                 before = page.history.next_before.string
             } else {
                 let book = room.channel == .workbook
-                let path = book ? "/assistant/conversations/" + room.id.escaped + "/messages?" : "/havi/messages?conversation_id=" + room.id.escaped + "&limit=50&"
+                let path =
+                    book
+                    ? "/assistant/conversations/" + room.id.escaped + "/messages?"
+                    : "/havi/messages?conversation_id=" + room.id.escaped + "&limit=50&"
                 let rows = try await api.call(path + "before=" + before.escaped).rows()
                 lines = Self.turns(rows, book: book)
                 before = Self.cursor(rows, limit: book ? 30 : 50)
@@ -284,8 +350,11 @@ final class ChatModel {
 
     func catalog() async throws {
         let value: JSON
-        if let device = room.channel.device { value = try await api.relay(device, "models") }
-        else { value = try await api.call(room.channel == .havi ? "/havi/models" : "/haivos/models") }
+        if let device = room.channel.device {
+            value = try await api.relay(device, "models")
+        } else {
+            value = try await api.call(room.channel == .havi ? "/havi/models" : "/haivos/models")
+        }
         models = try value.models.rows()
     }
 
@@ -294,9 +363,11 @@ final class ChatModel {
         sending = true
         warning = ""
         Task {
-            defer { sending = false; reload += 1 }
-            do { try await action() }
-            catch { warning = error.localizedDescription }
+            defer {
+                sending = false
+                reload += 1
+            }
+            do { try await action() } catch { warning = error.localizedDescription }
         }
     }
 
@@ -305,20 +376,35 @@ final class ChatModel {
             let input = draft.text.trimmed
             let key = draft.pending.or(identifier())
             if room.channel == .workbook, let (name, data) = sheet, bookID.isEmpty {
+                let boot = try await api.call("/assistant/bootstrap?view=chat")
+                guard boot.workbook_chat.flag,
+                    let capability = boot.capabilities.items.first(where: { $0.name.string == "spreadsheet.workbook" })
+                else {
+                    throw Failure("当前服务未启用工作簿处理。")
+                }
+                guard data.count <= capability.max_file_bytes.number else { throw Failure("工作簿超过服务器大小限制。") }
                 var req = try api.request("/assistant/files?filename=" + name.escaped, method: "POST")
                 req.httpBody = data
-                req.setValue("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", forHTTPHeaderField:"Content-Type")
-                bookID = try JSON(data: await api.download(req))[dynamicMember:"id"].required()
+                req.setValue(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    forHTTPHeaderField: "Content-Type")
+                bookID = try JSON(data: await api.download(req))[dynamicMember: "id"].required()
             }
             if room.id.isEmpty {
                 let old = room
                 if room.channel == .workbook {
-                    let result = try await api.call("/assistant/conversations", ["title":sheet?.0 ?? String(input.prefix(80))], key:key)
-                    room.id = try result[dynamicMember:"id"].required()
+                    let result = try await api.call(
+                        "/assistant/conversations", ["title": sheet?.0 ?? String(input.prefix(80))], key: key)
+                    room.id = try result[dynamicMember: "id"].required()
                 } else {
                     let project: Any = room.project.isEmpty ? NSNull() : room.project as Any
-                    let result = try await api.call("/haivos/conversations", ["user_id":"default","client_conversation_id":identifier(),"title":NSNull(),"project_id":project,"launch_mode":"local"])
-                    room.id = try result[dynamicMember:"id"].required()
+                    let result = try await api.call(
+                        "/haivos/conversations",
+                        [
+                            "user_id": "default", "client_conversation_id": identifier(), "title": NSNull(),
+                            "project_id": project, "launch_mode": "local",
+                        ])
+                    room.id = try result[dynamicMember: "id"].required()
                 }
                 room.title = String(input.prefix(32))
                 if let account { try? FileManager.default.removeItem(at: Draft.location(account, old)) }
@@ -326,38 +412,53 @@ final class ChatModel {
             }
             if room.channel.agent {
                 var parts = [Fields]()
-                if !input.isEmpty { parts.append(["type":"text", "text":input]) }
+                if !input.isEmpty { parts.append(["type": "text", "text": input]) }
                 for (index, data) in files.enumerated() {
-                    var payload: Fields = ["file_name":"image-\(index + 1).jpg","data_base64":data.base64EncodedString(),"conversation_id":room.id]
+                    var payload: Fields = [
+                        "file_name": "image-\(index + 1).jpg", "data_base64": data.base64EncodedString(),
+                        "conversation_id": room.id,
+                    ]
                     let upload: JSON
-                    if let device = room.channel.device { upload = try await api.relay(device, "upload-image", payload) }
-                    else {
+                    if let device = room.channel.device {
+                        upload = try await api.relay(device, "upload-image", payload)
+                    } else {
                         payload["mime_type"] = "image/jpeg"
                         upload = try await api.call("/haivos/attachments", payload)
                     }
-                    parts.append(["type":"image","attachment_id":try upload[dynamicMember:"id"].required(),"label":upload.file_name.string])
+                    parts.append([
+                        "type": "image", "attachment_id": try upload[dynamicMember: "id"].required(),
+                        "label": upload.file_name.string,
+                    ])
                 }
-                var options: Fields = ["permissionMode":draft.permission]
+                var options: Fields = ["permissionMode": draft.permission]
                 if !draft.model.isEmpty { options["model"] = draft.model }
                 if !draft.effort.isEmpty { options["reasoningEffort"] = draft.effort }
                 if !files.isEmpty { options["contentParts"] = parts }
-                let item: Fields = ["id":key,"text":input,"opts":options]
+                let item: Fields = ["id": key, "text": input, "opts": options]
                 try record(key)
-                do { try await queueAction("append", extra:["item":item]) }
-                catch let failure as Failure where (400..<500).contains(failure.status) && ![408,429].contains(failure.status) {
+                do { try await queueAction("append", extra: ["item": item]) } catch let failure as Failure
+                    where (400..<500).contains(failure.status) && ![408, 429].contains(failure.status)
+                {
                     draft.pending = ""
                     save()
                     throw failure
                 }
             } else if room.channel == .havi {
                 try record(key)
-                try await api.call("/havi/messages", ["client_request_id":key,"content":input,"conversation_id":room.id,"model":draft.model])
+                var body: Fields = [
+                    "client_request_id": key, "content": input, "conversation_id": room.id, "model": draft.model,
+                ]
+                if let model = draft.taskModel { body["task_model"] = model }
+                try await api.call("/havi/messages", body)
             } else {
-                var body: Fields = ["content":input]
-                if !draft.reply.isEmpty { body["reply_to"] = draft.reply }
-                else { body["inputs"] = bookID.isEmpty ? [] : [["type":"file_version","id":bookID]] }
+                var body: Fields = ["content": input]
+                if !draft.reply.isEmpty {
+                    body["reply_to"] = draft.reply
+                } else {
+                    body["inputs"] = bookID.isEmpty ? [] : [["type": "file_version", "id": bookID]]
+                }
                 try record(key)
-                try await api.call("/assistant/conversations/" + room.id.escaped + "/messages", body, key:key)
+                try await api.call("/assistant/conversations/" + room.id.escaped + "/messages", body, key: key)
             }
             accepted()
         }
@@ -377,17 +478,31 @@ final class ChatModel {
         save()
     }
 
+    func changePermission(_ value: String) async throws {
+        let id = run
+        let path = "/haivos/chat/permission/mode"
+        let params = ["conversation_id": room.id, "expected_run_id": id, "permission_mode": value]
+        do { try await api.call(path, params) } catch let e as Failure where e.status > 0 { throw e } catch {}
+        let mode = try await api.call(path + "?conversation_id=" + room.id.escaped + "&expected_run_id=" + id.escaped)
+        guard id == run && mode.string == value else { throw Failure("未确认当前任务的审批策略，请刷新。") }
+    }
+
     func stop() {
         let id = run
         perform { [self] in
             if room.channel.agent {
                 if !selectedAgent { try await queueAction("pause") }
-                let body = ["conversation_id":room.id,"expected_run_id":id]
-                if let device = room.channel.device { _ = try await api.relay(device, "stop", body) }
-                else { try await api.call("/haivos/chat/cancel", body) }
+                let body = ["conversation_id": room.id, "expected_run_id": id]
+                if let device = room.channel.device {
+                    _ = try await api.relay(device, "stop", body)
+                } else {
+                    try await api.call("/haivos/chat/cancel", body)
+                }
             } else if room.channel == .havi {
                 try await api.call("/havi/chat-turns/" + id.escaped + "/stop", [:])
-            } else { try await api.call("/assistant/tasks/" + currentTask.escaped + "/stop", ["run_id":id]) }
+            } else {
+                try await api.call("/assistant/tasks/" + currentTask.escaped + "/stop", ["run_id": id])
+            }
         }
     }
 
@@ -404,7 +519,9 @@ final class ChatModel {
                 body["call_id"] = item.data.call_id.string
                 if let device = room.channel.device {
                     _ = try await api.relay(device, approve ? "permission" : "answer", body)
-                } else { try await api.call(approve ? "/haivos/chat/permission" : "/haivos/chat/ask-user", body) }
+                } else {
+                    try await api.call(approve ? "/haivos/chat/permission" : "/haivos/chat/ask-user", body)
+                }
                 if live?.run == id { live?.requests.removeAll { $0.data.call_id.string == item.data.call_id.string } }
             }
         }

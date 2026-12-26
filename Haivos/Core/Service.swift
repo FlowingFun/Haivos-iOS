@@ -1,6 +1,7 @@
 import Foundation
+
 #if canImport(FoundationNetworking)
-import FoundationNetworking
+    import FoundationNetworking
 #endif
 
 typealias Fields = [String: Any]
@@ -18,7 +19,10 @@ func identifier() -> String { UUID().uuidString.lowercased() }
 struct Failure: LocalizedError {
     var message: String
     var status: Int
-    init(_ message: String, _ status: Int = 0) { self.message = message; self.status = status }
+    init(_ message: String, _ status: Int = 0) {
+        self.message = message
+        self.status = status
+    }
     var errorDescription: String? { message }
 }
 
@@ -37,7 +41,10 @@ struct JSON: Identifiable {
     var items: [JSON] { (raw as? [Any] ?? []).map { JSON($0) } }
     var missing: Bool { raw is NSNull }
     var pretty: String {
-        guard let data = try? JSONSerialization.data(withJSONObject: raw, options: [.prettyPrinted, .sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes]) else { return "" }
+        guard
+            let data = try? JSONSerialization.data(
+                withJSONObject: raw, options: [.prettyPrinted, .sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes])
+        else { return "" }
         return String(decoding: data, as: UTF8.self)
     }
     func required() throws -> String {
@@ -59,10 +66,11 @@ struct Account: Codable {
     static func address(_ input: String) throws -> URL {
         let value = input.trimmed
         guard !value.isEmpty, !value.contains(where: { $0.isWhitespace }),
-              var parts = URLComponents(string: value.contains("://") ? value : "https://" + value),
-              parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty,
-              parts.user == nil, parts.password == nil, parts.fragment == nil, parts.query == nil,
-              !parts.path.contains("\\"), !parts.path.split(separator: "/").contains("..") else {
+            var parts = URLComponents(string: value.contains("://") ? value : "https://" + value),
+            parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty,
+            parts.user == nil, parts.password == nil, parts.fragment == nil, parts.query == nil,
+            !parts.path.contains("\\"), !parts.path.split(separator: "/").contains("..")
+        else {
             throw Failure("请输入有效的 HTTPS 服务地址，不含账号、查询参数或片段。")
         }
         while parts.path.hasSuffix("/") { parts.path.removeLast() }
@@ -73,8 +81,10 @@ struct Account: Codable {
 }
 
 private final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
+    func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
         completionHandler(nil)
     }
 }
@@ -82,7 +92,10 @@ private final class RefuseRedirects: NSObject, URLSessionTaskDelegate {
 struct Service {
     let server: URL
     let token: String
-    init(_ server: URL, token: String = "") { self.server = server; self.token = token }
+    init(_ server: URL, token: String = "") {
+        self.server = server
+        self.token = token
+    }
     static let session: URLSession = {
         let config = URLSessionConfiguration.ephemeral
         config.httpShouldSetCookies = false
@@ -91,8 +104,11 @@ struct Service {
         return URLSession(configuration: config, delegate: RefuseRedirects(), delegateQueue: nil)
     }()
 
-    func request(_ route: String, method: String = "GET", body: Fields? = nil, key: String? = nil) throws -> URLRequest {
-        guard route.hasPrefix("/"), let url = URL(string: server.absoluteString + "/api/v1" + route) else { throw Failure("地址有误。") }
+    func request(_ route: String, method: String = "GET", body: Fields? = nil, key: String? = nil) throws -> URLRequest
+    {
+        guard route.hasPrefix("/"), let url = URL(string: server.absoluteString + "/api/v1" + route) else {
+            throw Failure("地址有误。")
+        }
         var request = URLRequest(url: url)
         request.httpMethod = method
         if !token.isEmpty { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
@@ -130,13 +146,13 @@ struct Service {
     @discardableResult
     func call(_ route: String, _ body: Fields? = nil, method: String? = nil, key: String? = nil) async throws -> JSON {
         #if DEBUG
-        if let mock = sample { return try mock(route) }
+            if let mock = sample { return try mock(route) }
         #endif
         let request = try request(route, method: method ?? (body == nil ? "GET" : "POST"), body: body, key: key)
         return try Self.decode(await download(request), cloud: route.hasPrefix("/haivos/"))
     }
     #if DEBUG
-    var sample: ((String) throws -> JSON)?
+        var sample: ((String) throws -> JSON)?
     #endif
 
     func login(_ username: String, password: String, invitation: String?) async throws -> Account {
@@ -144,29 +160,44 @@ struct Service {
             try await call("/account/register", ["username": username, "password": password, "invitation": invitation])
         }
         let result = try await call("/account/login", ["username": username, "password": password, "client": "native"])
-        return try Account(server: server, user: result.account.username.required(),
-                           userID: result.account[dynamicMember: "id"].required(), token: result.token.required())
+        return try Account(
+            server: server, user: result.account.username.required(),
+            userID: result.account[dynamicMember: "id"].required(), token: result.token.required())
     }
 
-    func relay(_ device: String, _ operation: String, _ payload: Fields = [:], requestID: String = identifier(), recover: Bool = false) async throws -> JSON {
+    func relay(
+        _ device: String, _ operation: String, _ payload: Fields = [:], requestID: String = identifier(),
+        recover: Bool = false
+    ) async throws -> JSON {
         let path = "/remote/devices/" + device.escaped + "/commands"
         let receipt = path + "/" + requestID.escaped
-        var state = try await recover ? call(receipt) : call(path, ["request_id": requestID, "created_at": Date().timeIntervalSince1970,
-                                                                  "operation": operation, "payload": payload])
+        var state =
+            try await recover
+            ? call(receipt)
+            : call(
+                path,
+                [
+                    "request_id": requestID, "created_at": Date().timeIntervalSince1970,
+                    "operation": operation, "payload": payload,
+                ])
         for _ in 0..<60 {
             try Task.checkCancellation()
             guard state.request_id.string == requestID else { throw Failure("电脑回执与当前操作不符。") }
             if state.state.string == "completed" {
-                if ["projects","conversations","snapshot","events","image","models","queue"].contains(operation) {
+                if ["projects", "conversations", "snapshot", "events", "image", "models", "queue"].contains(operation) {
                     _ = try? await call(receipt, method: "DELETE")
                 }
                 guard state.result.ok.flag else { throw Failure(state.result.error.string.or("电脑未能完成此操作。"), 422) }
                 return state.result.value
             }
-            guard ["queued","dispatched"].contains(state.state.string) else { break }
+            guard ["queued", "dispatched"].contains(state.state.string) else { break }
             try await Task.sleep(for: .milliseconds(500))
             state = try await call(receipt)
         }
         throw Failure("电脑未返回结果，请检查连接。")
     }
+}
+
+extension JSON {
+    var itemsFromPage: [JSON] { self[dynamicMember: "items"].items }
 }

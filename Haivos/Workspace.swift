@@ -18,22 +18,36 @@ struct Home: View {
                 HStack {
                     Text("项目").font(.title3.bold())
                     Spacer()
-                    NavigationLink { Projects() } label: { Label("全部", systemImage: "chevron.right").labelStyle(.titleAndIcon) }
+                    NavigationLink {
+                        Projects()
+                    } label: {
+                        Label("全部", systemImage: "chevron.right").labelStyle(.titleAndIcon)
+                    }
                 }
                 ScrollView(.horizontal) {
                     HStack(spacing: 12) {
                         ForEach(projects.prefix(6)) { item in
-                            NavigationLink { Directory(project: item.id, title: item.name.string) } label: {
+                            NavigationLink {
+                                Directory(project: item.id, title: item.name.string)
+                            } label: {
                                 VStack(alignment: .leading, spacing: 9) {
                                     Image(systemName: "folder.fill").foregroundStyle(Color.brand.gradient).font(.title3)
                                     Text(item.name.string).font(.headline).lineLimit(1)
-                                    Text("\(rooms.filter { $0.project_id.string == item.id }.count) 个会话").font(.caption).foregroundStyle(.secondary)
-                                }.frame(width: 126, alignment: .leading).padding(16).background(Color.mist, in: RoundedRectangle(cornerRadius: 20))
+                                    Text("\(rooms.filter { $0.project_id.string == item.id }.count) 个会话").font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }.frame(width: 126, alignment: .leading).padding(16).background(
+                                    Color.mist, in: RoundedRectangle(cornerRadius: 20))
                             }.buttonStyle(.plain)
                         }
-                        NavigationLink { Projects(creating: true) } label: {
-                            Label("新建项目", systemImage: "plus").padding(.horizontal, 20).frame(height: projects.isEmpty ? 60 : 109)
-                                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.quaternary, style: StrokeStyle(lineWidth: 1, dash: [5])))
+                        NavigationLink {
+                            Projects(creating: true)
+                        } label: {
+                            Label("新建项目", systemImage: "plus").padding(.horizontal, 20).frame(
+                                height: projects.isEmpty ? 60 : 109
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18).strokeBorder(
+                                    .quaternary, style: StrokeStyle(lineWidth: 1, dash: [5])))
                         }
                     }
                 }.scrollIndicators(.hidden).padding(.top, -10)
@@ -43,7 +57,11 @@ struct Home: View {
                     if active > 0 || filter {
                         Button(filter ? "显示全部" : "\(active) 个执行中") { filter.toggle() }.font(.subheadline)
                     }
-                    NavigationLink { Directory() } label: { Image(systemName: "clock.arrow.circlepath").frame(width: 35, height: 36) }.accessibilityLabel("历史会话")
+                    NavigationLink {
+                        Directory()
+                    } label: {
+                        Image(systemName: "clock.arrow.circlepath").frame(width: 35, height: 36)
+                    }.accessibilityLabel("历史会话")
                 }
                 Notice(error)
                 if loading { ProgressView().frame(maxWidth: .infinity) }
@@ -52,7 +70,11 @@ struct Home: View {
                 }
                 LazyVStack(spacing: 0) {
                     ForEach(rooms.filter { !filter || $0.run_active.flag }.prefix(12)) { item in
-                        Button { open(Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))) } label: {
+                        Button {
+                            open(
+                                Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
+                            )
+                        } label: {
                             RoomRow(item: item, detail: projectName(item)).padding(.vertical, 13)
                         }.buttonStyle(.plain)
                         Divider()
@@ -68,8 +90,20 @@ struct Home: View {
             }
             .navigationTitle("Haivos").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { NavigationLink { Directory() } label: { Image(systemName: "magnifyingglass") }.accessibilityLabel("搜索会话") }
-                ToolbarItem(placement: .topBarTrailing) { NavigationLink { Preferences() } label: { Image(systemName: "person.crop.circle").font(.title2) }.accessibilityLabel("设置") }
+                ToolbarItem(placement: .topBarLeading) {
+                    NavigationLink {
+                        Directory()
+                    } label: {
+                        Image(systemName: "magnifyingglass")
+                    }.accessibilityLabel("搜索会话")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        Preferences()
+                    } label: {
+                        Image(systemName: "person.crop.circle").font(.title2)
+                    }.accessibilityLabel("设置")
+                }
             }.navigationDestination(item: $target) { Chat(room: $0, initial: prompt) }
     }
 
@@ -83,23 +117,46 @@ struct Home: View {
                 Spacer()
                 Emblem(size: 86).padding(-6)
             }
-            Button { open(Room(channel: .cloud)) } label: {
+            Button {
+                open(Room(channel: .cloud))
+            } label: {
                 HStack {
                     Text("描述一项任务…").foregroundStyle(.secondary)
                     Spacer()
-                    Image(systemName: "arrow.up").font(.headline.bold()).foregroundStyle(.white).frame(width: 35, height: 35)
-                        .background(Color.brand.gradient, in: Circle())
-                }.padding(.leading, 16).padding(10).background(Color.paper.opacity(0.87), in: RoundedRectangle(cornerRadius: 18))
+                    Image(systemName: "arrow.up").font(.headline.bold()).foregroundStyle(.white).frame(
+                        width: 35, height: 35
+                    )
+                    .background(Color.brand.gradient, in: Circle())
+                }.padding(.leading, 16).padding(10).background(
+                    Color.paper.opacity(0.87), in: RoundedRectangle(cornerRadius: 18))
             }.buttonStyle(.plain)
             HStack(spacing: 18) {
-                Button { open(Room(channel: .cloud), "帮我调研以下主题，列出对比和参考来源：") } label: { Label("调研", systemImage: "globe") }
-                Button { open(Room(channel: .cloud), "整理以下材料，提炼结论和行动项：") } label: { Label("整理", systemImage: "doc.text") }
-                Button { open(Room(channel: .cloud), "请制定一个分步骤的计划，目标是：") } label: { Label("计划", systemImage: "checklist") }
+                Button {
+                    open(Room(channel: .cloud), "帮我调研以下主题，列出对比和参考来源：")
+                } label: {
+                    Label("调研", systemImage: "globe")
+                }
+                Button {
+                    open(Room(channel: .cloud), "整理以下材料，提炼结论和行动项：")
+                } label: {
+                    Label("整理", systemImage: "doc.text")
+                }
+                Button {
+                    open(Room(channel: .cloud), "请制定一个分步骤的计划，目标是：")
+                } label: {
+                    Label("计划", systemImage: "checklist")
+                }
             }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity)
-        }.padding(19).background(LinearGradient(colors: [.brand.opacity(0.13), .cyan.opacity(0.1)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 27))
+        }.padding(19).background(
+            LinearGradient(
+                colors: [.brand.opacity(0.13), .cyan.opacity(0.1)], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: 27))
     }
 
-    func open(_ room: Room, _ text: String = "") { prompt = text; target = room }
+    func open(_ room: Room, _ text: String = "") {
+        prompt = text
+        target = room
+    }
     func projectName(_ item: JSON) -> String {
         projects.first { $0.id == item.project_id.string }?.name.string ?? item.project_name.string
     }
@@ -125,7 +182,8 @@ struct RoomRow: View {
             if item.run_active.flag {
                 ProgressView().frame(width: 26).accessibilityLabel("执行中")
             } else {
-                Image(systemName: detail.isEmpty ? "text.alignleft" : "folder").foregroundStyle(.secondary).frame(width: 26)
+                Image(systemName: detail.isEmpty ? "text.alignleft" : "folder").foregroundStyle(.secondary).frame(
+                    width: 26)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title.string.or("新会话")).lineLimit(2).foregroundStyle(.primary)
@@ -154,24 +212,33 @@ struct Directory: View {
     var body: some View {
         List {
             Notice(error)
-            if !device.isEmpty && !project.isEmpty { BranchPicker(device:device,project:project) }
+            if !device.isEmpty && !project.isEmpty { BranchPicker(device: device, project: project) }
             if device.isEmpty {
-                NavigationLink { Chat(room: Room(channel: .cloud, project: project, context: project.isEmpty ? "" : title)) } label: {
+                NavigationLink {
+                    Chat(room: Room(channel: .cloud, project: project, context: project.isEmpty ? "" : title))
+                } label: {
                     Label("新建会话", systemImage: "square.and.pencil").foregroundStyle(Color.brand)
                 }
             }
             if loading { ProgressView() }
-            let results = rows.filter { (project.isEmpty || $0.project_id.string == project) &&
-                (query.isEmpty || ($0.title.string + $0.project_name.string).localizedCaseInsensitiveContains(query)) }
+            let results = rows.filter {
+                (project.isEmpty || $0.project_id.string == project)
+                    && (query.isEmpty
+                        || ($0.title.string + $0.project_name.string).localizedCaseInsensitiveContains(query))
+            }
             if results.isEmpty && !loading { Text("没有匹配的会话").foregroundStyle(.secondary) }
             ForEach(results) { row in
                 NavigationLink {
-                    Chat(room: Room(channel: channel, id: row.id, title: row.title.string,
-                                    context: device.isEmpty ? row.project_name.string : title))
+                    Chat(
+                        room: Room(
+                            channel: channel, id: row.id, title: row.title.string,
+                            context: device.isEmpty ? row.project_name.string : title))
                 } label: {
                     VStack(alignment: .leading) {
                         Text(row.title.string.or("新会话"))
-                        if !row.project_name.string.isEmpty { Text(row.project_name.string).font(.caption).foregroundStyle(.secondary) }
+                        if !row.project_name.string.isEmpty {
+                            Text(row.project_name.string).font(.caption).foregroundStyle(.secondary)
+                        }
                     }
                 }.swipeActions(allowsFullSwipe: false) {
                     if !row.run_active.flag {
@@ -179,18 +246,28 @@ struct Directory: View {
                         if row.project_id.string.isEmpty {
                             Button("加入项目") { move = row }.tint(.indigo)
                         }
-                        Button("改名") { name = row.title.string; rename = row }.tint(.brand)
+                        Button("改名") {
+                            name = row.title.string
+                            rename = row
+                        }.tint(.brand)
                     }
                 }
             }
         }.navigationTitle(title).searchable(text: $query, prompt: "搜索会话或项目")
             .task { await load() }.refreshable { await load() }
-            .sheet(item:$move,onDismiss:{ Task { await load() } }) { MoveRoom(item:$0,device:device) }
-            .alert("修改会话名称", isPresented: .init(get: { rename != nil }, set: { if !$0 { rename = nil } }), presenting: rename) { item in
+            .sheet(item: $move, onDismiss: { Task { await load() } }) { MoveRoom(item: $0, device: device) }
+            .alert(
+                "修改会话名称", isPresented: .init(get: { rename != nil }, set: { if !$0 { rename = nil } }),
+                presenting: rename
+            ) { item in
                 TextField("名称", text: $name)
                 Button("保存") { change(item.id, name.trimmed) }.disabled(name.trimmed.isEmpty)
                 Button("取消", role: .cancel) {}
-            }.confirmationDialog("删除“\(remove?.title.string ?? "")”及其会话记录？", isPresented: .init(get: { remove != nil }, set: { if !$0 { remove = nil } }), titleVisibility: .visible, presenting: remove) { item in
+            }.confirmationDialog(
+                "删除“\(remove?.title.string ?? "")”及其会话记录？",
+                isPresented: .init(get: { remove != nil }, set: { if !$0 { remove = nil } }), titleVisibility: .visible,
+                presenting: remove
+            ) { item in
                 Button("删除", role: .destructive) { change(item.id, nil) }
             }
     }
@@ -200,11 +277,15 @@ struct Directory: View {
             do {
                 let path = "/haivos/conversations/" + id.escaped
                 if !device.isEmpty {
-                    var fields = ["conversation_id":id]
+                    var fields = ["conversation_id": id]
                     if let name { fields["title"] = name }
-                    _ = try await session.api.relay(device,name == nil ? "delete-conversation" : "rename-conversation",fields)
-                } else if let name { try await session.api.call(path + "/rename", ["title": name]) }
-                else { try await session.api.call(path, method: "DELETE") }
+                    _ = try await session.api.relay(
+                        device, name == nil ? "delete-conversation" : "rename-conversation", fields)
+                } else if let name {
+                    try await session.api.call(path + "/rename", ["title": name])
+                } else {
+                    try await session.api.call(path, method: "DELETE")
+                }
                 await load()
             } catch { self.error = error.localizedDescription }
         }
@@ -212,8 +293,11 @@ struct Directory: View {
     func load() async {
         defer { loading = false }
         do {
-            if device.isEmpty { rows = try await session.api.call("/haivos/conversations").rows() }
-            else { rows = try await session.api.relay(device, "conversations").rows() }
+            if device.isEmpty {
+                rows = try await session.api.call("/haivos/conversations").rows()
+            } else {
+                rows = try await session.api.relay(device, "conversations").rows()
+            }
             error = ""
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
@@ -232,22 +316,29 @@ struct Projects: View {
         List {
             Notice(error)
             if busy { ProgressView() }
-            Button("从 GitHub 导入",systemImage:"arrow.down.circle") { importing = true }
+            Button("从 GitHub 导入", systemImage: "arrow.down.circle") { importing = true }
             ForEach(rows.filter { query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query) }) { row in
-                NavigationLink { Directory(project: row.id, title: row.name.string) } label: {
-                    VStack(alignment:.leading,spacing:6) {
+                NavigationLink {
+                    Directory(project: row.id, title: row.name.string)
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
                         Label(row.name.string, systemImage: "folder.fill")
                         if !row.source.missing {
-                            Text(row.source.full_name.string + " · " + row.source.branch.string + " · " + statusName(row.source.status.string)).font(.caption).foregroundStyle(.secondary)
+                            Text(
+                                row.source.full_name.string + " · " + row.source.branch.string + " · "
+                                    + statusName(row.source.status.string)
+                            ).font(.caption).foregroundStyle(.secondary)
                             Notice(row.source.error.string)
                         }
                     }
                 }.disabled(!row.source.missing && row.source.status.string != "ready")
-                if ["failed","interrupted"].contains(row.source.status.string) {
+                if ["failed", "interrupted"].contains(row.source.status.string) {
                     Button("重试导入 " + row.name.string) {
                         Task {
                             do {
-                                try await session.api.call("/haivos/projects/" + row.id.escaped + "/source/retry",["request_id":identifier(),"expected_revision":row.source.revision.number])
+                                try await session.api.call(
+                                    "/haivos/projects/" + row.id.escaped + "/source/retry",
+                                    ["request_id": identifier(), "expected_revision": row.source.revision.number])
                                 await load()
                             } catch { self.error = error.localizedDescription }
                         }
@@ -257,15 +348,17 @@ struct Projects: View {
             if !busy && rows.isEmpty { Text("还没有项目，点右上角新建。").foregroundStyle(.secondary) }
         }.navigationTitle("项目").searchable(text: $query)
             .toolbar { Button("新建", systemImage: "plus") { creating = true }.disabled(busy) }
-            .sheet(isPresented:$importing,onDismiss:{ Task { await load() } }) { ImportRepository() }
+            .sheet(isPresented: $importing, onDismiss: { Task { await load() } }) { ImportRepository() }
             .alert("新建云端项目", isPresented: $creating) {
                 TextField("项目名称", text: $name)
                 Button("新建") { Task { await load(create: true) } }.disabled(name.trimmed.isEmpty)
                 Button("取消", role: .cancel) {}
             }.task { await load() }.refreshable { await load() }
-            .task(id:rows.contains { ["accepted","cloning","preparing"].contains($0.source.status.string) }) {
-                while rows.contains(where:{ ["accepted","cloning","preparing"].contains($0.source.status.string) }) && !Task.isCancelled {
-                    do { try await Task.sleep(for:.seconds(4)) } catch { break }
+            .task(id: rows.contains { ["accepted", "cloning", "preparing"].contains($0.source.status.string) }) {
+                while rows.contains(where: { ["accepted", "cloning", "preparing"].contains($0.source.status.string) })
+                    && !Task.isCancelled
+                {
+                    do { try await Task.sleep(for: .seconds(4)) } catch { break }
                     await load()
                 }
             }
@@ -275,7 +368,8 @@ struct Projects: View {
         defer { busy = false }
         do {
             if create {
-                try await session.api.call("/haivos/projects", ["name": name.trimmed, "mode":"new", "user_id":"default"])
+                try await session.api.call(
+                    "/haivos/projects", ["name": name.trimmed, "mode": "new", "user_id": "default"])
                 name = ""
             }
             rows = try await session.api.call("/haivos/projects").rows()
