@@ -57,6 +57,19 @@ import Foundation
         run.apply(event(4, "agent_done"))
         run.apply(event(5, "text_delta"))
         precondition(run.finished && run.sequence == 4)
+        var timeline = Timeline()
+        timeline.replace([Line(id: "2", text: "旧版本"), Line(id: "3", text: "末尾")])
+        timeline.prepend([Line(id: "1", text: "历史"), Line(id: "2", text: "分页重复")])
+        precondition(timeline.rows.map(\.id) == ["1", "2", "3"] && timeline.rows[1].text == "旧版本")
+        timeline.replace([Line(id: "3", text: "已更新"), Line(id: "4", text: "最新")])
+        precondition(timeline.rows.map(\.text) == ["历史", "旧版本", "已更新", "最新"])
+        let index = HomeIndex(
+            rooms: [
+                JSON(["id": "A", "project_id": "P", "run_active": true] as Fields),
+                JSON(["id": "B", "project_id": "P"]),
+            ], projects: [JSON(["id": "P", "name": "示例"])])
+        precondition(
+            index.running.map(\.id) == ["A"] && index.countByProject["P"] == 2 && index.nameByProject["P"] == "示例")
         print("Service, history, input, tool and stream tests passed")
     }
 }

@@ -15,7 +15,7 @@ struct HaviHub: View {
     @Environment(\.scenePhase) var phase
     var body: some View {
         List {
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             if boot.missing && error.isEmpty { ProgressView() }
             if !boot.main_conversation_id.string.isEmpty {
                 Section {
@@ -211,7 +211,7 @@ struct Inventory: View {
     @State private var next = ""
     var body: some View {
         List {
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             if loading { ProgressView() }
             if mode == .books {
                 NavigationLink {
@@ -377,7 +377,7 @@ struct WorkDetail: View {
     var body: some View {
         List {
             InventoryLabel(row: row, title: row.content.string.or(row.instruction.string))
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             if !row.output.string.isEmpty { RichText(row.output.string) }
             Notice(row.error.string.or(row.error_message.string))
             References(summary: row.source_summary)
@@ -450,7 +450,7 @@ struct ResultPage: View {
     @State private var info = ""
     var body: some View {
         List {
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             if book {
                 if !result.file.id.isEmpty {
                     FileLink(file: result.file)
@@ -520,7 +520,7 @@ struct Commitment: View {
         List {
             InventoryLabel(row: row, title: row.title.string)
             Text(row.spec.instruction.string)
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             if row.status.string == "active" {
                 Button("暂停委托") { change("pause") }
                 Button("立即执行") { change("run") }

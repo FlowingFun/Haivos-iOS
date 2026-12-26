@@ -2,7 +2,7 @@ import SwiftUI
 
 struct Home: View {
     @Environment(Session.self) var session
-    @State private var rooms = [JSON]()
+    @State private var index = HomeIndex()
     @State private var projects = [JSON]()
     @State private var error = ""
     @State private var loading = true
@@ -10,7 +10,7 @@ struct Home: View {
     @State private var target: Room?
     @State private var prompt = ""
     @Environment(\.scenePhase) var phase
-    var active: Int { rooms.filter { $0.run_active.flag }.count }
+    var active: Int { index.running.count }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 23) {
@@ -21,7 +21,10 @@ struct Home: View {
                     NavigationLink {
                         Projects()
                     } label: {
-                        Label("全部", systemImage: "chevron.right").labelStyle(.titleAndIcon)
+                        HStack(spacing: 4) {
+                            Text("全部")
+                            Image(systemName: "chevron.right").font(.caption.bold())
+                        }.font(.subheadline)
                     }
                 }
                 ScrollView(.horizontal) {
@@ -33,7 +36,7 @@ struct Home: View {
                                 VStack(alignment: .leading, spacing: 9) {
                                     Image(systemName: "folder.fill").foregroundStyle(Color.brand.gradient).font(.title3)
                                     Text(item.name.string).font(.headline).lineLimit(1)
-                                    Text("\(rooms.filter { $0.project_id.string == item.id }.count) 个会话").font(.caption)
+                                    Text("\(index.countByProject[item.id, default: 0]) 个会话").font(.caption)
                                         .foregroundStyle(.secondary)
                                 }.frame(width: 126, alignment: .leading).padding(16).background(
                                     Color.mist, in: RoundedRectangle(cornerRadius: 20))
@@ -50,7 +53,7 @@ struct Home: View {
                                     .quaternary, style: StrokeStyle(lineWidth: 1, dash: [5])))
                         }
                     }
-                }.scrollIndicators(.hidden).padding(.top, -10)
+                }.scrollIndicators(.hidden).scrollClipDisabled().padding(.top, -10)
                 HStack {
                     Text("最近会话").font(.title3.bold())
                     Spacer()
@@ -63,13 +66,14 @@ struct Home: View {
                         Image(systemName: "clock.arrow.circlepath").frame(width: 35, height: 36)
                     }.accessibilityLabel("历史会话")
                 }
-                Notice(error)
+                if !error.isEmpty { Notice(error) }
                 if loading { ProgressView().frame(maxWidth: .infinity) }
-                if !loading && rooms.isEmpty && error.isEmpty {
-                    Text("派发第一项任务后，可以在这里接着处理。").foregroundStyle(.secondary)
+                if !loading && index.recent.isEmpty && error.isEmpty {
+                    Label("发送第一项任务后，进展会显示在这里。", systemImage: "tray")
+                        .font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 LazyVStack(spacing: 0) {
-                    ForEach(rooms.filter { !filter || $0.run_active.flag }.prefix(12)) { item in
+                    ForEach((filter ? index.running : index.recent).prefix(12)) { item in
                         Button {
                             open(
                                 Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
@@ -82,6 +86,7 @@ struct Home: View {
                 }.padding(.top, -12)
             }.frame(maxWidth: 760).padding(.horizontal, 20).padding(.bottom, 28).frame(maxWidth: .infinity)
         }.refreshable { await load() }
+            .sensoryFeedback(.selection, trigger: filter)
             .task(id: phase) {
                 while phase == .active && !Task.isCancelled {
                     await load()
@@ -130,27 +135,32 @@ struct Home: View {
                 }.padding(.leading, 16).padding(10).background(
                     Color.paper.opacity(0.87), in: RoundedRectangle(cornerRadius: 18))
             }.buttonStyle(.plain)
-            HStack(spacing: 18) {
-                Button {
-                    open(Room(channel: .cloud), "帮我调研以下主题，列出对比和参考来源：")
-                } label: {
-                    Label("调研", systemImage: "globe")
-                }
-                Button {
-                    open(Room(channel: .cloud), "整理以下材料，提炼结论和行动项：")
-                } label: {
-                    Label("整理", systemImage: "doc.text")
-                }
-                Button {
-                    open(Room(channel: .cloud), "请制定一个分步骤的计划，目标是：")
-                } label: {
-                    Label("计划", systemImage: "checklist")
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 20) { quickActions }
+                VStack(spacing: 14) { quickActions }
             }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity)
         }.padding(19).background(
             LinearGradient(
-                colors: [.brand.opacity(0.13), .cyan.opacity(0.1)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                colors: [.brand.opacity(0.13), .cyan.opacity(0.10)], startPoint: .topLeading, endPoint: .bottomTrailing),
             in: RoundedRectangle(cornerRadius: 27))
+    }
+
+    @ViewBuilder var quickActions: some View {
+        Button {
+            open(Room(channel: .cloud), "帮我调研以下主题，列出对比和参考来源：")
+        } label: {
+            Label("调研", systemImage: "globe")
+        }
+        Button {
+            open(Room(channel: .cloud), "整理以下材料，提炼结论和行动项：")
+        } label: {
+            Label("整理", systemImage: "doc.text")
+        }
+        Button {
+            open(Room(channel: .cloud), "请制定一个分步骤的计划，目标是：")
+        } label: {
+            Label("计划", systemImage: "checklist")
+        }
     }
 
     func open(_ room: Room, _ text: String = "") {
@@ -158,7 +168,7 @@ struct Home: View {
         target = room
     }
     func projectName(_ item: JSON) -> String {
-        projects.first { $0.id == item.project_id.string }?.name.string ?? item.project_name.string
+        index.nameByProject[item.project_id.string] ?? item.project_name.string
     }
     func load() async {
         defer { loading = false }
@@ -167,8 +177,11 @@ struct Home: View {
             async let catalog = api.call("/haivos/projects")
             let result = try await api.call("/haivos/conversations").rows()
             try Task.checkCancellation()
-            rooms = result
-            projects = try await catalog.rows()
+            let items = try await catalog.rows()
+            try Task.checkCancellation()
+            index = HomeIndex(rooms: result, projects: items)
+            projects = items
+            if index.running.isEmpty { filter = false }
             error = ""
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
@@ -211,7 +224,7 @@ struct Directory: View {
     var channel: Channel { device.isEmpty ? .cloud : .computer(device) }
     var body: some View {
         List {
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             if !device.isEmpty && !project.isEmpty { BranchPicker(device: device, project: project) }
             if device.isEmpty {
                 NavigationLink {
@@ -314,7 +327,7 @@ struct Projects: View {
     @State private var busy = false
     var body: some View {
         List {
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             if busy { ProgressView() }
             Button("从 GitHub 导入", systemImage: "arrow.down.circle") { importing = true }
             ForEach(rows.filter { query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query) }) { row in

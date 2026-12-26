@@ -76,6 +76,15 @@ struct HaivosApp: App {
             }
             .environment(session)
             .tint(Palette.color(accent))
+            .environment(
+                \.openURL,
+                OpenURLAction { url in
+                    guard ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "") else {
+                        return .discarded
+                    }
+                    return .systemAction
+                }
+            )
             .preferredColorScheme(appearance == 0 ? nil : (appearance == 1 ? .light : .dark))
         }
     }
@@ -129,7 +138,7 @@ struct MainTabs: View {
             }
             NavigationStack { Tools() }
                 .tabItem { Label("工具", systemImage: "square.stack.3d.up") }.tag(2)
-        }
+        }.sensoryFeedback(.selection, trigger: selected)
     }
 }
 
@@ -178,30 +187,30 @@ struct SignIn: View {
                 }
                 VStack(spacing: 0) {
                     HStack {
-                        Image(systemName: "server.rack")
+                        Image(systemName: "server.rack").frame(width: 26).foregroundStyle(.secondary)
                         TextField("HTTPS 服务地址", text: $server).keyboardType(.URL).textContentType(.URL)
                     }.frame(minHeight: 58)
                     Divider()
                     HStack {
-                        Image(systemName: "person")
+                        Image(systemName: "person").frame(width: 26).foregroundStyle(.secondary)
                         TextField("用户名", text: $user).textContentType(.username)
                     }.frame(minHeight: 58)
                     Divider()
                     HStack {
-                        Image(systemName: "lock")
+                        Image(systemName: "lock").frame(width: 26).foregroundStyle(.secondary)
                         SecureField("密码", text: $password).textContentType(register ? .newPassword : .password)
                     }.frame(minHeight: 58)
                     if register {
                         Divider()
                         HStack {
-                            Image(systemName: "ticket")
+                            Image(systemName: "ticket").frame(width: 26).foregroundStyle(.secondary)
                             TextField("邀请码", text: $invitation)
                         }.frame(minHeight: 58)
                     }
                 }.textInputAutocapitalization(.never).autocorrectionDisabled()
                     .padding(.horizontal, 18).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
                     .disabled(busy)
-                Notice(error)
+                if !error.isEmpty { Notice(error) }
                 ActionButton(title: register ? "注册并登录" : "登录", busy: busy) {
                     busy = true
                     Task {
@@ -260,7 +269,7 @@ struct Preferences: View {
                 Button("保存并重新登录") { finish(change: true) }.disabled(
                     original.isEmpty || next.isEmpty || next != repeatPassword || busy)
             }
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             Button("退出登录", role: .destructive) { confirm = true }.disabled(busy)
                 .confirmationDialog("退出当前账号？", isPresented: $confirm) {
                     Button("退出登录", role: .destructive) { finish(change: false) }

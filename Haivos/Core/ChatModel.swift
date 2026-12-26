@@ -7,6 +7,8 @@ import Foundation
 struct Draft: Codable {
     var text = ""
     var pending = ""
+    var uploadID: String?
+    var createID: String?
     var reply = ""
     var model = ""
     var taskModel: String?
@@ -37,8 +39,10 @@ final class ChatModel {
     var draft = Draft()
     var api: Service!
     var account: Account?
-    var older = [Line]()
-    var latest = [Line]()
+    var timeline = Timeline()
+    var haviDelta = ""
+    private var buffered = [JSON]()
+    private var publishTask: Task<Void, Never>?
     var live: LiveRun?
     var run = ""
     var selectedAgent = false
@@ -58,7 +62,10 @@ final class ChatModel {
     var reload = 0
     private var configured = false
     private var starting = ""
-    private var bookID = ""
+    private var bookID: String {
+        get { draft.uploadID ?? "" }
+        set { draft.uploadID = newValue.isEmpty ? nil : newValue }
+    }
     private var currentTask = ""
 
     init(room: Room, initial: String) {
@@ -83,6 +90,33 @@ final class ChatModel {
         do { try draft.write(Draft.location(account, room)) } catch { warning = "草稿未能保存到本机。" }
     }
 
+    // Batch consecutive deltas within two display frames. User decisions
+    // and terminal events bypass the timer, so they are never delayed.
+    private func enqueue(_ event: JSON) {
+        buffered.append(event)
+        if event.type.string != "text_delta" || buffered.count >= 64 {
+            publish()
+        } else if publishTask == nil {
+            publishTask = Task { [weak self] in
+                do { try await Task.sleep(for: .milliseconds(32)) } catch { return }
+                self?.publish()
+            }
+        }
+    }
+
+    private func publish() {
+        publishTask?.cancel()
+        publishTask = nil
+        guard !buffered.isEmpty else { return }
+        if room.channel == .havi {
+            haviDelta += buffered.map { $0.content.string }.joined()
+        } else if var current = live {
+            for event in buffered { current.apply(event) }
+            live = current
+        }
+        buffered.removeAll(keepingCapacity: true)
+    }
+
     func watch() async {
         var delay = 1
         while !Task.isCancelled {
@@ -100,7 +134,9 @@ final class ChatModel {
                     try await workbook()
                 }
                 delay = 1
-                try await Task.sleep(for: .seconds(run.isEmpty ? 10 : 1))
+                // Re-read promptly once a queued input is admitted. Idle rooms can poll more slowly.
+                let waiting = !run.isEmpty || !starting.isEmpty || room.channel == .havi
+                try await Task.sleep(for: .seconds(waiting ? 1 : 10))
             } catch {
                 if Task.isCancelled { return }
                 loading = false
@@ -114,9 +150,16 @@ final class ChatModel {
 
     func snapshot(_ cursor: String? = nil) async throws -> JSON {
         if let device = room.channel.device {
-            var body: Fields = ["conversation_id": room.id]
+            var body: Fields = ["conversation_id": room.id, "content_refs": true]
             if let cursor { body["before_message_id"] = cursor }
-            do { return try await api.relay(device, "snapshot", body) } catch let failure as Failure
+            do {
+                do { return try await api.relay(device, "snapshot", body) } catch let error as Failure
+                    where error.status == 422 && error.message.contains("参数")
+                {
+                    body.removeValue(forKey: "content_refs")
+                    return try await api.relay(device, "snapshot", body)
+                }
+            } catch let failure as Failure
                 where failure.message.contains("过大")
             {
                 var buffer = ""
@@ -142,17 +185,18 @@ final class ChatModel {
     }
 
     func agent() async throws {
+        publish()
         let value = try await snapshot()
         try Task.checkCancellation()
         guard value.run.active.raw is Bool else { throw Failure("未读到执行状态。") }
         run = value.run.active.flag ? try value.run.run_id.required() : ""
         steerable = value.run.supports_steering.flag
         selectedAgent = room.channel.device != nil && !value.run.executor.id.isEmpty
-        if older.isEmpty { before = value.history.next_before.string }
+        if timeline.rows.isEmpty { before = value.history.next_before.string }
         let rows = try value.messages.rows().filter {
             run.isEmpty || $0.data.run_id.string != run || $0.display_type.string == "user"
         }.compactMap(Line.history)
-        latest = rows
+        timeline.replace(rows)
         if run.isEmpty {
             live = nil
         } else if live?.run != run || live?.finished == true {
@@ -166,7 +210,15 @@ final class ChatModel {
             guard !sending else { return }
             queue = result
             writable = true
-            if !draft.pending.isEmpty { try await checkReceipt() }
+            if !draft.pending.isEmpty {
+                if value.messages.items.contains(where: { $0.data.client_input_id.string == draft.pending }) {
+                    accepted()
+                } else {
+                    do { try await checkReceipt() } catch {
+                        if !Task.isCancelled { warning = error.localizedDescription }
+                    }
+                }
+            }
             if run.isEmpty, !queue.paused.flag, let first = queue.messages.items.first, starting != first.id {
                 starting = first.id
                 try await api.dispatch(room, item: first)
@@ -179,12 +231,15 @@ final class ChatModel {
             let batch = try await api.relay(
                 device, "events", ["conversation_id": room.id, "run_id": run, "after_sequence": cursor.sequence])
             try Task.checkCancellation()
-            for event in batch.events.items { live?.apply(event) }
+            var state = cursor
+            for event in batch.events.items { state.apply(event) }
+            if state.sequence != cursor.sequence { live = state }
         } else {
+            defer { if !Task.isCancelled { publish() } }
             try await api.events(room.base + "/stream?run_id=" + run.escaped, after: cursor.sequence) {
                 [weak self] event in
                 guard let self, !Task.isCancelled else { return false }
-                self.live?.apply(event)
+                self.enqueue(event)
                 return self.live?.finished == false
             }
         }
@@ -240,15 +295,19 @@ final class ChatModel {
     }
 
     func havi() async throws {
+        publish()
         let boot = try await api.call("/havi/bootstrap")
         let turns = try await api.call("/havi/messages?conversation_id=" + room.id.escaped + "&limit=50").rows()
         try Task.checkCancellation()
         let reports = try? await api.call("/havi/updates?conversation_id=" + room.id.escaped)
         try Task.checkCancellation()
-        latest = Self.haviLines(turns, updates: reports?.itemsFromPage ?? [])
-        if older.isEmpty { before = Self.cursor(turns, limit: 50) }
+        if timeline.rows.isEmpty { before = Self.cursor(turns, limit: 50) }
         let current = turns.first { ["queued", "running", "waiting", "stopping"].contains($0.status.string) }
         run = current?.id ?? ""
+        let lines = Self.haviLines(turns, updates: reports?.itemsFromPage ?? [])
+        let liveID = run + "-result"
+        haviDelta = run.isEmpty ? "" : lines.first(where: { $0.id == liveID })?.text ?? ""
+        timeline.replace(run.isEmpty ? lines : lines.filter { $0.id != liveID })
         requests = boot.attention.items.filter {
             $0.status.string == "pending" && (turns.containsID($0.run_id.string) || $0.run_id.string == run)
         }
@@ -256,16 +315,12 @@ final class ChatModel {
         loading = false
         error = ""
         guard !boot.state_id.string.isEmpty else { return }
+        defer { if !Task.isCancelled { publish() } }
         let path = "/havi/events?after=\(boot.cursor.number)&state_id=" + boot.state_id.string.escaped
         try await api.events(path) { [weak self] event in
             guard let self, !Task.isCancelled else { return false }
             if event.type.string == "text_delta", event.run_id.string == self.run, !self.run.isEmpty {
-                let id = self.run + "-result"
-                if let index = self.latest.lastIndex(where: { $0.id == id }) {
-                    self.latest[index].text += event.content.string
-                } else {
-                    self.latest.append(Line(id: id, text: event.content.string))
-                }
+                self.enqueue(event)
             }
             return !["run_status", "run_created", "attention_changed", "update_created", "conversation_deleted"]
                 .contains(event.type.string)
@@ -285,8 +340,8 @@ final class ChatModel {
     func workbook() async throws {
         let messages = try await api.call("/assistant/conversations/" + room.id.escaped + "/messages").rows()
         try Task.checkCancellation()
-        latest = Self.turns(messages, book: true)
-        if older.isEmpty { before = Self.cursor(messages, limit: 30) }
+        if timeline.rows.isEmpty { before = Self.cursor(messages, limit: 30) }
+        timeline.replace(Self.turns(messages, book: true))
         let last = messages.max { $0.sequence.number < $1.sequence.number }
         if let last, ["planning", "queued", "running"].contains(last.status.string) {
             currentTask = last.task.task_id.string
@@ -344,7 +399,7 @@ final class ChatModel {
                 lines = Self.turns(rows, book: book)
                 before = Self.cursor(rows, limit: book ? 30 : 50)
             }
-            older = Line.merge(lines, older)
+            timeline.prepend(lines)
         } catch { self.warning = error.localizedDescription }
     }
 
@@ -367,13 +422,27 @@ final class ChatModel {
                 sending = false
                 reload += 1
             }
-            do { try await action() } catch { warning = error.localizedDescription }
+            do { try await action() } catch {
+                if !room.channel.agent, let code = (error as? Failure)?.status, (400..<500).contains(code),
+                    ![408, 409, 429].contains(code)
+                {
+                    draft.pending = ""
+                    save()
+                }
+                warning = error.localizedDescription
+            }
         }
     }
 
     func send() {
         perform { [self] in
             let input = draft.text.trimmed
+            guard !input.isEmpty || (room.channel.agent && !files.isEmpty) else {
+                throw Failure("请填写处理要求。")
+            }
+            if room.channel == .workbook && input.unicodeScalars.count > 4000 {
+                throw Failure("工作簿要求最多 4000 字。")
+            }
             let key = draft.pending.or(identifier())
             if room.channel == .workbook, let (name, data) = sheet, bookID.isEmpty {
                 let boot = try await api.call("/assistant/bootstrap?view=chat")
@@ -392,20 +461,24 @@ final class ChatModel {
             }
             if room.id.isEmpty {
                 let old = room
+                let creation = draft.createID ?? identifier()
+                draft.createID = creation
+                save()
                 if room.channel == .workbook {
                     let result = try await api.call(
-                        "/assistant/conversations", ["title": sheet?.0 ?? String(input.prefix(80))], key: key)
+                        "/assistant/conversations", ["title": sheet?.0 ?? String(input.prefix(80))], key: creation)
                     room.id = try result[dynamicMember: "id"].required()
                 } else {
                     let project: Any = room.project.isEmpty ? NSNull() : room.project as Any
                     let result = try await api.call(
                         "/haivos/conversations",
                         [
-                            "user_id": "default", "client_conversation_id": identifier(), "title": NSNull(),
+                            "user_id": "default", "client_conversation_id": creation, "title": NSNull(),
                             "project_id": project, "launch_mode": "local",
                         ])
                     room.id = try result[dynamicMember: "id"].required()
                 }
+                draft.createID = nil
                 room.title = String(input.prefix(32))
                 if let account { try? FileManager.default.removeItem(at: Draft.location(account, old)) }
                 save()

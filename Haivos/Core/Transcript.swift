@@ -46,12 +46,16 @@ struct Line: Identifiable {
     var reply = ""
     var report = JSON()
     var sources = JSON()
+    var changes = JSON()
+    var contentRef = JSON()
 
     static func history(_ item: JSON) -> Line? {
         let kind = item.display_type.string
         let data = item.data
         guard !item.message_id.string.isEmpty, item.state_action.string != "tombstone" else { return nil }
         var line = Line(id: item.message_id.string, text: data.content.string, mine: kind == "user")
+        line.changes = data.diff
+        line.contentRef = item.content_ref
         var refs = data.images.items + [data.image]
         refs += data.content_parts.items.filter { $0.type.string == "image" }
         refs += data.attachments.items.filter { $0.kind.string == "image" }
@@ -60,9 +64,9 @@ struct Line: Identifiable {
             if !id.isEmpty && !line.photos.contains(id) { line.photos.append(id) }
         }
         if kind == "tool_call" || kind == "subagent_start" {
-            line.tool = data.tool_name.string.or("子任务")
+            line.tool = data.tool_name.string.or(data.display_name.string.or("子任务"))
             line.ref = item.tool_result_ref
-            line.text = detail(data)
+            line.text = detail(data).or(data.goal.string)
         } else if !["user", "assistant", "plan", "commentary", "error"].contains(kind) {
             line.text = ""
         }
@@ -94,20 +98,25 @@ struct LiveRun {
     var issue = ""
 
     mutating func apply(_ event: JSON) {
-        guard !finished, event.conversation_id.string == conversation, event.run_id.string == run,
-            let seq = event.sequence.raw as? Int, seq > sequence
+        guard !finished, let fields = event.raw as? Fields,
+            fields["conversation_id"] as? String == conversation, fields["run_id"] as? String == run,
+            let seq = fields["sequence"] as? Int, seq > sequence, let type = fields["type"] as? String,
+            let payload = fields["data"] as? Fields
         else { return }
         sequence = seq
-        let data = event.data
-        let call = data.call_id.string
-        switch event.type.string {
-        case "text_delta":
-            let id = "live-" + run + "-" + data.block_id.string
+        if type == "text_delta" {
+            let id = "live-" + run + "-" + (payload["block_id"] as? String ?? "")
+            let content = payload["content"] as? String ?? ""
             if let index = lines.lastIndex(where: { $0.id == id }) {
-                lines[index].text += data.content.string
+                lines[index].text += content
             } else {
-                lines.append(Line(id: id, text: data.content.string))
+                lines.append(Line(id: id, text: content))
             }
+            return
+        }
+        let data = JSON(payload)
+        let call = data.call_id.string
+        switch type {
         case "permission_request", "ask_user_request":
             guard !call.isEmpty else { return }
             requests.removeAll { $0.data.call_id.string == call }
@@ -115,11 +124,12 @@ struct LiveRun {
         case "subagent_start":
             lines.append(
                 Line(
-                    id: "agent-" + data.instance_id.string, text: data.description.string,
-                    tool: data.name.string.or("子任务")))
+                    id: "agent-" + data.instance_id.string, text: data.goal.string.or(data.description.string),
+                    tool: data.display_name.string.or("子任务")))
         case "subagent_complete":
             if let index = lines.lastIndex(where: { $0.id == "agent-" + data.instance_id.string }) {
-                lines[index].text += "\n" + data.result.string.or(data.summary.string)
+                lines[index].text +=
+                    "\n" + data.result.string.or(data.summary.string.or(statusName(data.status.string)))
             }
         case "tool_call":
             lines.append(Line(id: "tool-" + call, text: Line.detail(data), tool: data.tool_name.string.or("工具")))
@@ -127,6 +137,8 @@ struct LiveRun {
             requests.removeAll { $0.data.call_id.string == call }
             if let index = lines.lastIndex(where: { $0.id == "tool-" + call }) {
                 lines[index].text += "\n" + Line.detail(data)
+                lines[index].changes = data.diff
+                lines[index].photos = data.images.items.map { $0.attachment_id.string.or($0.id) }.filter { !$0.isEmpty }
             }
         case "error", "agent_done":
             if event.type.string == "error" { issue = data.message.string.or(data.content.string.or("执行中断")) }
@@ -198,4 +210,46 @@ func statusName(_ status: String) -> String {
         "accepted": "已受理", "ended": "已结束", "waiting_for_human": "等待确认", "preparing": "准备中",
         "unsupported": "暂不支持", "pending": "等待处理", "ready": "已就绪",
     ][status] ?? status
+}
+
+// Materialize history only on snapshot or paging changes. Stream events and
+// keystrokes reuse the same array, including its stable server identifiers.
+struct Timeline {
+    private(set) var rows = [Line]()
+    private(set) var revision = 0
+    private var latestStart = 0
+
+    mutating func replace(_ page: [Line]) {
+        var cut = latestStart
+        if let first = page.first, let match = rows.firstIndex(where: { $0.id == first.id }) {
+            cut = match
+        }
+        let next = Line.merge(Array(rows.prefix(cut)), page)
+        latestStart = max(0, next.count - Set(page.map(\.id)).count)
+        rows = next
+        revision += 1
+    }
+
+    mutating func prepend(_ older: [Line]) {
+        let next = Line.merge(older, rows)
+        latestStart += next.count - rows.count
+        rows = next
+        revision += 1
+    }
+}
+
+struct HomeIndex {
+    var recent = [JSON]()
+    var running = [JSON]()
+    var countByProject = [String: Int]()
+    var nameByProject = [String: String]()
+    init(rooms: [JSON] = [], projects: [JSON] = []) {
+        for project in projects { nameByProject[project.id] = project.name.string }
+        recent = Array(rooms.prefix(12))
+        for room in rooms {
+            if room.run_active.flag { running.append(room) }
+            let project = room.project_id.string
+            if !project.isEmpty { countByProject[project, default: 0] += 1 }
+        }
+    }
 }

@@ -33,7 +33,7 @@ struct Reports: View {
                     Text(row.title.string).tag(row.id)
                 }
             }
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             if !updates.isEmpty && !read {
                 Button("将本会话进展标为已读") {
                     let cursor = updates.map { $0.event_cursor.number }.max() ?? 0

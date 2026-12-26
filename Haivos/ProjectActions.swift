@@ -17,7 +17,7 @@ struct ImportRepository: View {
     var body: some View {
         NavigationStack {
             List {
-                Notice(error)
+                if !error.isEmpty { Notice(error) }
                 if !repository.missing {
                     Button(repository.full_name.string, systemImage: "chevron.backward") {
                         repository = JSON()
@@ -116,7 +116,7 @@ struct MoveRoom: View {
     var body: some View {
         NavigationStack {
             List {
-                Notice(error)
+                if !error.isEmpty { Notice(error) }
                 if busy { ProgressView() }
                 ForEach(rows) { project in Button(project.name.string) { target = project } }
                 if rows.isEmpty && !busy { Text("请先新建项目") }
@@ -179,7 +179,7 @@ struct BranchPicker: View {
                 }
             }
             if busy { ProgressView() }
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
         }.disabled(busy).task { await load() }
             .confirmationDialog(
                 "切换到「\(branch)」？本机未提交的修改会先提交到当前分支，关闭会话也不会撤销。",

@@ -6,9 +6,9 @@ device=$(xcrun simctl list devices available -j | python3 -c '
 import json,sys
 phones=[d for key,items in json.load(sys.stdin)["devices"].items() if "iOS" in key for d in items if d["name"].startswith("iPhone")]
 print(next((d for d in phones if d["name"]=="iPhone 16"),phones[0])["udid"])')
-xcrun simctl boot "$device" || true
 xcodebuild -quiet -project Haivos.xcodeproj -scheme Haivos -configuration Debug \
   -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/DerivedData build
+xcrun simctl boot "$device" || true
 xcrun simctl bootstatus "$device" -b
 xcrun simctl status_bar "$device" override --time "9:41" --batteryLevel 100 || true
 xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimulator/Haivos.app

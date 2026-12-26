@@ -2,43 +2,90 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct Tools: View {
+    @AppStorage("pinned") var pinned = Shortcut.none
+    @State private var query = ""
+    @Environment(\.dynamicTypeSize) private var type
+    private let shortcuts: [Shortcut] = [.projects, .computers, .library, .schedule, .results]
     var body: some View {
-        List {
-            Section("工作空间") {
-                NavigationLink {
-                    Projects()
-                } label: {
-                    Label("项目", systemImage: "folder.fill")
+        ScrollView {
+            LazyVGrid(
+                columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 280 : 150), spacing: 14)], spacing: 14
+            ) {
+                ForEach(
+                    shortcuts.filter { query.isEmpty || $0.rawValue.localizedCaseInsensitiveContains(query) },
+                    id: \.self
+                ) { entry in
+                    NavigationLink {
+                        entry.screen
+                    } label: {
+                        ToolTile(title: entry.rawValue, icon: entry.symbol, color: tone(entry), pinned: entry == pinned)
+                    }.buttonStyle(.plain)
+                        .contextMenu {
+                            Button(
+                                entry == pinned ? "从标签栏移除" : "固定到标签栏",
+                                systemImage: entry == pinned ? "pin.slash" : "pin"
+                            ) {
+                                pinned = entry == pinned ? .none : entry
+                            }
+                        }
                 }
-                NavigationLink {
-                    Devices()
-                } label: {
-                    Label("电脑会话", systemImage: "desktopcomputer")
+                if query.isEmpty || "工作簿".contains(query) {
+                    NavigationLink {
+                        Inventory(mode: .books)
+                    } label: {
+                        ToolTile(title: "工作簿", icon: "tablecells", color: .green)
+                    }.buttonStyle(.plain)
                 }
-                NavigationLink {
-                    Management(kind: .library)
-                } label: {
-                    Label("知识库", systemImage: "books.vertical.fill")
-                }
-                NavigationLink {
-                    Management(kind: .schedule)
-                } label: {
-                    Label("定时任务", systemImage: "calendar")
-                }
-            }
-            Section {
-                NavigationLink {
-                    Inventory(mode: .books)
-                } label: {
-                    Label("工作簿", systemImage: "tablecells")
-                }
-                NavigationLink {
-                    Preferences()
-                } label: {
-                    Label("设置", systemImage: "gearshape")
-                }
+            }.padding(.horizontal, 20).frame(maxWidth: 760)
+            if !query.isEmpty && !("工作簿".contains(query) || shortcuts.contains { $0.rawValue.contains(query) }) {
+                ContentUnavailableView.search(text: query)
             }
         }.navigationTitle("工具")
+            .searchable(text: $query, prompt: "查找工具")
+            .sensoryFeedback(.selection, trigger: pinned)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        Preferences()
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }.accessibilityLabel("设置")
+                }
+            }
+    }
+
+    func tone(_ item: Shortcut) -> Color {
+        switch item {
+        case .projects: .blue
+        case .computers: .indigo
+        case .library: .teal
+        case .schedule: .orange
+        case .results: .purple
+        case .none: .secondary
+        }
+    }
+}
+
+private struct ToolTile: View {
+    let title: String
+    let icon: String
+    let color: Color
+    var pinned = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            HStack {
+                Image(systemName: icon).font(.title2.weight(.medium)).foregroundStyle(.white)
+                    .frame(width: 44, height: 44).background(color.gradient, in: RoundedRectangle(cornerRadius: 14))
+                Spacer()
+                if pinned { Image(systemName: "pin.fill").foregroundStyle(.secondary).accessibilityLabel("已固定") }
+            }
+            HStack {
+                Text(title).font(.headline)
+                Spacer()
+                Image(systemName: "chevron.right").foregroundStyle(.tertiary).font(.caption.bold())
+            }
+        }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.mist, in: RoundedRectangle(cornerRadius: 22))
     }
 }
 
@@ -76,7 +123,7 @@ struct Devices: View {
                 Text("在已登录同一账号的电脑上打开 Haivos 设置，进入「手机接入」获取配对码。请保持电脑在线。")
             }
             if busy { ProgressView() }
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
         }.navigationTitle("电脑会话").task { await update() }.refreshable { await update() }
             .confirmationDialog(
                 "解除与“\(confirm?.name.string ?? "")”的绑定？",
@@ -113,7 +160,7 @@ struct DeviceSpace: View {
     @State private var busy = false
     var body: some View {
         List {
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             if busy { ProgressView() }
             NavigationLink("全部会话") { Directory(title: device.name.string, device: device.id) }
             Button("新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: "") } }
@@ -197,7 +244,7 @@ struct Management: View {
     var manager: Manager { Manager(api: session.api, device: device) }
     var body: some View {
         List {
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             Picker("状态", selection: $archived) {
                 Text("当前").tag(false)
                 Text("已归档").tag(true)
@@ -291,7 +338,7 @@ struct Editor: View {
                         Text(TimeZone.current.identifier).foregroundStyle(.secondary)
                     }
                 }
-                Notice(error)
+                if !error.isEmpty { Notice(error) }
                 ActionButton(title: "保存", busy: busy) { save() }.disabled(
                     name.trimmed.isEmpty || ((kind == .schedule || importing) && text.trimmed.isEmpty))
             }.navigationTitle(importing ? "导入资料" : (item.id.isEmpty ? "新建" : "编辑") + kind.rawValue)
@@ -384,7 +431,7 @@ struct SchedulePage: View {
     var path: String { "/loops/" + item.id.escaped }
     var body: some View {
         List {
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             Text(item.config.goal.objective.string.or(item.description.string))
             ForEach(item.config.triggers.items.filter { $0.type.string == "cron" }, id: \.cron.string) { row in
                 LabeledContent(row.timezone.string, value: row.cron.string)
@@ -455,7 +502,7 @@ struct LibraryPage: View {
     var root: String { "/knowledge-bases/" + item.id.escaped }
     var body: some View {
         List {
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             if !item.description.string.isEmpty { Text(item.description.string) }
             if item.archived_at.missing {
                 Button("导入资料", systemImage: "square.and.arrow.down") {
@@ -534,7 +581,7 @@ struct DocumentPage: View {
     @State private var loading = true
     var body: some View {
         ScrollView {
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
             if loading { ProgressView() }
             RichText(text).padding()
         }.navigationTitle(name).toolbar { ShareLink(item: text) }.task {

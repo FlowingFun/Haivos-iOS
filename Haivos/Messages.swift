@@ -33,14 +33,34 @@ struct RichText: View {
     }
 }
 
+// Render incoming tokens without re-parsing an unfinished Markdown document.
+// Switch to formatted content when the stream pauses or history takes over.
+struct StreamingText: View {
+    let text: String
+    @State private var formatted = false
+    var body: some View {
+        Group {
+            if formatted { RichText(text) } else { Text(verbatim: text).lineSpacing(5).textSelection(.enabled) }
+        }.task(id: text.utf8.count) {
+            formatted = false
+            do { try await Task.sleep(for: .milliseconds(380)) } catch { return }
+            formatted = true
+        }
+    }
+}
+
 struct MessageRow: View {
     let line: Line
     let model: ChatModel
-    @Binding var viewed: URL?
+    var streaming = false
     @State private var expanded = false
     @State private var output = ""
+    @State private var reading = false
+    @State private var nextOffset: Int?
+    @State private var complete = false
     var body: some View {
         VStack(alignment: line.mine ? .trailing : .leading, spacing: 10) {
+            ForEach(line.photos, id: \.self) { id in Attachment(id: id, model: model) }
             if !line.tool.isEmpty {
                 DisclosureGroup(isExpanded: $expanded) {
                     Text(verbatim: line.text + output).font(.system(.footnote, design: .monospaced)).textSelection(
@@ -51,31 +71,62 @@ struct MessageRow: View {
                     Label(line.tool, systemImage: "terminal").font(.subheadline).foregroundStyle(.secondary)
                 }.padding(12).background(Color.mist, in: RoundedRectangle(cornerRadius: 15))
                     .task(id: expanded) { if expanded && output.isEmpty { await loadTool() } }
+                FileDiff(changes: line.changes)
             } else {
-                ForEach(line.photos, id: \.self) { id in Attachment(id: id, model: model) }
                 if !line.text.isEmpty {
                     if line.mine {
-                        Text(verbatim: line.text).textSelection(.enabled).padding(.horizontal, 16).padding(
+                        Text(verbatim: line.text + output).textSelection(.enabled).padding(.horizontal, 16).padding(
                             .vertical, 12
                         )
                         .background(Color.brand.opacity(0.11), in: RoundedRectangle(cornerRadius: 19)).padding(
                             .leading, 30)
+                    } else if streaming {
+                        StreamingText(text: line.text)
                     } else {
-                        RichText(line.text)
+                        RichText(line.text + output)
                     }
+                }
+                if !line.contentRef.next_offset.missing && !complete {
+                    Button(reading ? "读取中…" : "继续阅读") { Task { await readContent() } }.disabled(reading)
                 }
                 References(summary: line.sources)
                 if !line.report.missing { ReportLink(item: line.report) }
                 ForEach(line.files, id: \.file.id) { item in FileLink(file: item.file) }
                 if !line.reply.isEmpty {
-                    Button("补充信息", systemImage: "arrowshape.turn.up.left") { model.draft.reply = line.reply }
-                        .buttonStyle(.bordered)
+                    Button("补充信息", systemImage: "arrowshape.turn.up.left") {
+                        model.sheet = nil
+                        model.draft.reply = line.reply
+                    }.buttonStyle(.bordered).disabled(model.sending || !model.draft.pending.isEmpty)
                 }
             }
         }.frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
             .contextMenu {
                 Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text + output }
             }
+    }
+
+    func readContent() async {
+        guard let device = model.room.channel.device else { return }
+        reading = true
+        defer { reading = false }
+        let ref = line.contentRef
+        let offset = nextOffset ?? ref.next_offset.number
+        do {
+            let part = try await model.api.relay(
+                device, "message-content",
+                [
+                    "conversation_id": model.room.id,
+                    "message_id": line.id, "revision": ref.revision.string, "offset": offset,
+                ])
+            let end = offset + part.content.string.unicodeScalars.count
+            guard part.message_id.string == line.id, part.revision.string == ref.revision.string,
+                part.offset.number == offset, part.total.number == ref.total.number, end <= part.total.number,
+                end > offset, part.next_offset.missing ? end == part.total.number : part.next_offset.number == end
+            else { throw Failure("消息内容已更新，请重新打开会话。") }
+            output += part.content.string
+            nextOffset = end
+            complete = part.next_offset.missing
+        } catch { model.warning = error.localizedDescription }
     }
 
     func loadTool() async {
@@ -176,7 +227,7 @@ struct FileLink: View {
                 }
             }.disabled(busy)
             if busy { ProgressView() }
-            Notice(error)
+            if !error.isEmpty { Notice(error) }
         }.quickLookPreview($url).onChange(of: url) {
             if url == nil, let directory { try? FileManager.default.removeItem(at: directory) }
         }
@@ -254,5 +305,42 @@ struct Decision: View {
             if let last = values.last { result[key] = question.multi_select.flag ? values as Any : last }
         }
         return result
+    }
+}
+
+struct FileDiff: View {
+    let changes: JSON
+    var body: some View {
+        if !changes.missing {
+            let files = changes.files.items.isEmpty ? [changes] : changes.files.items
+            ForEach(files.indices, id: \.self) { index in
+                let file = files[index]
+                let diff = file.diff.missing ? file : file.diff
+                let rows = diff.hunks.items.flatMap { $0.lines.items }
+                if !rows.isEmpty {
+                    DisclosureGroup {
+                        ScrollView([.horizontal, .vertical]) {
+                            LazyVStack(alignment: .leading, spacing: 2) {
+                                ForEach(rows.indices, id: \.self) { i in
+                                    let row = rows[i]
+                                    let add = row.type.string == "add"
+                                    let del = row.type.string == "del"
+                                    Text(verbatim: (add ? "+ " : (del ? "− " : "  ")) + row.text.string)
+                                        .foregroundStyle(add ? Color.green : (del ? Color.red : Color.primary))
+                                }
+                            }.font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                        }.frame(maxHeight: 360)
+                        if diff.truncated.flag { Text("内容已截断，请在电脑上查看完整差异。").font(.caption) }
+                    } label: {
+                        HStack {
+                            Text(file.file_path.string.or("文件改动")).lineLimit(2)
+                            Spacer()
+                            Text("+\(diff.additions.number)").foregroundStyle(.green)
+                            Text("−\(diff.deletions.number)").foregroundStyle(.red)
+                        }.font(.caption.bold())
+                    }
+                }
+            }
+        }
     }
 }

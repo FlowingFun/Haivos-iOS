@@ -46,7 +46,7 @@ import Foundation
         try await model.agent()
         precondition(model.writable && model.before == "older")
         await model.more()
-        precondition(model.older.first?.text == "旧消息" && model.before.isEmpty)
+        precondition(model.timeline.rows.first?.text == "旧消息" && model.before.isEmpty)
         model.send()
         model.send()
         while model.sending { await Task.yield() }

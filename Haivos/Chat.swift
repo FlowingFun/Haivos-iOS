@@ -9,9 +9,7 @@ struct Chat: View {
     @State private var model: ChatModel
     @State private var options = false
     @State private var follow = true
-    @State private var viewed: URL?
     @State private var forget = false
-    @State private var top = ""
     @FocusState private var typing: Bool
 
     init(room: Room, initial: String = "") { _model = State(initialValue: ChatModel(room: room, initial: initial)) }
@@ -46,6 +44,7 @@ struct Chat: View {
                 }.confirmationDialog("解除锁定不会撤销已提交的任务。已核对发送结果？", isPresented: $forget, titleVisibility: .visible) {
                     Button("已核对，解除锁定", role: .destructive) {
                         model.draft.pending = ""
+                        model.sheet = nil
                         model.save()
                     }
                 }
@@ -91,9 +90,12 @@ struct Chat: View {
             await model.watch()
         }
         .onDisappear { model.save() }
+        .task(id: model.draft.text) {
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            if !model.sending { model.save() }
+        }
         .onChange(of: phase) { if phase == .background { model.save() } }
         .sheet(isPresented: $options) { ModelOptions(model: model) }
-        .quickLookPreview($viewed)
     }
 
     var transcript: some View {
@@ -104,24 +106,23 @@ struct Chat: View {
                     if !model.before.isEmpty {
                         Button(model.fetching ? "正在读取" : "更早的记录") {
                             follow = false
-                            let anchor = (model.older.first ?? model.latest.first)?.id
+                            let anchor = model.timeline.rows.first?.id
                             Task {
                                 await model.more()
                                 if let anchor { reader.scrollTo(anchor, anchor: .top) }
                             }
                         }.frame(maxWidth: .infinity).disabled(model.fetching)
                     }
-                    if model.latest.isEmpty && model.older.isEmpty && model.live == nil && !model.loading {
+                    if model.timeline.rows.isEmpty && model.haviDelta.isEmpty && model.live == nil && !model.loading {
                         VStack(spacing: 9) {
                             Emblem(size: 76)
                             Text(model.room.channel == .workbook ? "上传工作簿，描述处理要求" : "把任务交给 " + model.room.channel.label)
                                 .font(.title3.bold())
                         }.frame(maxWidth: .infinity).padding(.top, 48)
                     }
-                    ForEach(Line.merge(model.older, model.latest)) { line in
-                        MessageRow(line: line, model: model, viewed: $viewed)
-                    }
-                    ForEach(model.live?.lines ?? []) { line in MessageRow(line: line, model: model, viewed: $viewed) }
+                    HistoryRows(model: model, revision: model.timeline.revision).equatable()
+                    ForEach(model.live?.lines ?? []) { line in MessageRow(line: line, model: model, streaming: true) }
+                    if !model.haviDelta.isEmpty { StreamingText(text: model.haviDelta) }
                     queue
                     ForEach(model.live?.requests ?? [], id: \.data.call_id.string) { item in
                         Decision(item: item, busy: model.sending) { model.respond(item, $0) }
@@ -134,7 +135,9 @@ struct Chat: View {
                 }.frame(maxWidth: 760).padding(18).frame(maxWidth: .infinity)
             }.scrollDismissesKeyboard(.interactively)
                 .simultaneousGesture(DragGesture().onChanged { if $0.translation.height > 10 { follow = false } })
-                .onChange(of: model.latest.last?.text) { if follow { reader.scrollTo("bottom") } }
+                .onChange(of: model.haviDelta.utf8.count) { if follow { reader.scrollTo("bottom") } }
+                .onChange(of: model.queue.messages.items.last?.id) { if follow { reader.scrollTo("bottom") } }
+                .onChange(of: model.timeline.rows.last?.id) { if follow { reader.scrollTo("bottom") } }
                 .onChange(of: model.live?.sequence) { if follow { reader.scrollTo("bottom") } }
                 .onChange(of: typing) { if typing && follow { reader.scrollTo("bottom") } }
                 .overlay(alignment: .bottomTrailing) {
@@ -163,6 +166,17 @@ struct Chat: View {
     }
 }
 
+private struct HistoryRows: View, Equatable {
+    let model: ChatModel
+    let revision: Int
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.model === rhs.model && lhs.revision == rhs.revision
+    }
+    var body: some View {
+        ForEach(model.timeline.rows) { line in MessageRow(line: line, model: model) }
+    }
+}
+
 struct Composer: View {
     @Bindable var model: ChatModel
     var typing: FocusState<Bool>.Binding
@@ -172,6 +186,10 @@ struct Composer: View {
     @State private var picking = false
     @State private var camera = false
     @State private var processing = false
+    private var canSend: Bool {
+        !locked && model.writable && (model.room.channel.agent || model.run.isEmpty)
+            && (!model.draft.text.trimmed.isEmpty || !model.files.isEmpty)
+    }
     private var locked: Bool { model.sending || processing || !model.draft.pending.isEmpty }
 
     var body: some View {
@@ -180,18 +198,9 @@ struct Composer: View {
                 ScrollView(.horizontal) {
                     HStack {
                         ForEach(model.files.indices, id: \.self) { index in
-                            if let image = UIImage(data: model.files[index]) {
-                                Button {
-                                    model.files.remove(at: index)
-                                } label: {
-                                    Image(uiImage: image).resizable().scaledToFill().frame(width: 65, height: 65)
-                                        .clipped().clipShape(RoundedRectangle(cornerRadius: 12))
-                                        .overlay(alignment: .topTrailing) {
-                                            Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette)
-                                                .foregroundStyle(.white, .black)
-                                        }
-                                }.accessibilityLabel("移除图片 \(index + 1)").disabled(locked)
-                            }
+                            SelectedPhoto(data: model.files[index], index: index) {
+                                if model.files.indices.contains(index) { model.files.remove(at: index) }
+                            }.disabled(locked)
                         }
                     }
                 }
@@ -227,52 +236,56 @@ struct Composer: View {
                 } else {
                     Button(action: send) {
                         Image(systemName: "arrow.up").font(.headline.bold()).foregroundStyle(.white)
-                            .frame(width: 40, height: 40).background(Color.brand.gradient, in: Circle())
-                    }.accessibilityLabel("发送").disabled(
-                        locked || !model.writable || (!model.room.channel.agent && !model.run.isEmpty)
-                            || (model.draft.text.trimmed.isEmpty && model.files.isEmpty && model.sheet == nil))
+                            .frame(width: 40, height: 40).background(
+                                canSend ? Color.brand : Color.secondary.opacity(0.4), in: Circle()
+                            )
+                            .frame(width: 44, height: 44)
+                    }.accessibilityLabel("发送").disabled(!canSend)
+                        .keyboardShortcut(.return, modifiers: .command)
                 }
             }
         }.padding(12).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 26))
             .overlay(RoundedRectangle(cornerRadius: 26).strokeBorder(.quaternary))
             .frame(maxWidth: 760).padding(.horizontal, 13).padding(.vertical, 8)
+            .sensoryFeedback(.selection, trigger: model.files.count)
             .onChange(of: photos) { loadPhotos() }
             .fullScreenCover(isPresented: $camera) {
                 Camera { image in
-                    do { try addImage(image) } catch { model.warning = error.localizedDescription }
+                    processing = true
+                    Task {
+                        defer { processing = false }
+                        do {
+                            guard
+                                let data = await Task.detached(operation: { image.jpegData(compressionQuality: 0.93) })
+                                    .value
+                            else { throw Failure("拍照失败。") }
+                            let jpeg = try await Photo.prepare(data)
+                            model.files.append(jpeg)
+                        } catch { model.warning = error.localizedDescription }
+                    }
                 }.ignoresSafeArea()
             }
             .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(filenameExtension: "xlsx") ?? .data]) {
                 result in
                 do {
                     let url = try result.get()
-                    let scoped = url.startAccessingSecurityScopedResource()
-                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     guard url.pathExtension.lowercased() == "xlsx" else { throw Failure("请选择 .xlsx 工作簿。") }
-                    model.sheet = (url.lastPathComponent, try Data(contentsOf: url))
+                    processing = true
+                    Task {
+                        defer { processing = false }
+                        do {
+                            let bytes = try await Task.detached {
+                                let scoped = url.startAccessingSecurityScopedResource()
+                                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                                return try Data(contentsOf: url, options: .mappedIfSafe)
+                            }.value
+                            model.sheet = (url.lastPathComponent, bytes)
+                        } catch { model.warning = error.localizedDescription }
+                    }
                 } catch { model.warning = error.localizedDescription }
             }
     }
 
-    func addImage(_ image: UIImage) throws {
-        var scale = min(1, 1920 / max(image.size.width, image.size.height))
-        var jpeg: Data?
-        for _ in 0..<6 {
-            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = 1
-            let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-                image.draw(in: CGRect(origin: .zero, size: size))
-            }
-            if let result = small.jpegData(compressionQuality: 0.8), result.count <= 1_000_000 {
-                jpeg = result
-                break
-            }
-            scale *= 0.75
-        }
-        guard let jpeg else { throw Failure("图片过大，请换一张。") }
-        model.files.append(jpeg)
-    }
     func loadPhotos() {
         guard !photos.isEmpty else { return }
         processing = true
@@ -283,9 +296,10 @@ struct Composer: View {
             }
             do {
                 for item in photos {
-                    guard let data = try await item.loadTransferable(type: Data.self), let image = UIImage(data: data)
+                    guard let data = try await item.loadTransferable(type: Data.self)
                     else { throw Failure("无法读取这张图片。") }
-                    try addImage(image)
+                    let jpeg = try await Photo.prepare(data)
+                    model.files.append(jpeg)
                 }
             } catch { model.warning = error.localizedDescription }
         }
@@ -299,7 +313,7 @@ struct ModelOptions: View {
     var body: some View {
         NavigationStack {
             Form {
-                Notice(error)
+                if !error.isEmpty { Notice(error) }
                 Picker("模型", selection: $model.draft.model) {
                     Text("使用默认模型").tag("")
                     ForEach(model.models) { Text($0.display.string.or($0.id)).tag($0.id) }
