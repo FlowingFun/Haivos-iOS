@@ -123,19 +123,12 @@ struct Chat: View {
     @ViewBuilder var queue: some View {
         if !model.queue.messages.items.isEmpty {
             ForEach(model.queue.messages.items) { item in
-                HStack {
-                    Spacer()
-                    VStack(alignment: .trailing) {
-                        Text(item.text.string.or("图片"))
-                        HStack {
-                            Text(model.queue.paused.flag ? "已暂停" : "等待执行")
-                            Button("移除") { model.perform { try await model.queueAction("cancel", extra:["id":item.id]) } }
-                        }.font(.caption)
-                    }.padding(12).background(Color.mist, in: RoundedRectangle(cornerRadius: 16))
-                }
+                QueueRow(model:model,item:item)
             }
             if model.queue.paused.flag {
                 Button("继续队列") { model.perform { try await model.queueAction("resume") } }
+            } else if model.run.isEmpty && !model.sending {
+                Button("核对状态并继续") { model.retryQueue() }
             }
         }
     }
@@ -148,6 +141,7 @@ struct Composer: View {
     let send: () -> Void
     @State private var photos = [PhotosPickerItem]()
     @State private var picking = false
+    @State private var camera = false
     @State private var processing = false
     private var locked: Bool { model.sending || processing || !model.draft.pending.isEmpty }
 
@@ -175,6 +169,9 @@ struct Composer: View {
                 .lineLimit(1...7).focused(typing).padding(.horizontal, 8).padding(.top, 6).disabled(locked)
             HStack(spacing: 16) {
                 if model.room.channel.agent {
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                        Button("拍照",systemImage:"camera") { camera = true }.labelStyle(.iconOnly).disabled(locked || model.files.count >= 6)
+                    }
                     PhotosPicker(selection:$photos, maxSelectionCount:max(1,6-model.files.count), matching:.images) {
                         Image(systemName:"photo.on.rectangle").font(.title3).frame(width:35,height:36)
                     }.accessibilityLabel("添加照片").disabled(locked || model.files.count == 6)
@@ -199,6 +196,11 @@ struct Composer: View {
             .overlay(RoundedRectangle(cornerRadius:26).strokeBorder(.quaternary))
             .frame(maxWidth:760).padding(.horizontal,13).padding(.vertical,8)
             .onChange(of: photos) { loadPhotos() }
+            .fullScreenCover(isPresented:$camera) {
+                Camera { image in
+                    do { try addImage(image) } catch { model.warning = error.localizedDescription }
+                }.ignoresSafeArea()
+            }
             .fileImporter(isPresented:$picking, allowedContentTypes:[UTType(filenameExtension:"xlsx") ?? .data]) { result in
                 do {
                     let url = try result.get()
@@ -210,14 +212,7 @@ struct Composer: View {
             }
     }
 
-    func loadPhotos() {
-        guard !photos.isEmpty else { return }
-        processing = true
-        Task {
-            defer { photos = []; processing = false }
-            do {
-                for item in photos {
-                    guard let data = try await item.loadTransferable(type:Data.self), let image = UIImage(data:data) else { throw Failure("无法读取这张图片。") }
+    func addImage(_ image:UIImage) throws {
                     var scale = min(1, 1920 / max(image.size.width,image.size.height))
                     var jpeg: Data?
                     for _ in 0..<6 {
@@ -230,6 +225,16 @@ struct Composer: View {
                     }
                     guard let jpeg else { throw Failure("图片过大，请换一张。") }
                     model.files.append(jpeg)
+    }
+    func loadPhotos() {
+        guard !photos.isEmpty else { return }
+        processing = true
+        Task {
+            defer { photos = []; processing = false }
+            do {
+                for item in photos {
+                    guard let data = try await item.loadTransferable(type:Data.self), let image = UIImage(data:data) else { throw Failure("无法读取这张图片。") }
+                    try addImage(image)
                 }
             } catch { model.warning = error.localizedDescription }
         }

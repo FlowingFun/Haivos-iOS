@@ -11,7 +11,7 @@ struct Draft: Codable {
 
     static func location(_ account: Account, _ room: Room) -> URL {
         let path = [account.server.absoluteString, account.userID, room.channel.label, room.channel.device ?? "",
-                    room.project, room.id].map { Data($0.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_") }.joined(separator: ".")
+                    room.id.isEmpty ? room.project : "", room.id].map { Data($0.utf8).base64EncodedString().replacingOccurrences(of: "/", with: "_") }.joined(separator: ".")
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Drafts").appendingPathComponent(path)
     }
 
@@ -32,10 +32,11 @@ final class ChatModel {
     var live: LiveRun?
     var run = ""
     var selectedAgent = false
+    var steerable = false
     var requests = [JSON]()
     var queue = JSON()
     var files = [Data]()
-    var sheet: (String, Data)?
+    var sheet: (String, Data)? { didSet { bookID = "" } }
     var models = [JSON]()
     var before = ""
     var writable = false
@@ -120,6 +121,7 @@ final class ChatModel {
         try Task.checkCancellation()
         guard value.run.active.raw is Bool else { throw Failure("未读到执行状态。") }
         run = value.run.active.flag ? try value.run.run_id.required() : ""
+        steerable = value.run.supports_steering.flag
         selectedAgent = room.channel.device != nil && !value.run.executor.id.isEmpty
         if older.isEmpty { before = value.history.next_before.string }
         let rows = try value.messages.rows().filter {
@@ -157,6 +159,11 @@ final class ChatModel {
             }
         }
         if let issue = live?.issue, !issue.isEmpty { warning = issue }
+    }
+
+    func retryQueue() {
+        starting = ""
+        reload += 1
     }
 
     func getQueue() async throws -> JSON {

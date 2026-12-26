@@ -11,6 +11,7 @@
 <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 <key>Server</key><string>$(HAIVOS_API_BASE_URL)</string>
+<key>NSCameraUsageDescription</key><string>拍照并将图片附在发送给智能助手的消息中。</string>
 <key>UILaunchScreen</key><dict></dict>
 <key>UISupportedInterfaceOrientations</key><array>
 <string>UIInterfaceOrientationPortrait</string>

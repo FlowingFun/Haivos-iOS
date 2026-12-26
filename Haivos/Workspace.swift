@@ -147,12 +147,14 @@ struct Directory: View {
     @State private var error = ""
     @State private var loading = true
     @State private var rename: JSON?
+    @State private var move: JSON?
     @State private var remove: JSON?
     @State private var name = ""
     var channel: Channel { device.isEmpty ? .cloud : .computer(device) }
     var body: some View {
         List {
             Notice(error)
+            if !device.isEmpty && !project.isEmpty { BranchPicker(device:device,project:project) }
             if device.isEmpty {
                 NavigationLink { Chat(room: Room(channel: .cloud, project: project, context: project.isEmpty ? "" : title)) } label: {
                     Label("新建会话", systemImage: "square.and.pencil").foregroundStyle(Color.brand)
@@ -172,14 +174,18 @@ struct Directory: View {
                         if !row.project_name.string.isEmpty { Text(row.project_name.string).font(.caption).foregroundStyle(.secondary) }
                     }
                 }.swipeActions(allowsFullSwipe: false) {
-                    if device.isEmpty {
+                    if !row.run_active.flag {
                         Button("删除", role: .destructive) { remove = row }
+                        if row.project_id.string.isEmpty {
+                            Button("加入项目") { move = row }.tint(.indigo)
+                        }
                         Button("改名") { name = row.title.string; rename = row }.tint(.brand)
                     }
                 }
             }
         }.navigationTitle(title).searchable(text: $query, prompt: "搜索会话或项目")
             .task { await load() }.refreshable { await load() }
+            .sheet(item:$move,onDismiss:{ Task { await load() } }) { MoveRoom(item:$0,device:device) }
             .alert("修改会话名称", isPresented: .init(get: { rename != nil }, set: { if !$0 { rename = nil } }), presenting: rename) { item in
                 TextField("名称", text: $name)
                 Button("保存") { change(item.id, name.trimmed) }.disabled(name.trimmed.isEmpty)
@@ -193,7 +199,11 @@ struct Directory: View {
         Task {
             do {
                 let path = "/haivos/conversations/" + id.escaped
-                if let name { try await session.api.call(path + "/rename", ["title": name]) }
+                if !device.isEmpty {
+                    var fields = ["conversation_id":id]
+                    if let name { fields["title"] = name }
+                    _ = try await session.api.relay(device,name == nil ? "delete-conversation" : "rename-conversation",fields)
+                } else if let name { try await session.api.call(path + "/rename", ["title": name]) }
                 else { try await session.api.call(path, method: "DELETE") }
                 await load()
             } catch { self.error = error.localizedDescription }
@@ -212,6 +222,7 @@ struct Directory: View {
 struct Projects: View {
     @Environment(Session.self) var session
     @State var creating = false
+    @State private var importing = false
     @State private var name = ""
     @State private var error = ""
     @State private var rows = [JSON]()
@@ -221,19 +232,43 @@ struct Projects: View {
         List {
             Notice(error)
             if busy { ProgressView() }
+            Button("从 GitHub 导入",systemImage:"arrow.down.circle") { importing = true }
             ForEach(rows.filter { query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query) }) { row in
                 NavigationLink { Directory(project: row.id, title: row.name.string) } label: {
-                    Label(row.name.string, systemImage: "folder.fill")
+                    VStack(alignment:.leading,spacing:6) {
+                        Label(row.name.string, systemImage: "folder.fill")
+                        if !row.source.missing {
+                            Text(row.source.full_name.string + " · " + row.source.branch.string + " · " + statusName(row.source.status.string)).font(.caption).foregroundStyle(.secondary)
+                            Notice(row.source.error.string)
+                        }
+                    }
+                }.disabled(!row.source.missing && row.source.status.string != "ready")
+                if ["failed","interrupted"].contains(row.source.status.string) {
+                    Button("重试导入 " + row.name.string) {
+                        Task {
+                            do {
+                                try await session.api.call("/haivos/projects/" + row.id.escaped + "/source/retry",["request_id":identifier(),"expected_revision":row.source.revision.number])
+                                await load()
+                            } catch { self.error = error.localizedDescription }
+                        }
+                    }
                 }
             }
             if !busy && rows.isEmpty { Text("还没有项目，点右上角新建。").foregroundStyle(.secondary) }
         }.navigationTitle("项目").searchable(text: $query)
             .toolbar { Button("新建", systemImage: "plus") { creating = true }.disabled(busy) }
+            .sheet(isPresented:$importing,onDismiss:{ Task { await load() } }) { ImportRepository() }
             .alert("新建云端项目", isPresented: $creating) {
                 TextField("项目名称", text: $name)
                 Button("新建") { Task { await load(create: true) } }.disabled(name.trimmed.isEmpty)
                 Button("取消", role: .cancel) {}
             }.task { await load() }.refreshable { await load() }
+            .task(id:rows.contains { ["accepted","cloning","preparing"].contains($0.source.status.string) }) {
+                while rows.contains(where:{ ["accepted","cloning","preparing"].contains($0.source.status.string) }) && !Task.isCancelled {
+                    do { try await Task.sleep(for:.seconds(4)) } catch { break }
+                    await load()
+                }
+            }
     }
     func load(create: Bool = false) async {
         busy = true

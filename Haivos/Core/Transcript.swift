@@ -130,7 +130,7 @@ extension Service {
     func dispatch(_ room: Room, item: JSON) async throws {
         let fields = try Self.dispatchBody(room, item: item)
         if let device = room.channel.device {
-            _ = try await relay(device, "send", ["conversation_id": room.id, "queued_input_id": item.id, "message": item.text.string])
+            _ = try await relay(device, "send", fields)
             return
         }
         let req = try request("/haivos/chat/completions", method: "POST", body: fields)

@@ -189,7 +189,7 @@ struct Decision: View {
                             }
                         }.buttonStyle(.borderless)
                     }
-                    TextField("其他回答",text:$notes[key,default:""],axis:.vertical).textFieldStyle(.roundedBorder)
+                    TextField("其他回答",text:Binding(get:{ notes[key] ?? "" },set:{ notes[key] = $0 }),axis:.vertical).textFieldStyle(.roundedBorder)
                 }
                 HStack {
                     Button("取消") { submit(["answers":Fields(),"cancelled":true]) }
