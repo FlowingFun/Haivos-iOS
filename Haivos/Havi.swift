@@ -21,24 +21,30 @@ struct HaviHub: View {
             if boot.missing && error.isEmpty { ProgressView() }
             if !boot.main_conversation_id.string.isEmpty {
                 Section {
-                    NavigationLink {
-                        Chat(room: Room(channel: .havi, id: boot.main_conversation_id.string, title: "Havi"))
-                    } label: {
-                        HStack(spacing: 15) {
-                            Image(systemName: "waveform").font(.title).foregroundStyle(.white).frame(
-                                width: 54, height: 54
-                            )
-                            .background(
-                                LinearGradient(
-                                    colors: [.indigo, .cyan], startPoint: .bottomLeading, endPoint: .topTrailing),
-                                in: Circle())
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text("与 Havi 对话").font(.headline)
-                                Text("交办日常事务，跟进最新进展").font(.subheadline).foregroundStyle(.secondary)
+                    VStack(spacing: 12) {
+                        HStack(spacing: 14) {
+                            HaviPortrait(size: 86, interactive: true)
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("你好，我是 Havi").font(.title3.bold())
+                                Text("有想让我跟进的事吗？").font(.subheadline).foregroundStyle(.secondary)
                             }
-                        }.padding(.vertical, 8)
-                    }
-                }
+                            Spacer(minLength: 0)
+                        }
+                        Button {
+                            room = Room(channel: .havi, id: boot.main_conversation_id.string, title: "Havi")
+                        } label: {
+                            HStack {
+                                Text("与 Havi 对话").font(.headline)
+                                Spacer()
+                                Image(systemName: "arrow.up.right").font(.body.bold())
+                            }.padding(.horizontal, 17).padding(.vertical, 13).background(
+                                Color.paper.opacity(0.92), in: RoundedRectangle(cornerRadius: 17))
+                        }.buttonStyle(.plain)
+                    }.padding(16).background(
+                        LinearGradient(
+                            colors: [.cyan.opacity(0.10), .indigo.opacity(0.11)], startPoint: .topLeading,
+                            endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25))
+                }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
             }
             let pending = boot.attention.items.filter { $0.status.string == "pending" && $0.kind.string != "memory" }
             if !pending.isEmpty {
@@ -51,33 +57,27 @@ struct HaviHub: View {
                 }
             }
             Section {
-                NavigationLink {
-                    Reports(boot: boot)
-                } label: {
-                    Label("进展通知", systemImage: "bell")
-                    Spacer()
-                    let count = boot.read_states.items.reduce(0) { $0 + $1.unread_count.number }
-                    if count > 0 { Text(String(count)).foregroundStyle(Color.brand) }
+                HStack(spacing: 10) {
+                    HaviShortcut(mode: .activity, symbol: "checklist", color: .blue)
+                    HaviShortcut(mode: .results, symbol: "doc.on.doc", color: .indigo)
+                    HaviShortcut(mode: .commitments, symbol: "repeat", color: .orange)
                 }
+            }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+            Section {
                 NavigationLink {
-                    Inventory(mode: .activity)
+                    OfficeHub()
                 } label: {
-                    Label("活动", systemImage: "clock.arrow.circlepath")
-                }
-                NavigationLink {
-                    Inventory(mode: .results)
-                } label: {
-                    Label("成果", systemImage: "doc.on.doc")
-                }
-                NavigationLink {
-                    Inventory(mode: .commitments)
-                } label: {
-                    Label("长期委托", systemImage: "repeat")
+                    Label("办公与交付", systemImage: "doc.richtext")
                 }
                 NavigationLink {
                     Inventory(mode: .books)
                 } label: {
                     Label("工作簿", systemImage: "tablecells")
+                }
+                NavigationLink {
+                    MemoryList(havi: true)
+                } label: {
+                    Label("Havi 记忆", systemImage: "brain")
                 }
             }
             Section("话题") {
@@ -123,7 +123,21 @@ struct HaviHub: View {
                 }
                 NavigationLink("已归档") { Inventory(mode: .archived) }
             }
-        }.navigationTitle("Havi").refreshable { await load() }
+        }.navigationTitle("Havi").navigationBarTitleDisplayMode(.inline)
+            .listSectionSpacing(16)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        Reports(boot: boot)
+                    } label: {
+                        let count = boot.read_states.items.reduce(0) { $0 + $1.unread_count.number }
+                        Image(systemName: "bell").overlay(alignment: .topTrailing) {
+                            if count > 0 { Circle().fill(.red).frame(width: 8, height: 8).offset(x: 2, y: -1) }
+                        }.accessibilityLabel("进展通知，未读 \(count) 条")
+                    }.disabled(boot.missing)
+                }
+            }
+            .refreshable { await load() }
             .task(id: phase) {
                 while phase == .active && !Task.isCancelled {
                     await load(keepPage: true)
@@ -218,6 +232,7 @@ struct Inventory: View {
     @State private var filter = 0
     @State private var loading = true
     @State private var hideScheduled = false
+    @State private var compose = false
     @State private var next = ""
     var body: some View {
         List {
@@ -307,9 +322,18 @@ struct Inventory: View {
             if !loading && entries.isEmpty && workspace.tasks.items.isEmpty && workspace.artifacts.items.isEmpty
                 && workspace.workbook_requests.items.isEmpty
             {
-                Text("暂无记录").foregroundStyle(.secondary)
+                StatePanel(title: "暂无" + mode.rawValue, detail: mode == .activity ? "新建任务后可在这里查看进度" : "", havi: true)
             }
-        }.navigationTitle(mode.rawValue).searchable(text: $query).refreshable { await load() }
+        }.navigationTitle(mode.rawValue).searchable(text: $query)
+            .toolbar {
+                if mode == .activity || mode == .commitments {
+                    Button("新建", systemImage: "plus") { compose = true }
+                }
+            }
+            .sheet(isPresented: $compose, onDismiss: { Task { await load() } }) {
+                HaviAssignment(recurring: mode == .commitments)
+            }
+            .refreshable { await load() }
             .task { await load() }
     }
 
@@ -370,7 +394,7 @@ struct InventoryLabel: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title.or("任务")).lineLimit(2)
             HStack {
-                Text(statusName(row.status.string)).foregroundStyle(Color.brand)
+                StatusPill(status: row.status.string)
                 Text(row.created_at.string.prefix(16).replacingOccurrences(of: "T", with: " ")).foregroundStyle(
                     .secondary)
             }.font(.caption)
@@ -464,12 +488,21 @@ struct ResultPage: View {
             if book {
                 if !result.file.id.isEmpty {
                     FileLink(file: result.file)
+                    NavigationLink("版本历史") { VersionHistory(id: id, title: title, book: true) }
+                    NavigationLink("写入文档") {
+                        WriteDestination(artifact: id, version: version, filename: result.file.name.string)
+                    }
                     LabeledContent("版本", value: String(result.version.number))
                     LabeledContent("已验证行数", value: String(result.verification.verified_rows.number))
                 }
             } else if !content.isEmpty {
                 RichText(content)
-                References(summary: result.latest_version.source_summary)
+                if result.latest_version.id == version { References(summary: result.latest_version.source_summary) }
+                NavigationLink {
+                    VersionHistory(id: id, title: title)
+                } label: {
+                    Label("版本历史", systemImage: "clock.arrow.circlepath")
+                }
                 ShareLink(item: content)
                 Button("复制 Markdown") { UIPasteboard.general.string = content }
                 if result.latest_version.id == version {
@@ -564,5 +597,108 @@ struct Commitment: View {
             }
             runs = try await session.api.call(path + "/runs?limit=50").rows()
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+private struct HaviShortcut: View {
+    let mode: InventoryMode
+    let symbol: String
+    let color: Color
+    var body: some View {
+        NavigationLink {
+            Inventory(mode: mode)
+        } label: {
+            VStack(spacing: 9) {
+                Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(color)
+                Text(mode.rawValue).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
+            }.frame(maxWidth: .infinity).padding(.vertical, 17)
+                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+        }.buttonStyle(.plain)
+    }
+}
+
+struct HaviAssignment: View {
+    let recurring: Bool
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var title = ""
+    @State private var content = ""
+    @State private var schedule = "manual"
+    @State private var planned = Date().addingTimeInterval(3600)
+    @State private var cron = "0 9 * * 1-5"
+    @State private var key = identifier()
+    @State private var busy = false
+    @State private var error = ""
+    var body: some View {
+        NavigationStack {
+            Form {
+                if recurring { TextField("委托名称", text: $title) }
+                TextField("需要完成的事情、交付要求和注意事项", text: $content, axis: .vertical).lineLimit(4...16)
+                if recurring {
+                    Section("执行安排") {
+                        Picker("频率", selection: $schedule) {
+                            Text("手动").tag("manual")
+                            Text("指定时间").tag("once")
+                            Text("定期").tag("cron")
+                        }
+                        if schedule == "once" { DatePicker("执行时间", selection: $planned, in: Date()...) }
+                        if schedule == "cron" {
+                            TextField("五字段 Cron 表达式", text: $cron)
+                            Text("按 \(TimeZone.current.identifier) 执行，至少间隔 15 分钟。").font(.caption).foregroundStyle(
+                                .secondary)
+                        }
+                    }
+                }
+                Notice(error)
+            }.navigationTitle(recurring ? "新建长期委托" : "新建后台任务").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(recurring ? "创建" : "开始") { submit() }
+                            .disabled(content.trimmed.isEmpty || (recurring && title.trimmed.isEmpty))
+                    }
+                }.disabled(busy).interactiveDismissDisabled(busy)
+        }
+    }
+    func submit() {
+        guard !busy else { return }
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                if recurring {
+                    var timing: Fields = ["kind": schedule, "timezone": TimeZone.current.identifier]
+                    if schedule == "once" { timing["at"] = planned.ISO8601Format() }
+                    if schedule == "cron" { timing["cron"] = cron.trimmed }
+                    let spec: Fields = ["title": title.trimmed, "instruction": content.trimmed, "schedule": timing]
+                    try await session.api.call("/havi/commitments", ["spec": spec, "client_request_id": key])
+                } else {
+                    try await session.api.call(
+                        "/havi/work-tasks", ["client_request_id": key, "content": content.trimmed])
+                }
+                dismiss()
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+struct VersionHistory: View {
+    let id: String
+    let title: String
+    var book = false
+    var body: some View {
+        RemoteList(path: (book ? "/assistant" : "/havi") + "/artifacts/" + id.escaped + "/versions") { value in
+            let versions = value.raw is [Any] ? value.items : value.itemsFromPage
+            ForEach(versions) { item in
+                NavigationLink {
+                    ResultPage(id: id, version: item.id, title: title, book: book)
+                } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("版本 \(book ? item.version.number : item.number.number)").font(.headline)
+                        Text(item.shortDate).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }.navigationTitle("版本历史")
     }
 }

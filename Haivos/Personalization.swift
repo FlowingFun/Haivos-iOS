@@ -3,6 +3,10 @@ import SwiftUI
 enum Shortcut: String, CaseIterable {
     case none = "不固定"
     case projects = "项目"
+    case office = "办公"
+    case extensions = "扩展"
+    case memories = "记忆"
+    case models = "模型"
     case computers = "电脑会话"
     case library = "知识库"
     case schedule = "定时任务"
@@ -12,6 +16,10 @@ enum Shortcut: String, CaseIterable {
         switch self {
         case .none: "minus.circle"
         case .projects: "folder"
+        case .extensions: "puzzlepiece.extension"
+        case .office: "doc.richtext"
+        case .memories: "brain"
+        case .models: "cpu"
         case .computers: "desktopcomputer"
         case .library: "books.vertical"
         case .schedule: "calendar"
@@ -23,6 +31,10 @@ enum Shortcut: String, CaseIterable {
         switch self {
         case .none: EmptyView()
         case .projects: Projects()
+        case .office: OfficeHub()
+        case .extensions: ExtensionCatalog()
+        case .memories: MemoryList()
+        case .models: ModelDirectory()
         case .computers: Devices()
         case .library: Management(kind: .library)
         case .schedule: Management(kind: .schedule)
@@ -34,7 +46,7 @@ enum Shortcut: String, CaseIterable {
 
 struct Palette {
     static let choices: [(String, UInt32)] = [
-        ("默认", 0x4945de), ("天空蓝", 0x0082c5), ("湖水蓝", 0x177c9f), ("海洋蓝", 0x346daa), ("宝石蓝", 0x344ed0),
+        ("默认", 0x222328), ("天空蓝", 0x0082c5), ("湖水蓝", 0x177c9f), ("海洋蓝", 0x346daa), ("宝石蓝", 0x344ed0),
         ("松石青", 0x007c71), ("森林绿", 0x267d43), ("抹茶绿", 0x4f7b38), ("牛油果绿", 0x677800),
         ("丁香紫", 0x9663b8), ("薰衣草紫", 0x7264bd), ("鸢尾花紫", 0x8346d5), ("桑葚紫", 0xab448d),
         ("樱花粉", 0xb64e86), ("玫瑰粉", 0xc23e63), ("莓果红", 0xb42b4c), ("朱红", 0xd03629),
@@ -46,6 +58,7 @@ struct Palette {
         return Color(red: component(hex >> 16), green: component(hex >> 8), blue: component(hex))
     }
     static func color(_ name: String) -> Color {
+        if name == "默认" { return Color.brand }
         let hex = choices.first { $0.0 == name }?.1 ?? choices[0].1
         return Color(
             uiColor: UIColor { trait in

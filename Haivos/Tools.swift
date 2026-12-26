@@ -6,7 +6,9 @@ struct Tools: View {
     @State private var query = ""
     @State private var replacing: Shortcut?
     @Environment(\.dynamicTypeSize) private var type
-    private let shortcuts: [Shortcut] = [.projects, .computers, .library, .schedule, .results, .workbook]
+    private let shortcuts: [Shortcut] = [
+        .projects, .computers, .office, .extensions, .library, .schedule, .models, .memories, .results, .workbook,
+    ]
     var body: some View {
         ScrollView {
             LazyVGrid(
@@ -61,7 +63,11 @@ struct Tools: View {
 
     func tone(_ item: Shortcut) -> Color {
         switch item {
-        case .projects: .blue
+        case .projects: .orange
+        case .office: .blue
+        case .extensions: .purple
+        case .models: .indigo
+        case .memories: .pink
         case .computers: .indigo
         case .library: .teal
         case .schedule: .orange
@@ -78,10 +84,9 @@ private struct ToolTile: View {
     let color: Color
     var pinned = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Image(systemName: icon).font(.title2.weight(.medium)).foregroundStyle(.white)
-                    .frame(width: 44, height: 44).background(color.gradient, in: RoundedRectangle(cornerRadius: 14))
+                Glyph(symbol: icon, color: color, size: 40)
                 Spacer()
                 if pinned { Image(systemName: "pin.fill").foregroundStyle(.secondary).accessibilityLabel("已固定") }
             }
@@ -90,8 +95,9 @@ private struct ToolTile: View {
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(.tertiary).font(.caption.bold())
             }
-        }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.mist, in: RoundedRectangle(cornerRadius: 22))
+        }.padding(15).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color.mist.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.quaternary, lineWidth: 0.5))
     }
 }
 
@@ -117,7 +123,9 @@ struct Devices: View {
                         Button("解除绑定", role: .destructive) { confirm = device }
                     }
                 }
-                if rows.isEmpty && !busy { Text("还没有绑定电脑").foregroundStyle(.secondary) }
+                if rows.isEmpty && !busy {
+                    StatePanel(title: "还没有绑定电脑", detail: "在电脑上获取配对码，再在这里输入。", symbol: "desktopcomputer")
+                }
             }
             Section {
                 TextField("八位配对码", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
@@ -263,7 +271,12 @@ struct Management: View {
                 $0.archived_at.missing != archived
                     && (query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query))
             }
-            if visible.isEmpty && !loading { Text("暂无记录").foregroundStyle(.secondary) }
+            if visible.isEmpty && !loading {
+                StatePanel(
+                    title: query.isEmpty ? "暂无" + kind.rawValue : "没有匹配的记录",
+                    detail: query.isEmpty && !archived ? "点右上角新建" + kind.rawValue : "",
+                    symbol: kind == .library ? "books.vertical" : "calendar")
+            }
             ForEach(visible) { item in
                 NavigationLink {
                     if kind == .library {

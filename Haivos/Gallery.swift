@@ -14,7 +14,11 @@
                         NavigationStack {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
-                    case "havi": MainTabs(selected: 1)
+                    case "havi", "haviDark": MainTabs(selected: 1)
+                    case "haviChat": NavigationStack { Chat(room: Room(channel: .havi, id: "main", title: "Havi")) }
+                    case "office": NavigationStack { OfficeHub() }
+                    case "preferences": NavigationStack { Preferences() }
+                    case "projects": NavigationStack { Projects() }
                     case "tools": MainTabs(selected: 2)
                     default: MainTabs()
                     }
@@ -44,6 +48,8 @@
                         "main_conversation_id": "main",
                         "conversations": [["id": "day", "title": "周末徒步计划", "kind": "topic"]],
                     ] as Fields)
+            case "/havi/messages?conversation_id=main&limit=50": return JSON([Fields]())
+            case "/havi/updates?conversation_id=main": return JSON(["items": [Fields]()])
             case "/havi/conversations?archived=false": return JSON(["topics": []])
             case let s where s.contains("/bootstrap?"):
                 var rows: [Fields] = [

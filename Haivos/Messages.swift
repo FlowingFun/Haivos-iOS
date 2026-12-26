@@ -20,13 +20,13 @@ struct RichText: View {
                             }.labelStyle(.iconOnly)
                         }
                         ScrollView(.horizontal) {
-                            Text(verbatim: String(code.last ?? "")).font(.system(.callout, design: .monospaced))
+                            Text(verbatim: String(code.last ?? "")).reading(code: true)
                         }
                     }.padding(13).background(Color.mist, in: RoundedRectangle(cornerRadius: 14))
                 } else if !value.trimmed.isEmpty {
                     let attr = try? AttributedString(
                         markdown: value.trimmed, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
-                    Text(attr ?? AttributedString(value)).lineSpacing(5)
+                    Text(attr ?? AttributedString(value)).reading()
                 }
             }
         }.textSelection(.enabled)
@@ -40,7 +40,7 @@ struct StreamingText: View {
     @State private var formatted = false
     var body: some View {
         Group {
-            if formatted { RichText(text) } else { Text(verbatim: text).lineSpacing(5).textSelection(.enabled) }
+            if formatted { RichText(text) } else { Text(verbatim: text).reading().textSelection(.enabled) }
         }.task(id: text.utf8.count) {
             formatted = false
             do { try await Task.sleep(for: .milliseconds(380)) } catch { return }
@@ -56,6 +56,7 @@ struct MessageRow: View {
     @AppStorage("accent") private var accent = "默认"
     @Environment(\.colorScheme) private var scheme
     @State private var expanded = false
+    @State private var fork = false
     @State private var output = ""
     @State private var reading = false
     @State private var nextOffset: Int?
@@ -63,28 +64,33 @@ struct MessageRow: View {
     var body: some View {
         VStack(alignment: line.mine ? .trailing : .leading, spacing: 10) {
             ForEach(line.photos, id: \.self) { id in Attachment(id: id, model: model) }
+            ForEach(line.documents, id: \.attachment_id.string) { file in
+                ConversationDocument(file: file, room: model.room)
+            }
             if !line.tool.isEmpty {
                 DisclosureGroup(isExpanded: $expanded) {
-                    Text(verbatim: line.text + output).font(.system(.footnote, design: .monospaced)).textSelection(
+                    Text(verbatim: line.text + output).reading(code: true).textSelection(
                         .enabled
                     )
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } label: {
-                    Label(line.tool, systemImage: "terminal").font(.subheadline).foregroundStyle(.secondary)
+                    Label(line.tool, systemImage: "terminal").font(.subheadline.weight(.medium)).foregroundStyle(
+                        Color.primary.opacity(0.85))
                 }.padding(12).background(Color.mist, in: RoundedRectangle(cornerRadius: 15))
                     .task(id: expanded) { if expanded && output.isEmpty { await loadTool() } }
                 FileDiff(changes: line.changes)
             } else {
                 if !line.text.isEmpty {
                     if line.mine {
-                        Text(verbatim: line.text + output).textSelection(.enabled).padding(.horizontal, 16).padding(
-                            .vertical, 12
-                        )
-                        .background(
-                            Palette.color(accent).opacity(scheme == .dark ? 0.22 : 0.12),
-                            in: RoundedRectangle(cornerRadius: 19)
-                        ).padding(
-                            .leading, 30)
+                        Text(verbatim: line.text + output).reading().textSelection(.enabled).padding(.horizontal, 16)
+                            .padding(
+                                .vertical, 12
+                            )
+                            .background(
+                                Palette.color(accent).opacity(scheme == .dark ? 0.22 : 0.12),
+                                in: RoundedRectangle(cornerRadius: 19)
+                            ).padding(
+                                .leading, 30)
                     } else if streaming {
                         StreamingText(text: line.text)
                     } else {
@@ -107,6 +113,13 @@ struct MessageRow: View {
         }.frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
             .contextMenu {
                 Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text + output }
+                if !line.text.isEmpty { ShareLink(item: line.text + output) }
+                if !streaming && model.room.channel == .cloud && line.tool.isEmpty && model.run.isEmpty {
+                    Button("从此处分支", systemImage: "arrow.triangle.branch") { fork = true }.disabled(
+                        !model.writable || model.sending)
+                }
+            }.confirmationDialog("保留当前会话，另建一条会话分支？", isPresented: $fork, titleVisibility: .visible) {
+                Button("新建分支") { model.fork(line.id) }
             }
     }
 
@@ -265,7 +278,7 @@ struct Decision: View {
                 Label("确认操作 · " + info.tool_name.string, systemImage: "lock.shield").font(.headline)
                 if !info.action.string.isEmpty { Text(info.action.string) }
                 Text(info.reason.string)
-                Text(verbatim: info.arguments.pretty).font(.system(.footnote, design: .monospaced)).textSelection(
+                Text(verbatim: info.arguments.pretty).reading(code: true).textSelection(
                     .enabled)
                 HStack {
                     Button("拒绝", role: .destructive) { submit(["decision": "deny"]) }.buttonStyle(.bordered)
@@ -345,7 +358,7 @@ struct FileDiff: View {
                                     Text(verbatim: (add ? "+ " : (del ? "− " : "  ")) + row.text.string)
                                         .foregroundStyle(add ? Color.green : (del ? Color.red : Color.primary))
                                 }
-                            }.font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                            }.reading(code: true).textSelection(.enabled)
                         }.frame(maxHeight: 360)
                         if diff.truncated.flag { Text("内容已截断，请在电脑上查看完整差异。").font(.caption) }
                     } label: {
@@ -358,6 +371,52 @@ struct FileDiff: View {
                     }
                 }
             }
+        }
+    }
+}
+
+struct ConversationDocument: View {
+    let file: JSON
+    let room: Room
+    @Environment(Session.self) private var session
+    @State private var preview: URL?
+    @State private var busy = false
+    @State private var error = ""
+    @State private var folder: URL?
+    var body: some View {
+        VStack(alignment: .leading) {
+            Button(file.label.string.or("查看附件"), systemImage: "doc") { open() }
+                .buttonStyle(.bordered).disabled(busy)
+            if busy { ProgressView() }
+            Notice(error)
+        }.quickLookPreview($preview).onChange(of: preview) {
+            if preview == nil, let folder { try? FileManager.default.removeItem(at: folder) }
+        }
+    }
+    func open() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                let api = session.api
+                let route =
+                    (room.channel == .havi ? "/havi/" : "/haivos/") + "attachments/" + file.attachment_id.string.escaped
+                    + "/content"
+                let bytes = try await api.download(api.request(route))
+                let location = FileManager.default.temporaryDirectory.appendingPathComponent(identifier())
+                let raw = (file.label.string as NSString).lastPathComponent
+                let filename =
+                    room.channel == .havi || raw.isEmpty || !raw.contains(".") || [".", ".."].contains(raw)
+                    ? "附件.txt" : String(raw.suffix(70))
+                let url = location.appendingPathComponent(filename)
+                try await Task.detached {
+                    try FileManager.default.createDirectory(at: location, withIntermediateDirectories: true)
+                    try bytes.write(to: url, options: .completeFileProtection)
+                }.value
+                folder = location
+                preview = url
+                error = ""
+            } catch { self.error = error.localizedDescription }
         }
     }
 }

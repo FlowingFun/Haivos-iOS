@@ -1,0 +1,166 @@
+import SwiftUI
+
+struct HaviPortrait: View {
+    var size: CGFloat = 76
+    var listening = false
+    var interactive = false
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.scenePhase) private var phase
+    @State private var touches = 0
+    @State private var visible = false
+
+    var body: some View {
+        Group {
+            if interactive && !reduce {
+                Button {
+                    touches += 1
+                } label: {
+                    portrait
+                }
+                .accessibilityLabel("和 Havi 打招呼").buttonStyle(.plain)
+                .sensoryFeedback(.selection, trigger: touches)
+            } else {
+                portrait.accessibilityHidden(true)
+            }
+        }.onAppear { visible = true }.onDisappear { visible = false }
+    }
+
+    @ViewBuilder private var portrait: some View {
+        Group {
+            if reduce || !visible || phase != .active {
+                Image("HaviMascot").renderingMode(.original).resizable().scaledToFit()
+            } else {
+                MotionCanvas(listening: listening, touches: touches)
+            }
+        }.frame(width: size, height: size * 124 / 120)
+    }
+}
+
+// Layout is fixed. Only composited layers move, independent of message updates.
+private struct MotionCanvas: UIViewRepresentable {
+    let listening: Bool
+    let touches: Int
+    func makeUIView(context: Context) -> PortraitView {
+        let view = PortraitView()
+        view.lastTap = touches
+        return view
+    }
+    func updateUIView(_ view: PortraitView, context: Context) {
+        if view.listening != listening { view.play(listening) }
+        if view.lastTap != touches {
+            view.lastTap = touches
+            view.greet()
+        }
+    }
+}
+
+private final class PortraitView: UIView {
+    var lastTap = 0
+    var listening: Bool?
+    private let canvas = CALayer()
+    private let character = CALayer()
+    private let eyes = CALayer()
+    private let shadow = CALayer()
+    private let gleam = CAGradientLayer()
+    private let art = CGRect(x: 0, y: 0, width: 120, height: 124)
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        canvas.bounds = art
+        layer.addSublayer(canvas)
+        for (node, image) in [(shadow, "HaviShadow"), (character, "HaviBody"), (eyes, "HaviEyes")] {
+            node.frame = art
+            node.contents = UIImage(named: image)?.cgImage
+            (node === eyes ? character : canvas).addSublayer(node)
+        }
+        let glass = CALayer()
+        glass.frame = art
+        let shape = CALayer()
+        shape.frame = art
+        shape.contents = character.contents
+        glass.mask = shape
+        character.insertSublayer(glass, below: eyes)
+        gleam.bounds = CGRect(x: 0, y: 0, width: 32, height: 165)
+        gleam.position = CGPoint(x: 60, y: 62)
+        gleam.startPoint = CGPoint(x: 0, y: 0.5)
+        gleam.endPoint = CGPoint(x: 1, y: 0.5)
+        gleam.colors = [UIColor.clear.cgColor, UIColor.white.cgColor, UIColor.clear.cgColor]
+        gleam.setAffineTransform(CGAffineTransform(rotationAngle: -0.42))
+        gleam.opacity = 0
+        glass.addSublayer(gleam)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let ratio = min(bounds.width / 120, bounds.height / 124)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        canvas.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        canvas.setAffineTransform(CGAffineTransform(scaleX: ratio, y: ratio))
+        CATransaction.commit()
+    }
+    private func animate(
+        _ node: CALayer, _ key: String, _ points: [(Double, Double)], _ seconds: Double, once: Bool = false
+    ) {
+        let motion = CAKeyframeAnimation(keyPath: key)
+        motion.keyTimes = points.map { NSNumber(value: $0.0) }
+        motion.values = points.map { NSNumber(value: $0.1) }
+        motion.timingFunctions = Array(repeating: CAMediaTimingFunction(name: .easeInEaseOut), count: points.count - 1)
+        motion.duration = seconds
+        motion.repeatCount = once ? 0 : .infinity
+        node.add(motion, forKey: (once ? "hello." : "idle.") + key)
+    }
+    func play(_ active: Bool) {
+        listening = active
+        let period = active ? 2.2 : 7.6
+        let lift: [(Double, Double)] =
+            active
+            ? [(0, 0), (0.5, -4), (1, 0)]
+            : [
+                (0, 0), (0.18, -2.6), (0.36, 0.4), (0.54, -2), (0.68, 2), (0.74, -10), (0.8, 2), (0.85, -2), (0.9, 0),
+                (1, 0),
+            ]
+        animate(character, "transform.translation.y", lift, period)
+        animate(character, "transform.rotation.z", lift.map { ($0.0, $0.1 * 0.007) }, period)
+        animate(character, "transform.scale.y", lift.map { ($0.0, 1 - $0.1 * 0.007) }, period)
+        animate(shadow, "transform.scale.x", lift.map { ($0.0, 1 + $0.1 * 0.028) }, period)
+        animate(shadow, "opacity", lift.map { ($0.0, 0.9 + $0.1 * 0.044) }, period)
+        animate(
+            eyes, "transform.scale.y",
+            [
+                (0, 1), (0.26, 1), (0.28, 0.13), (0.3, 1), (0.76, 1), (0.78, 0.13), (0.8, 1), (0.84, 1), (0.86, 0.13),
+                (0.88, 1), (1, 1),
+            ], active ? 4.8 : 6.4)
+        animate(
+            eyes, "transform.translation.x",
+            [(0, 0), (0.21, 0), (0.28, -2), (0.38, -2), (0.44, 0), (0.52, 2.5), (0.64, 2.5), (0.72, 0), (1, 0)], 9.4)
+        animate(gleam, "position.x", [(0, -22), (0.58, -22), (0.84, 140), (1, 140)], 6.2)
+        animate(gleam, "opacity", [(0, 0), (0.58, 0), (0.7, 0.46), (0.84, 0), (1, 0)], 6.2)
+    }
+    func greet() {
+        animate(
+            character, "transform.translation.y", [(0, 0), (0.16, 3), (0.47, -13), (0.74, 2), (0.9, -2), (1, 0)], 0.56,
+            once: true)
+        animate(
+            character, "transform.scale.y", [(0, 1), (0.16, 0.88), (0.47, 1.09), (0.74, 0.94), (1, 1)], 0.56, once: true
+        )
+        animate(shadow, "transform.scale.x", [(0, 1), (0.16, 1.1), (0.47, 0.65), (1, 1)], 0.56, once: true)
+        animate(eyes, "transform.scale.y", [(0, 1), (0.16, 0.18), (0.45, 1.1), (1, 1)], 0.56, once: true)
+    }
+}
+
+struct ThinkingDots: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.scenePhase) private var phase
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduce || phase != .active)) { tick in
+            let time = tick.date.timeIntervalSinceReferenceDate
+            HStack(spacing: 4) {
+                ForEach(0..<3, id: \.self) { i in
+                    let wave = reduce ? 0.0 : max(0, sin((time - Double(i) * 0.14) * 5))
+                    Circle().frame(width: 5, height: 5).offset(y: -wave * 3).opacity(0.42 + wave * 0.58)
+                }
+            }
+        }.frame(width: 26, height: 22).accessibilityLabel("执行中")
+    }
+}

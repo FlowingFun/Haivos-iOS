@@ -20,42 +20,57 @@ struct Home: View {
                     Text("项目").font(.title3.bold())
                     Spacer()
                     NavigationLink {
+                        Projects(creating: true)
+                    } label: {
+                        Image(systemName: "plus").frame(width: 38, height: 36)
+                    }.accessibilityLabel("新建项目")
+                    NavigationLink {
                         Projects()
                     } label: {
-                        HStack(spacing: 4) {
+                        HStack(spacing: 5) {
                             Text("全部")
                             Image(systemName: "chevron.right").font(.caption.bold())
                         }.font(.subheadline)
                     }
                 }
-                ScrollView(.horizontal) {
-                    HStack(spacing: 12) {
-                        ForEach(projects.prefix(6)) { item in
+                if projects.isEmpty && !loading {
+                    NavigationLink {
+                        Projects(creating: true)
+                    } label: {
+                        Label("创建第一个项目", systemImage: "folder.badge.plus").frame(maxWidth: .infinity).padding()
+                            .background(Color.mist, in: RoundedRectangle(cornerRadius: 18))
+                    }
+                } else if !projects.isEmpty {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        ForEach(projects.prefix(2)) { item in
                             NavigationLink {
-                                Directory(project: item.id, title: item.name.string)
+                                if item.source.missing || item.source.status.string == "ready" {
+                                    Directory(project: item.id, title: item.name.string)
+                                } else {
+                                    Projects()
+                                }
                             } label: {
-                                VStack(alignment: .leading, spacing: 9) {
-                                    Image(systemName: "folder.fill").foregroundStyle(Palette.color(accent).gradient)
-                                        .font(.title3)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    HStack {
+                                        Image(systemName: "folder.fill").foregroundStyle(.orange.gradient).font(.title3)
+                                        Spacer()
+                                        if !item.source.missing {
+                                            Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary)
+                                        }
+                                    }.padding(.bottom, 4)
                                     Text(item.name.string).font(.headline).lineLimit(1)
-                                    Text("\(index.countByProject[item.id, default: 0]) 个会话").font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }.frame(width: 126, alignment: .leading).padding(16).background(
-                                    Color.mist, in: RoundedRectangle(cornerRadius: 20))
+                                    Text(
+                                        !item.source.missing && item.source.status.string != "ready"
+                                            ? statusName(item.source.status.string)
+                                            : "\(index.countByProject[item.id, default: 0]) 个会话"
+                                    )
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                }.padding(15).frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(Color.mist.opacity(0.78), in: RoundedRectangle(cornerRadius: 20))
                             }.buttonStyle(.plain)
                         }
-                        NavigationLink {
-                            Projects(creating: true)
-                        } label: {
-                            Label("新建项目", systemImage: "plus").padding(.horizontal, 20).frame(
-                                height: projects.isEmpty ? 60 : 109
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 18).strokeBorder(
-                                    .quaternary, style: StrokeStyle(lineWidth: 1, dash: [5])))
-                        }
-                    }
-                }.scrollIndicators(.hidden).scrollClipDisabled().padding(.top, -10)
+                    }.padding(.top, -12)
+                }
                 HStack {
                     Text("最近会话").font(.title3.bold())
                     Spacer()
@@ -114,15 +129,25 @@ struct Home: View {
             }.navigationDestination(item: $target) { Chat(room: $0, initial: prompt) }
     }
 
+    var greeting: String {
+        switch Calendar.current.component(.hour, from: Date()) {
+        case 5..<11: "早上好"
+        case 11..<14: "中午好"
+        case 14..<18: "下午好"
+        default: "晚上好"
+        }
+    }
+
     var hero: some View {
         VStack(alignment: .leading, spacing: 15) {
             HStack {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("今天要做什么？").font(.title2.bold())
-                    Text("交给 Haivos 处理").font(.subheadline).foregroundStyle(.secondary)
+                    Text(greeting).font(.title.bold())
+                    Text(active == 0 ? "今天想完成什么？" : "有 \(active) 个任务正在执行").font(.subheadline).foregroundStyle(
+                        .secondary)
                 }
                 Spacer()
-                Emblem(size: 86).padding(-6)
+                Emblem(size: 74).padding(-4)
             }
             Button {
                 open(Room(channel: .cloud))
@@ -135,7 +160,7 @@ struct Home: View {
                     )
                     .background(Palette.fill(accent).gradient, in: Circle())
                 }.padding(.leading, 16).padding(10).background(
-                    Color.paper.opacity(0.87), in: RoundedRectangle(cornerRadius: 18))
+                    Color.paper.opacity(0.95), in: RoundedRectangle(cornerRadius: 18))
             }.buttonStyle(.plain)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 20) { quickActions }
@@ -143,7 +168,7 @@ struct Home: View {
             }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity)
         }.padding(19).background(
             LinearGradient(
-                colors: [Palette.color(accent).opacity(0.14), Palette.color(accent).opacity(0.045)],
+                colors: [.indigo.opacity(0.115), .blue.opacity(0.07), .orange.opacity(0.10)],
                 startPoint: .topLeading, endPoint: .bottomTrailing),
             in: RoundedRectangle(cornerRadius: 27))
     }
@@ -201,16 +226,18 @@ struct RoomRow: View {
     var body: some View {
         HStack(spacing: 14) {
             if item.run_active.flag {
-                ProgressView().frame(width: 26).accessibilityLabel("执行中")
+                ProgressView().tint(.blue).frame(width: 34, height: 34).accessibilityLabel("执行中")
             } else {
-                Image(systemName: detail.isEmpty ? "text.alignleft" : "folder").foregroundStyle(.secondary).frame(
-                    width: 26)
+                Glyph(
+                    symbol: detail.isEmpty ? "text.alignleft" : "folder", color: detail.isEmpty ? .secondary : .orange,
+                    size: 34)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.title.string.or("新会话")).lineLimit(2).foregroundStyle(.primary)
                 if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(.secondary) }
             }
             Spacer()
+            if !item.shortDate.isEmpty { Text(item.shortDate).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
         }.contentShape(Rectangle())
     }

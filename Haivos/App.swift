@@ -110,12 +110,7 @@ struct HaivosApp: App {
 }
 
 extension Color {
-    static let brand = Color(
-        uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(red: 0.66, green: 0.66, blue: 1, alpha: 1)
-                : UIColor(red: 0.29, green: 0.27, blue: 0.87, alpha: 1)
-        })
+    static let brand = Color(uiColor: .label)
     static let paper = Color(uiColor: .systemBackground)
     static let mist = Color(uiColor: .secondarySystemBackground)
 }
@@ -135,7 +130,13 @@ struct MainTabs: View {
             NavigationStack { Home() }
                 .tabItem { Label("工作台", systemImage: "square.grid.2x2") }.tag(0)
             NavigationStack { HaviHub() }
-                .tabItem { Label("Havi", systemImage: "waveform") }.tag(1)
+                .tabItem {
+                    Label {
+                        Text("Havi")
+                    } icon: {
+                        Image("HaviMark").renderingMode(.original)
+                    }
+                }.tag(1)
             if pinned != .none {
                 NavigationStack { pinned.screen }.id(pinned).tabItem {
                     Label(pinned.rawValue, systemImage: pinned.symbol)
@@ -144,6 +145,7 @@ struct MainTabs: View {
             NavigationStack { Tools() }
                 .tabItem { Label("工具", systemImage: "square.stack.3d.up") }.tag(2)
         }.sensoryFeedback(.selection, trigger: selected)
+            .onChange(of: pinned) { if pinned == .none && selected == 3 { selected = 2 } }
     }
 }
 
@@ -186,10 +188,10 @@ struct SignIn: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 22) {
-                Emblem(size: 108).padding(.bottom, -22)
+                Emblem(size: 94).padding(.bottom, -16)
                 VStack(spacing: 7) {
                     Text("Haivos").font(.system(size: 38, weight: .bold, design: .rounded))
-                    Text(register ? "使用邀请码创建账号" : "登录你的智能工作台").foregroundStyle(.secondary)
+                    Text(register ? "使用邀请码创建账号" : "登录后继续你的工作").foregroundStyle(.secondary)
                 }
                 VStack(spacing: 0) {
                     HStack {
@@ -236,11 +238,12 @@ struct SignIn: View {
                     register.toggle()
                     error = ""
                 }.disabled(busy)
-            }.frame(maxWidth: 410).padding(.horizontal, 26).padding(.top, 68).frame(maxWidth: .infinity)
+            }.frame(maxWidth: 410).padding(.horizontal, 26).padding(.top, 50).padding(.bottom, 36).frame(
+                maxWidth: .infinity)
         }.scrollDismissesKeyboard(.interactively)
             .background(
                 LinearGradient(
-                    colors: [.brand.opacity(0.13), .paper, .cyan.opacity(0.05)], startPoint: .topLeading,
+                    colors: [.indigo.opacity(0.10), .paper, .blue.opacity(0.035)], startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 ).ignoresSafeArea())
     }
@@ -260,15 +263,45 @@ struct Preferences: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("账号", value: session.account?.user ?? "")
-                LabeledContent("服务器", value: session.account?.server.absoluteString ?? "")
+                HStack(spacing: 14) {
+                    Glyph(symbol: "person.fill", color: .indigo, size: 46)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(session.account?.user ?? "Haivos").font(.headline)
+                        Text(session.account?.server.host ?? "账号").foregroundStyle(.secondary).font(.caption)
+                    }
+                }.padding(.vertical, 6)
+
                 Picker("外观", selection: $appearance) {
                     Text("跟随系统").tag(0)
                     Text("浅色").tag(1)
                     Text("深色").tag(2)
                 }
             }
-            Section("个性化") { Customization() }
+            Section("个性化") {
+                Customization()
+                NavigationLink {
+                    ReadingSettings()
+                } label: {
+                    Label("阅读与排版", systemImage: "textformat.size")
+                }
+            }
+            Section("工作台") {
+                NavigationLink {
+                    ProfilePage()
+                } label: {
+                    Label("个人资料与用量", systemImage: "chart.bar")
+                }
+                NavigationLink {
+                    MemoryList()
+                } label: {
+                    Label("记忆管理", systemImage: "brain")
+                }
+                NavigationLink {
+                    ModelDirectory()
+                } label: {
+                    Label("可用模型", systemImage: "slider.horizontal.3")
+                }
+            }
             Section {
                 Button("清除云端网页登录状态", role: .destructive) { clearPage = true }
                     .disabled(busy)
@@ -292,20 +325,22 @@ struct Preferences: View {
             } header: {
                 Text("Havi")
             }
-            Section("更改密码") {
-                SecureField("当前密码", text: $original).textContentType(.password)
-                SecureField("新密码", text: $next).textContentType(.newPassword)
-                SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword)
-                if !repeatPassword.isEmpty && next != repeatPassword { Notice("两次密码不一致") }
-                Button("保存并重新登录") { finish(change: true) }.disabled(
-                    original.isEmpty || next.isEmpty || next != repeatPassword || busy)
+            Section("账号安全") {
+                DisclosureGroup("更改密码") {
+                    SecureField("当前密码", text: $original).textContentType(.password)
+                    SecureField("新密码", text: $next).textContentType(.newPassword)
+                    SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword)
+                    if !repeatPassword.isEmpty && next != repeatPassword { Notice("两次密码不一致") }
+                    Button("保存并重新登录") { finish(change: true) }.disabled(
+                        original.isEmpty || next.isEmpty || next != repeatPassword || busy)
+                }
             }
             if !error.isEmpty { Notice(error) }
             Button("退出登录", role: .destructive) { confirm = true }.disabled(busy)
                 .confirmationDialog("退出当前账号？", isPresented: $confirm) {
                     Button("退出登录", role: .destructive) { finish(change: false) }
                 }
-        }.navigationTitle("设置")
+        }.navigationTitle("设置").scrollDismissesKeyboard(.interactively)
     }
 
     func finish(change: Bool) {

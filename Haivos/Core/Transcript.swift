@@ -40,6 +40,7 @@ struct Line: Identifiable {
     var text: String
     var mine = false
     var photos: [String] = []
+    var documents: [JSON] = []
     var tool = ""
     var ref = JSON()
     var files: [JSON] = []
@@ -56,6 +57,9 @@ struct Line: Identifiable {
         var line = Line(id: item.message_id.string, text: data.content.string, mine: kind == "user")
         line.changes = data.diff
         line.contentRef = item.content_ref
+        line.documents = data.content_parts.items.filter {
+            ["document", "media"].contains($0.type.string) && !$0.attachment_id.string.isEmpty
+        }
         var refs = data.images.items + [data.image]
         refs += data.content_parts.items.filter { $0.type.string == "image" }
         refs += data.attachments.items.filter { $0.kind.string == "image" }
@@ -70,7 +74,7 @@ struct Line: Identifiable {
         } else if !["user", "assistant", "plan", "commentary", "error"].contains(kind) {
             line.text = ""
         }
-        return line.text.isEmpty && line.photos.isEmpty && line.tool.isEmpty ? nil : line
+        return line.text.isEmpty && line.photos.isEmpty && line.documents.isEmpty && line.tool.isEmpty ? nil : line
     }
 
     static func detail(_ data: JSON) -> String {
@@ -157,6 +161,12 @@ extension Service {
         ]
         let options = item.opts
         if !options.contentParts.missing { body["content_parts"] = options.contentParts.raw }
+        if room.channel == .cloud {
+            if options.fastMode.flag { body["fast_mode"] = true }
+            if !options.selectedExtensions.missing { body["selected_extensions"] = options.selectedExtensions.raw }
+            if !options.targetAgentId.string.isEmpty { throw Failure("指定本机智能体的队列请在电脑上继续。") }
+            if !["", "none"].contains(options.planAction.string) { throw Failure("请在原客户端处理旧版计划消息。") }
+        }
         if !options.model.string.isEmpty { body["model"] = options.model.string }
         if !options.reasoningEffort.string.isEmpty { body["reasoning_effort"] = options.reasoningEffort.string }
         if !options.permissionMode.string.isEmpty { body["permission_mode"] = options.permissionMode.string }
@@ -208,6 +218,11 @@ func statusName(_ status: String) -> String {
         "waiting": "等待回复", "interrupted": "已中断", "succeeded": "已完成", "completed": "已完成",
         "stopping": "正在停止", "failed": "失败", "cancelled": "已停止", "active": "进行中", "paused": "已暂停",
         "accepted": "已受理", "ended": "已结束", "waiting_for_human": "等待确认", "preparing": "准备中",
+        "disabled": "已停用", "enabled": "已启用", "connected": "已连接", "connecting": "连接中", "in_progress": "执行中",
+        "pending_approval": "等待批准", "writing": "写入中", "needs_reconciliation": "待核对", "conflict": "有冲突",
+        "expired": "已过期",
+        "complete": "已完成", "blocked": "受阻", "budget_limited": "已达上限", "idle": "空闲", "incomplete": "未完成",
+        "cloning": "克隆中",
         "unsupported": "暂不支持", "pending": "等待处理", "ready": "已就绪",
     ][status] ?? status
 }

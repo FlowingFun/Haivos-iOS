@@ -8,6 +8,7 @@ struct Chat: View {
     @Environment(\.scenePhase) var phase
     @State private var model: ChatModel
     @State private var options = false
+    @AppStorage("wideChat") private var wide = false
     @State private var follow = true
     @State private var forget = false
     @FocusState private var typing: Bool
@@ -44,6 +45,7 @@ struct Chat: View {
                 }.confirmationDialog("解除锁定不会撤销已提交的任务。已核对发送结果？", isPresented: $forget, titleVisibility: .visible) {
                     Button("已核对，解除锁定", role: .destructive) {
                         model.draft.pending = ""
+                        model.draft.haviFiles = nil
                         model.sheet = nil
                         model.save()
                     }
@@ -51,7 +53,7 @@ struct Chat: View {
             }
             if !model.run.isEmpty {
                 HStack {
-                    ProgressView().controlSize(.small)
+                    ThinkingDots()
                     Text((model.live?.requests.isEmpty ?? true) && model.requests.isEmpty ? "执行中" : "等待你确认").font(
                         .callout)
                     Spacer()
@@ -72,10 +74,13 @@ struct Chat: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                VStack {
-                    Text(model.room.title.or(model.room.channel.label)).font(.headline).lineLimit(1)
-                    if !model.room.context.isEmpty {
-                        Text(model.room.context).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                HStack(spacing: 4) {
+                    if model.room.channel == .havi { HaviPortrait(size: 34, listening: typing || !model.run.isEmpty) }
+                    VStack {
+                        Text(model.room.title.or(model.room.channel.label)).font(.headline).lineLimit(1)
+                        if !model.room.context.isEmpty {
+                            Text(model.room.context).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
                 }
             }
@@ -101,6 +106,7 @@ struct Chat: View {
         }
         .onChange(of: phase) { if phase == .background { model.save() } }
         .sheet(isPresented: $options) { ModelOptions(model: model) }
+        .navigationDestination(item: $model.forked) { Chat(room: $0) }
     }
 
     var transcript: some View {
@@ -120,9 +126,26 @@ struct Chat: View {
                     }
                     if model.timeline.rows.isEmpty && model.haviDelta.isEmpty && model.live == nil && !model.loading {
                         VStack(spacing: 9) {
-                            Emblem(size: 76)
+                            if model.room.channel == .havi {
+                                HaviPortrait(size: 112, listening: typing, interactive: true)
+                            } else if model.room.channel == .workbook {
+                                Glyph(symbol: "tablecells", color: .green, size: 62)
+                            } else {
+                                Emblem(size: 76)
+                            }
                             Text(model.room.channel == .workbook ? "上传工作簿，描述处理要求" : "把任务交给 " + model.room.channel.label)
                                 .font(.title3.bold())
+                            if model.room.channel == .havi {
+                                Text("聊聊想法，或交给我一件需要跟进的事。").foregroundStyle(.secondary).font(.subheadline)
+                                ForEach(["规划周末行程", "整理今天的待办", "帮我比较几种方案"], id: \.self) { example in
+                                    Button(example) {
+                                        model.draft.text = example
+                                        typing = true
+                                    }
+                                    .buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(
+                                        !model.draft.text.isEmpty)
+                                }
+                            }
                         }.frame(maxWidth: .infinity).padding(.top, 48)
                     }
                     HistoryRows(model: model, revision: model.timeline.revision).equatable()
@@ -141,7 +164,7 @@ struct Chat: View {
                     }
                     Color.clear.frame(height: 1).id("bottom")
                         .onAppear { follow = true }
-                }.frame(maxWidth: 760).padding(18).frame(maxWidth: .infinity)
+                }.frame(maxWidth: wide ? .infinity : 760).padding(18).frame(maxWidth: .infinity)
             }.scrollDismissesKeyboard(.interactively)
                 .simultaneousGesture(DragGesture().onChanged { if $0.translation.height > 10 { follow = false } })
                 .onChange(of: model.haviDelta.utf8.count) { if follow { reader.scrollTo("bottom") } }
@@ -178,11 +201,16 @@ struct Chat: View {
 private struct HistoryRows: View, Equatable {
     let model: ChatModel
     let revision: Int
+    @AppStorage("showTools") private var showTools = true
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.model === rhs.model && lhs.revision == rhs.revision
     }
     var body: some View {
-        ForEach(model.timeline.rows) { line in MessageRow(line: line, model: model) }
+        ForEach(model.timeline.rows) { line in
+            if showTools || line.tool.isEmpty || !line.changes.missing || !line.photos.isEmpty {
+                MessageRow(line: line, model: model)
+            }
+        }
     }
 }
 
@@ -199,27 +227,38 @@ struct Composer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var picker = false
+    private var formats: [String] {
+        switch model.room.channel {
+        case .havi: ["txt", "md", "csv", "json"]
+        case .cloud: ["docx", "pptx", "xlsx", "pdf", "txt", "mp3", "wav", "mp4", "m4a", "mov"]
+        default: ["xlsx"]
+        }
+    }
     private var compact: Bool {
         !typing.wrappedValue && model.draft.text.isEmpty && model.files.isEmpty && model.sheet == nil
-            && model.draft.reply.isEmpty && !locked && !typeSize.isAccessibilitySize
+            && model.documents.isEmpty && model.selectedTools.isEmpty && model.draft.reply.isEmpty && !locked
+            && !typeSize.isAccessibilitySize
     }
     @ViewBuilder private var attachments: some View {
         if model.room.channel.agent {
             Menu {
-                Button("从相册选择", systemImage: "photo.on.rectangle") { picker = true }
+                if model.room.channel == .cloud {
+                    Button("从文件选择", systemImage: "folder") { picking = true }.disabled(model.documents.count >= 4)
+                }
+                Button("从相册选择", systemImage: "photo.on.rectangle") { picker = true }.disabled(model.files.count >= 6)
                 if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                    Button("拍照", systemImage: "camera") { camera = true }
+                    Button("拍照", systemImage: "camera") { camera = true }.disabled(model.files.count >= 6)
                 }
             } label: {
                 Image(systemName: "plus").font(.title3.weight(.medium)).frame(width: 44, height: 44)
                     .contentShape(Circle())
-            }.disabled(locked || model.files.count >= 6).accessibilityLabel("添加图片")
-        } else if model.room.channel == .workbook {
+            }.disabled(locked || (model.files.count >= 6 && model.room.channel != .cloud)).accessibilityLabel("添加附件")
+        } else {
             Button {
                 picking = true
             } label: {
                 Image(systemName: "paperclip").font(.title3).frame(width: 44, height: 44)
-            }.disabled(!model.draft.reply.isEmpty || locked).accessibilityLabel("选择 Excel 工作簿")
+            }.disabled(!model.draft.reply.isEmpty || locked || model.documents.count >= 4).accessibilityLabel("选择文件")
         }
     }
     @ViewBuilder private var settings: some View {
@@ -236,7 +275,8 @@ struct Composer: View {
     }
     private var canSend: Bool {
         !locked && model.writable && (model.room.channel.agent || model.run.isEmpty)
-            && (!model.draft.text.trimmed.isEmpty || !model.files.isEmpty)
+            && (!model.draft.text.trimmed.isEmpty || !model.files.isEmpty
+                || (model.room.channel.agent && !model.documents.isEmpty))
     }
     private var locked: Bool { model.sending || processing || !model.draft.pending.isEmpty }
 
@@ -252,6 +292,22 @@ struct Composer: View {
                         }
                     }
                 }
+            }
+            if !model.documents.isEmpty || !model.selectedTools.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(model.documents) { file in
+                            Button(file.name, systemImage: "xmark.circle") {
+                                model.documents.removeAll { $0.id == file.id }
+                            }
+                        }
+                        ForEach(model.selectedTools) { tool in
+                            Button(tool.displayTitle, systemImage: "xmark.circle") {
+                                model.selectedTools.removeAll { $0.id == tool.id }
+                            }
+                        }
+                    }.font(.caption).buttonStyle(.bordered).disabled(locked)
+                }.scrollIndicators(.hidden)
             }
             if let sheet = model.sheet {
                 Button(sheet.0, systemImage: "xmark.circle") { model.sheet = nil }.disabled(locked)
@@ -317,24 +373,23 @@ struct Composer: View {
                     }
                 }.ignoresSafeArea()
             }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(filenameExtension: "xlsx") ?? .data]) {
-                result in
-                do {
-                    let url = try result.get()
-                    guard url.pathExtension.lowercased() == "xlsx" else { throw Failure("请选择 .xlsx 工作簿。") }
-                    processing = true
-                    Task {
-                        defer { processing = false }
-                        do {
-                            let bytes = try await Task.detached {
-                                let scoped = url.startAccessingSecurityScopedResource()
-                                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                                return try Data(contentsOf: url, options: .mappedIfSafe)
-                            }.value
-                            model.sheet = (url.lastPathComponent, bytes)
-                        } catch { model.warning = error.localizedDescription }
-                    }
-                } catch { model.warning = error.localizedDescription }
+            .fileImporter(
+                isPresented: $picking, allowedContentTypes: formats.compactMap { UTType(filenameExtension: $0) }
+            ) { result in
+                guard case .success(let url) = result else { return }
+                processing = true
+                Task {
+                    defer { processing = false }
+                    do {
+                        let file = try await LocalFile.read(
+                            url, formats: formats, maxBytes: model.room.channel == .havi ? 262144 : 100_000_000)
+                        if model.room.channel == .workbook {
+                            model.sheet = (file.name, file.bytes)
+                        } else {
+                            model.documents.append(file)
+                        }
+                    } catch { model.warning = error.localizedDescription }
+                }
             }
     }
 
@@ -376,7 +431,15 @@ struct ModelOptions: View {
                         ForEach(model.models) { Text($0.display.string.or($0.id)).tag(Optional($0.id)) }
                     }
                 }
-                if model.room.channel.agent {
+                if model.room.channel == .cloud {
+                    NavigationLink {
+                        ToolSelection(model: model)
+                    } label: {
+                        LabeledContent("本次使用的扩展", value: String(model.selectedTools.count))
+                    }
+                    Toggle("快速模式", isOn: $model.fastMode)
+                }
+                if model.room.channel != .workbook {
                     let efforts =
                         model.models.first { $0.id == model.draft.model }?.supported_reasoning_efforts.items ?? []
                     if !efforts.isEmpty {
@@ -385,6 +448,8 @@ struct ModelOptions: View {
                             ForEach(efforts, id: \.effort.string) { Text($0.name.string).tag($0.effort.string) }
                         }
                     }
+                }
+                if model.room.channel.agent {
                     Section("后续消息") {
                         Picker("审批策略", selection: $model.draft.permission) {
                             Text("每次询问").tag("ask")

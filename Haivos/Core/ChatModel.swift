@@ -12,6 +12,7 @@ struct Draft: Codable {
     var reply = ""
     var model = ""
     var taskModel: String?
+    var haviFiles: [String]?
     var effort = ""
     var permission = "ask"
 
@@ -58,6 +59,20 @@ final class ChatModel {
     var requests = [JSON]()
     var queue = JSON()
     var files = [Data]()
+    var documents = [LocalFile]()
+    var selectedTools = [JSON]()
+    var fastMode = false
+    var forked: Room?
+    func fork(_ id: String) {
+        guard room.channel == .cloud, !room.id.isEmpty else { return }
+        perform { [self] in
+            let response = try await api.call(
+                "/haivos/conversations/" + room.id.escaped + "/fork", ["target_message_id": id])
+            forked = Room(
+                channel: .cloud, id: try response[dynamicMember: "id"].required(),
+                title: response.title.string.or("会话分支"), context: room.context)
+        }
+    }
     var sheet: (String, Data)? { didSet { bookID = "" } }
     var models = [JSON]()
     var before = ""
@@ -387,7 +402,15 @@ final class ChatModel {
         rows.sorted { $0.sequence.number < $1.sequence.number }.flatMap { row -> [Line] in
             let id = book ? row.message_id.string : row.id
             var lines: [Line] = []
-            if !row.content.string.isEmpty { lines.append(Line(id: id, text: row.content.string, mine: true)) }
+            if !row.content.string.isEmpty {
+                var user = Line(id: id, text: row.content.string, mine: true)
+                if !book {
+                    user.documents = row.attachment_ids.items.map {
+                        JSON(["attachment_id": $0.string, "label": "查看文本附件"])
+                    }
+                }
+                lines.append(user)
+            }
             let answer =
                 book
                 ? row.question.string.or(
@@ -461,7 +484,7 @@ final class ChatModel {
     func send() {
         perform { [self] in
             let input = draft.text.trimmed
-            guard !input.isEmpty || (room.channel.agent && !files.isEmpty) else {
+            guard !input.isEmpty || (room.channel.agent && (!files.isEmpty || !documents.isEmpty)) else {
                 throw Failure("请填写处理要求。")
             }
             if room.channel == .workbook && input.unicodeScalars.count > 4000 {
@@ -530,7 +553,22 @@ final class ChatModel {
                 var options: Fields = ["permissionMode": draft.permission]
                 if !draft.model.isEmpty { options["model"] = draft.model }
                 if !draft.effort.isEmpty { options["reasoningEffort"] = draft.effort }
-                if !files.isEmpty { options["contentParts"] = parts }
+                for file in documents {
+                    let result = try await api.sendFile(file, room: room)
+                    parts.append([
+                        "type": file.media ? "media" : "document",
+                        "attachment_id": try result[dynamicMember: "id"].required(), "label": file.name,
+                    ])
+                }
+                if !files.isEmpty || !documents.isEmpty { options["contentParts"] = parts }
+                if room.channel == .cloud {
+                    if fastMode { options["fastMode"] = true }
+                    if !selectedTools.isEmpty {
+                        options["selectedExtensions"] = selectedTools.map {
+                            ["kind": $0.kind.string, "name": $0.name.string]
+                        }
+                    }
+                }
                 let item: Fields = ["id": key, "text": input, "opts": options]
                 try record(key)
                 do { try await queueAction("append", extra: ["item": item]) } catch let failure as Failure
@@ -541,10 +579,20 @@ final class ChatModel {
                     throw failure
                 }
             } else if room.channel == .havi {
+                if draft.pending.isEmpty {
+                    var ids = [String]()
+                    for doc in documents {
+                        let result = try await api.sendFile(doc, room: room)
+                        ids.append(try result[dynamicMember: "id"].required())
+                    }
+                    draft.haviFiles = ids.isEmpty ? nil : ids
+                }
                 try record(key)
                 var body: Fields = [
                     "client_request_id": key, "content": input, "conversation_id": room.id, "model": draft.model,
                 ]
+                if let ids = draft.haviFiles { body["attachment_ids"] = ids }
+                if !draft.effort.isEmpty { body["reasoning_effort"] = draft.effort }
                 if let model = draft.taskModel { body["task_model"] = model }
                 try await api.call("/havi/messages", body)
             } else {
@@ -570,6 +618,9 @@ final class ChatModel {
         draft.text = ""
         draft.reply = ""
         files = []
+        documents = []
+        draft.haviFiles = nil
+        selectedTools = []
         sheet = nil
         bookID = ""
         save()
