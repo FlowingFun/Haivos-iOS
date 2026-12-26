@@ -36,7 +36,7 @@ struct Tools: View {
                             }
                         }
                 }
-            }.padding(.horizontal, 20).frame(maxWidth: 760)
+            }.padding(.horizontal, 20).padding(.bottom, 20).frame(maxWidth: 760)
             if !query.isEmpty && !shortcuts.contains(where: { $0.rawValue.localizedCaseInsensitiveContains(query) }) {
                 ContentUnavailableView.search(text: query)
             }
@@ -84,7 +84,7 @@ private struct ToolTile: View {
     let color: Color
     var pinned = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 11) {
             HStack {
                 Glyph(symbol: icon, color: color, size: 40)
                 Spacer()
@@ -95,7 +95,7 @@ private struct ToolTile: View {
                 Spacer()
                 Image(systemName: "chevron.right").foregroundStyle(.tertiary).font(.caption.bold())
             }
-        }.padding(15).frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(.horizontal, 15).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.mist.opacity(0.72), in: RoundedRectangle(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.quaternary, lineWidth: 0.5))
     }

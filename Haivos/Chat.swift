@@ -153,14 +153,10 @@ struct Chat: View {
                                 .font(.title3.bold())
                             if model.room.channel == .havi {
                                 Text("聊聊想法，或交给我一件需要跟进的事。").foregroundStyle(.secondary).font(.subheadline)
-                                ForEach(["规划周末行程", "整理今天的待办", "帮我比较几种方案"], id: \.self) { example in
-                                    Button(example) {
-                                        model.draft.text = example
-                                        typing = true
-                                    }
-                                    .buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(
-                                        !model.draft.text.isEmpty)
-                                }
+                                HaviSuggestions { example in
+                                    model.draft.text = example
+                                    typing = true
+                                }.disabled(!model.draft.text.isEmpty || model.sending || !model.draft.pending.isEmpty)
                             }
                         }.frame(maxWidth: .infinity).padding(.top, 48)
                     }
@@ -239,6 +235,29 @@ struct Chat: View {
                 Button("核对状态并继续") { model.retryQueue() }
             }
         }
+    }
+}
+
+private struct HaviSuggestions: View {
+    let choose: (String) -> Void
+    private let examples = [("规划周末行程", "map"), ("整理今天的待办", "checklist"), ("帮我比较几种方案", "rectangle.split.2x1")]
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(examples.indices, id: \.self) { index in
+                let item = examples[index]
+                Button {
+                    choose(item.0)
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: item.1).foregroundStyle(.secondary).frame(width: 22)
+                        Text(item.0).font(.subheadline.weight(.medium))
+                        Spacer(minLength: 4)
+                        Image(systemName: "arrow.up.left").font(.footnote).foregroundStyle(.tertiary)
+                    }.padding(.horizontal, 16).frame(minHeight: 48).background(
+                        Color.mist.opacity(0.72), in: RoundedRectangle(cornerRadius: 16))
+                }.buttonStyle(.plain)
+            }
+        }.frame(maxWidth: 295).padding(.top, 15)
     }
 }
 

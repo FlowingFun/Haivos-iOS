@@ -9,6 +9,7 @@ struct HaviHub: View {
     @State private var remove: JSON?
     @State private var name = ""
     @State private var room: Room?
+    @State private var shortcut: InventoryMode?
     @State private var busy = false
     @State private var more = [JSON]()
     @State private var cursor = ""
@@ -33,7 +34,9 @@ struct HaviHub: View {
             shortcuts
             topicsSection
         }.navigationTitle("Havi").navigationBarTitleDisplayMode(.inline)
-            .listSectionSpacing(16)
+            .contentMargins(.top, 8, for: .scrollContent)
+            .listSectionSpacing(14)
+            .navigationDestination(item: $shortcut) { Inventory(mode: $0) }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
@@ -117,10 +120,15 @@ struct HaviHub: View {
 
     @ViewBuilder private var topicsSection: some View {
         Section("话题") {
-            Button("新话题", systemImage: "plus") {
-                name = ""
-                creating = true
-            }.disabled(busy || boot.missing)
+            HStack(spacing: 10) {
+                Button("新话题", systemImage: "plus") {
+                    name = ""
+                    creating = true
+                }.disabled(busy || boot.missing)
+                Spacer()
+                Button("已归档", systemImage: "archivebox") { shortcut = .archived }
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }.buttonStyle(.borderless)
             ForEach(
                 (boot.conversations.items + more).filter { $0.kind.string == "topic" && $0.archived_at.missing }
             ) { topic in
@@ -142,7 +150,7 @@ struct HaviHub: View {
                     }
                 }.disabled(paging)
             }
-            NavigationLink("已归档") { Inventory(mode: .archived) }
+
         }
     }
 
@@ -179,9 +187,9 @@ struct HaviHub: View {
     @ViewBuilder private var shortcuts: some View {
         Section {
             HStack(spacing: 10) {
-                HaviShortcut(mode: .activity, symbol: "checklist", color: .blue)
-                HaviShortcut(mode: .results, symbol: "doc.on.doc", color: .indigo)
-                HaviShortcut(mode: .commitments, symbol: "repeat", color: .orange)
+                HaviShortcut(selection: $shortcut, mode: .activity, symbol: "checklist", color: .blue)
+                HaviShortcut(selection: $shortcut, mode: .results, symbol: "doc.on.doc", color: .indigo)
+                HaviShortcut(selection: $shortcut, mode: .commitments, symbol: "repeat", color: .orange)
             }
         }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
         Section {
@@ -233,7 +241,7 @@ struct HaviHub: View {
     }
 }
 
-enum InventoryMode: String {
+enum InventoryMode: String, Hashable {
     case activity = "活动"
     case results = "成果"
     case commitments = "长期委托"
@@ -620,18 +628,20 @@ struct Commitment: View {
 }
 
 private struct HaviShortcut: View {
+    @Binding var selection: InventoryMode?
     let mode: InventoryMode
     let symbol: String
     let color: Color
     var body: some View {
-        NavigationLink {
-            Inventory(mode: mode)
+        Button {
+            selection = mode
         } label: {
             VStack(spacing: 9) {
                 Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(color)
                 Text(mode.rawValue).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
-            }.frame(maxWidth: .infinity).padding(.vertical, 17)
+            }.frame(maxWidth: .infinity).padding(.vertical, 14)
                 .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                .contentShape(RoundedRectangle(cornerRadius: 18))
         }.buttonStyle(.plain)
     }
 }

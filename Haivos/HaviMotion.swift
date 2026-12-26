@@ -28,7 +28,7 @@ struct HaviPortrait: View {
                 Button {
                     touches += 1
                 } label: {
-                    portrait
+                    portrait.contentShape(Rectangle())
                 }
                 .accessibilityLabel("和 Havi 打招呼").buttonStyle(.plain)
                 .sensoryFeedback(.selection, trigger: touches)
@@ -114,7 +114,8 @@ private final class PortraitView: UIView {
         gleam.position = CGPoint(x: 60, y: 62)
         gleam.startPoint = CGPoint(x: 0, y: 0.5)
         gleam.endPoint = CGPoint(x: 1, y: 0.5)
-        gleam.colors = [UIColor.clear.cgColor, UIColor.white.cgColor, UIColor.clear.cgColor]
+        let edge = UIColor.white.withAlphaComponent(0).cgColor
+        gleam.colors = [edge, UIColor.white.cgColor, edge]
         gleam.setAffineTransform(CGAffineTransform(rotationAngle: -0.42))
         gleam.opacity = 0
         glass.addSublayer(gleam)
@@ -165,7 +166,7 @@ private final class PortraitView: UIView {
             eyes, "transform.translation.x",
             [(0, 0), (0.21, 0), (0.28, -2), (0.38, -2), (0.44, 0), (0.52, 2.5), (0.64, 2.5), (0.72, 0), (1, 0)], 9.4)
         animate(gleam, "position.x", [(0, -22), (0.58, -22), (0.84, 140), (1, 140)], 6.2)
-        animate(gleam, "opacity", [(0, 0), (0.58, 0), (0.7, 0.46), (0.84, 0), (1, 0)], 6.2)
+        animate(gleam, "opacity", [(0, 0), (0.58, 0), (0.7, 0.34), (0.84, 0), (1, 0)], 6.2)
     }
     func greet() {
         animate(

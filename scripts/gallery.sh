@@ -20,7 +20,7 @@ for page in home havi haviChat agent tools office preferences projects desk logi
     ready="$container/Documents/ready-$page"
     rm -f "$ready"
     SIMCTL_CHILD_GALLERY="$page" xcrun simctl launch --terminate-running-process "$device" app.haivos.ios -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
-    for n in {1..90}; do
+    for n in {1..180}; do
         if test -f "$ready"; then break; fi
         sleep 1
     done
@@ -29,9 +29,9 @@ for page in home havi haviChat agent tools office preferences projects desk logi
     if [[ "$page" = havi ]]; then
         xcrun simctl io "$device" recordVideo --codec=h264 build/screens/havi-motion.mp4 >build/movie.log 2>&1 &
         video=$!
-        sleep 2
+        sleep 4
         touch "$container/Documents/motion-start"
-        sleep 14
+        sleep 15
         kill -INT "$video" || true
         for attempt in {1..30}; do
             if ! kill -0 "$video" 2>/dev/null; then break; fi
