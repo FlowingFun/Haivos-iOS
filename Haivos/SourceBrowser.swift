@@ -1,0 +1,222 @@
+import QuickLook
+import SwiftUI
+
+struct SourceTree: View {
+    let root: String
+    @State private var query = ""
+    @State private var settled = ""
+    @State private var mode = "path"
+    @State private var sensitive = false
+    var body: some View {
+        Group {
+            if query.trimmed.isEmpty {
+                RemoteList(path: root + "/tree") { data in
+                    Section(data.root_name.string) { SourceNodes(root: root, nodes: data.entries.items) }
+                    if data.truncated.flag { Text("目录较大，仅展示部分文件。可通过搜索查找。").foregroundStyle(.secondary) }
+                }
+            } else if query.trimmed.count > 256 {
+                StatePanel(title: "搜索词过长", detail: "请缩短到 256 个字符以内。")
+            } else if query.trimmed != settled {
+                ProgressView()
+            } else {
+                RemoteList(
+                    path: root + "/search?mode=" + mode + "&case_sensitive=" + String(sensitive) + "&query="
+                        + settled.escaped
+                ) { data in
+                    if data.matches.items.isEmpty {
+                        StatePanel(title: "没有匹配项", detail: "尝试其他关键词或切换搜索范围。", symbol: "magnifyingglass")
+                    }
+                    ForEach(Array(data.matches.items.enumerated()), id: \.offset) { _, hit in
+                        NavigationLink {
+                            SourceViewer(root: root, path: hit.path.string, line: hit.line.number)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(hit.path.string).font(.subheadline.weight(.medium))
+                                if mode == "text" {
+                                    Text("\(hit.line.number)  " + hit.content.string).font(.caption.monospaced())
+                                        .foregroundStyle(.secondary).lineLimit(3)
+                                }
+                            }
+                        }
+                    }
+                    if data.truncated.flag { Text(data.reason.string.or("仅显示部分结果")).foregroundStyle(.secondary) }
+                }
+            }
+        }.navigationTitle("项目文件")
+            .searchable(text: $query, prompt: mode == "path" ? "搜索文件名" : "搜索文件内容")
+            .toolbar {
+                Menu {
+                    Picker("搜索范围", selection: $mode) {
+                        Text("文件名").tag("path")
+                        Text("文件内容").tag("text")
+                    }
+                    Toggle("区分大小写", isOn: $sensitive)
+                } label: {
+                    Label("搜索选项", systemImage: "line.3.horizontal.decrease.circle")
+                }
+            }
+            .task(id: query) {
+                do {
+                    try await Task.sleep(for: .milliseconds(350))
+                    settled = query.trimmed
+                } catch {}
+            }
+    }
+}
+
+private struct SourceNodes: View {
+    let root: String
+    let nodes: [JSON]
+    var body: some View {
+        if nodes.isEmpty { StatePanel(title: "空文件夹", detail: "", symbol: "folder") }
+        ForEach(nodes, id: \.path.string) { entry in
+            let folder = entry.kind.string == "directory"
+            NavigationLink {
+                if folder {
+                    List { SourceNodes(root: root, nodes: entry.children.items) }.navigationTitle(entry.name.string)
+                } else {
+                    SourceViewer(root: root, path: entry.path.string)
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: folder ? "folder.fill" : "doc.text").foregroundStyle(
+                        folder ? Color.orange : Color.secondary)
+                    Text(entry.name.string).lineLimit(2).truncationMode(.middle)
+                }
+            }
+        }
+    }
+}
+
+private struct SourceViewer: View {
+    let root: String
+    let path: String
+    var line = 0
+    @Environment(Session.self) private var session
+    @State private var file: SourceFile?
+    @State private var draft = ""
+    @State private var editor = false
+    @State private var discard = false
+    @State private var busy = false
+    @State private var error = ""
+    @State private var preview: URL?
+    @State private var folder: URL?
+    var changed: Bool { editor && file?.text != draft }
+    var filename: String { (path as NSString).lastPathComponent }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !error.isEmpty { Notice(error).padding(.horizontal) }
+            if let file {
+                if !file.reason.isEmpty {
+                    Text(file.reason).font(.footnote).foregroundStyle(.secondary).padding(.horizontal)
+                }
+                if editor {
+                    TextEditor(text: $draft).reading(code: true).autocorrectionDisabled().textInputAutocapitalization(
+                        .never
+                    ).disabled(busy).padding(.horizontal, 12)
+                } else if file.text.isEmpty {
+                    StatePanel(title: "空文件", detail: "", symbol: "doc")
+                } else {
+                    SourceText(text: file.text, line: line)
+                }
+            } else if !busy && !error.isEmpty {
+                Button("重新读取") { Task { await load() } }.padding(.horizontal)
+                Button("系统预览", systemImage: "eye") { Task { await openMedia() } }.padding(.horizontal)
+            }
+            if busy { ProgressView().frame(maxWidth: .infinity) }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .navigationTitle(filename).navigationBarTitleDisplayMode(.inline)
+            .navigationBarBackButtonHidden(editor)
+            .toolbar {
+                if editor {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { if changed { discard = true } else { editor = false } }.disabled(busy)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("保存") { Task { await save() } }.disabled(!changed || busy)
+                    }
+                } else if let file, file.reason.isEmpty {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("编辑") {
+                            draft = file.text
+                            editor = true
+                        }
+                    }
+                }
+            }
+            .confirmationDialog("放弃未保存的修改？", isPresented: $discard, titleVisibility: .visible) {
+                Button("放弃修改", role: .destructive) {
+                    editor = false
+                    error = ""
+                    draft = ""
+                }
+            }
+            .quickLookPreview($preview)
+            .onChange(of: preview) { if preview == nil, let folder { try? FileManager.default.removeItem(at: folder) } }
+            .task { if file == nil { await load() } }
+    }
+    func load() async {
+        guard !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let value = try await session.api.call(root + "/document?path=" + path.escaped)
+            file = try SourceFile(value, path: path)
+            error = ""
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+    func save() async {
+        guard !busy, let previous = file, changed else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let result = try await session.api.call(root + "/document", previous.save(draft), method: "PUT")
+            file = try SourceFile(result, path: path)
+            editor = false
+            error = ""
+        } catch { self.error = error.localizedDescription + " 编辑内容已保留，可复制备份。" }
+    }
+    func openMedia() async {
+        guard !busy, !filename.isEmpty, ![".", ".."].contains(filename) else { return }
+        busy = true
+        defer { busy = false }
+        let location = FileManager.default.temporaryDirectory.appendingPathComponent(identifier())
+        do {
+            let req = try session.api.request(root + "/content?path=" + path.escaped)
+            let (url, response) = try await Service.session.download(for: req)
+            try Service.validate(response)
+            try FileManager.default.createDirectory(at: location, withIntermediateDirectories: true)
+            let destination = location.appendingPathComponent(filename)
+            try FileManager.default.moveItem(at: url, to: destination)
+            try FileManager.default.setAttributes(
+                [.protectionKey: FileProtectionType.complete], ofItemAtPath: destination.path)
+            folder = location
+            preview = destination
+        } catch {
+            try? FileManager.default.removeItem(at: location)
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+private struct SourceText: View {
+    let text: String
+    let line: Int
+    var body: some View {
+        let lines = text.components(separatedBy: "\n")
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(lines.indices, id: \.self) { i in
+                        HStack(alignment: .top, spacing: 10) {
+                            Text("\(i+1)").font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(
+                                minWidth: 34, alignment: .trailing)
+                            Text(verbatim: lines[i]).reading(code: true).textSelection(.enabled)
+                        }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(i + 1 == line ? Color.yellow.opacity(0.18) : Color.clear)
+                    }
+                }.padding(.trailing)
+            }.onAppear { if line > 0 && line <= lines.count { proxy.scrollTo(line - 1, anchor: .center) } }
+        }
+    }
+}

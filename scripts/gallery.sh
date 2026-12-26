@@ -14,7 +14,7 @@ xcrun simctl status_bar "$device" override --time "9:41" --batteryLevel 100 || t
 xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimulator/Haivos.app
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 rm -f "$container/Documents/motion-start"
-for page in login home agent havi tools haviChat office preferences projects dark long haviDark; do
+for page in home havi haviChat agent tools office preferences projects desk login dark long haviDark; do
     if [[ "$page" = dark ]]; then xcrun simctl ui "$device" appearance dark; fi
     echo "Rendering $page"
     ready="$container/Documents/ready-$page"

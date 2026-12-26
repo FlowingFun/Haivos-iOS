@@ -20,6 +20,12 @@ struct QueueRow: View {
                             text = item.text.string
                             editing = true
                         }
+                        if model.room.channel == .cloud, let index = items.firstIndex(where: { $0.id == item.id }) {
+                            if index > 0 { Button("上移", systemImage: "arrow.up") { move(to: items[index - 1].id) } }
+                            if index + 1 < items.count {
+                                Button("下移", systemImage: "arrow.down") { move(to: items[index + 1].id) }
+                            }
+                        }
                         if !model.queue.paused.flag {
                             Button("暂停队列", systemImage: "pause") {
                                 model.perform { try await model.queueAction("pause") }
@@ -44,6 +50,12 @@ struct QueueRow: View {
                 }
             }.disabled(text.trimmed.isEmpty)
             Button("取消", role: .cancel) {}
+        }
+    }
+    private var items: [JSON] { model.queue.messages.items }
+    private func move(to target: String) {
+        model.perform {
+            try await model.queueAction("reorder", extra: ["id": item.id, "target_id": target])
         }
     }
     func steer() {

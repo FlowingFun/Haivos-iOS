@@ -19,33 +19,7 @@ struct HaviHub: View {
         List {
             if !error.isEmpty { Notice(error) }
             if boot.missing && error.isEmpty { ProgressView() }
-            if !boot.main_conversation_id.string.isEmpty {
-                Section {
-                    VStack(spacing: 12) {
-                        HStack(spacing: 14) {
-                            HaviPortrait(size: 86, interactive: true)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("你好，我是 Havi").font(.title3.bold())
-                                Text("有想让我跟进的事吗？").font(.subheadline).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        Button {
-                            room = Room(channel: .havi, id: boot.main_conversation_id.string, title: "Havi")
-                        } label: {
-                            HStack {
-                                Text("与 Havi 对话").font(.headline)
-                                Spacer()
-                                Image(systemName: "arrow.up.right").font(.body.bold())
-                            }.padding(.horizontal, 17).padding(.vertical, 13).background(
-                                Color.paper.opacity(0.92), in: RoundedRectangle(cornerRadius: 17))
-                        }.buttonStyle(.plain)
-                    }.padding(16).background(
-                        LinearGradient(
-                            colors: [.cyan.opacity(0.10), .indigo.opacity(0.11)], startPoint: .topLeading,
-                            endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25))
-                }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-            }
+            greeting
             let pending = boot.attention.items.filter { $0.status.string == "pending" && $0.kind.string != "memory" }
             if !pending.isEmpty {
                 Section("等待你处理") {
@@ -56,73 +30,8 @@ struct HaviHub: View {
                     }
                 }
             }
-            Section {
-                HStack(spacing: 10) {
-                    HaviShortcut(mode: .activity, symbol: "checklist", color: .blue)
-                    HaviShortcut(mode: .results, symbol: "doc.on.doc", color: .indigo)
-                    HaviShortcut(mode: .commitments, symbol: "repeat", color: .orange)
-                }
-            }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-            Section {
-                NavigationLink {
-                    OfficeHub()
-                } label: {
-                    Label("办公与交付", systemImage: "doc.richtext")
-                }
-                NavigationLink {
-                    Inventory(mode: .books)
-                } label: {
-                    Label("工作簿", systemImage: "tablecells")
-                }
-                NavigationLink {
-                    MemoryList(havi: true)
-                } label: {
-                    Label("Havi 记忆", systemImage: "brain")
-                }
-            }
-            Section("话题") {
-                Button("新话题", systemImage: "plus") { creating = true }.disabled(busy || boot.missing)
-                ForEach(
-                    (boot.conversations.items + more).filter { $0.kind.string == "topic" && $0.archived_at.missing }
-                ) { topic in
-                    NavigationLink(topic.title.string) {
-                        Chat(room: Room(channel: .havi, id: topic.id, title: topic.title.string))
-                    }
-                    .contextMenu {
-                        Button("修改名称") {
-                            name = topic.title.string
-                            rename = topic
-                        }
-                        Button("删除", role: .destructive) { remove = topic }
-                    }
-                    .swipeActions(allowsFullSwipe: false) {
-                        Button("归档") {
-                            action {
-                                try await session.api.call(
-                                    "/havi/conversations/" + topic.id.escaped + "/actions",
-                                    ["expected_version": topic.version.number, "action": "archive"])
-                            }
-                        }.tint(.brand)
-                    }
-                }
-                if !cursor.isEmpty {
-                    Button(paging ? "正在读取…" : "更多话题") {
-                        paging = true
-                        Task {
-                            defer { paging = false }
-                            do {
-                                let page = try await session.api.call(
-                                    "/havi/conversations?archived=false&before=" + cursor.escaped)
-                                let existing = Set((boot.conversations.items + more).map(\.id))
-                                more += page.topics.items.filter { !existing.contains($0.id) }
-                                cursor = page.next_before.string
-                                paged = true
-                            } catch { self.error = error.localizedDescription }
-                        }
-                    }.disabled(paging)
-                }
-                NavigationLink("已归档") { Inventory(mode: .archived) }
-            }
+            shortcuts
+            topicsSection
         }.navigationTitle("Havi").navigationBarTitleDisplayMode(.inline)
             .listSectionSpacing(16)
             .toolbar {
@@ -182,6 +91,116 @@ struct HaviHub: View {
                 }.disabled(name.trimmed.isEmpty)
                 Button("取消", role: .cancel) {}
             }.navigationDestination(item: $room) { Chat(room: $0) }
+    }
+
+    @ViewBuilder private func topicRow(_ topic: JSON) -> some View {
+        NavigationLink(topic.title.string) {
+            Chat(room: Room(channel: .havi, id: topic.id, title: topic.title.string))
+        }
+        .contextMenu {
+            Button("修改名称") {
+                name = topic.title.string
+                rename = topic
+            }
+            Button("删除", role: .destructive) { remove = topic }
+        }
+        .swipeActions(allowsFullSwipe: false) {
+            Button("归档") {
+                action {
+                    try await session.api.call(
+                        "/havi/conversations/" + topic.id.escaped + "/actions",
+                        ["expected_version": topic.version.number, "action": "archive"])
+                }
+            }.tint(.brand)
+        }
+    }
+
+    @ViewBuilder private var topicsSection: some View {
+        Section("话题") {
+            Button("新话题", systemImage: "plus") {
+                name = ""
+                creating = true
+            }.disabled(busy || boot.missing)
+            ForEach(
+                (boot.conversations.items + more).filter { $0.kind.string == "topic" && $0.archived_at.missing }
+            ) { topic in
+                topicRow(topic)
+            }
+            if !cursor.isEmpty {
+                Button(paging ? "正在读取…" : "更多话题") {
+                    paging = true
+                    Task {
+                        defer { paging = false }
+                        do {
+                            let page = try await session.api.call(
+                                "/havi/conversations?archived=false&before=" + cursor.escaped)
+                            let existing = Set((boot.conversations.items + more).map(\.id))
+                            more += page.topics.items.filter { !existing.contains($0.id) }
+                            cursor = page.next_before.string
+                            paged = true
+                        } catch { self.error = error.localizedDescription }
+                    }
+                }.disabled(paging)
+            }
+            NavigationLink("已归档") { Inventory(mode: .archived) }
+        }
+    }
+
+    @ViewBuilder private var greeting: some View {
+        if !boot.main_conversation_id.string.isEmpty {
+            Section {
+                VStack(spacing: 12) {
+                    HStack(spacing: 14) {
+                        HaviPortrait(size: 86, interactive: true)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("你好，我是 Havi").font(.title3.bold())
+                            Text("有想让我跟进的事吗？").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    Button {
+                        room = Room(channel: .havi, id: boot.main_conversation_id.string, title: "Havi")
+                    } label: {
+                        HStack {
+                            Text("与 Havi 对话").font(.headline)
+                            Spacer()
+                            Image(systemName: "arrow.up.right").font(.body.bold())
+                        }.padding(.horizontal, 17).padding(.vertical, 13).background(
+                            Color.paper.opacity(0.92), in: RoundedRectangle(cornerRadius: 17))
+                    }.buttonStyle(.plain)
+                }.padding(16).background(
+                    LinearGradient(
+                        colors: [.cyan.opacity(0.10), .indigo.opacity(0.11)], startPoint: .topLeading,
+                        endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25))
+            }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+        }
+    }
+
+    @ViewBuilder private var shortcuts: some View {
+        Section {
+            HStack(spacing: 10) {
+                HaviShortcut(mode: .activity, symbol: "checklist", color: .blue)
+                HaviShortcut(mode: .results, symbol: "doc.on.doc", color: .indigo)
+                HaviShortcut(mode: .commitments, symbol: "repeat", color: .orange)
+            }
+        }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+        Section {
+            NavigationLink {
+                OfficeHub()
+            } label: {
+                Label("办公与交付", systemImage: "doc.richtext")
+            }
+            NavigationLink {
+                Inventory(mode: .books)
+            } label: {
+                Label("工作簿", systemImage: "tablecells")
+            }
+            NavigationLink {
+                MemoryList(havi: true)
+            } label: {
+                Label("Havi 记忆", systemImage: "brain")
+            }
+        }
     }
 
     func action(_ work: @escaping () async throws -> Void) {
@@ -694,7 +713,7 @@ struct VersionHistory: View {
                     ResultPage(id: id, version: item.id, title: title, book: book)
                 } label: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("版本 \(book ? item.version.number : item.number.number)").font(.headline)
+                        Text("版本 \(book ? item.version.number : item[dynamicMember:"number"].number)").font(.headline)
                         Text(item.shortDate).font(.caption).foregroundStyle(.secondary)
                     }
                 }

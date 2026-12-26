@@ -16,6 +16,8 @@
                         }
                     case "havi", "haviDark": MainTabs(selected: 1)
                     case "haviChat": NavigationStack { Chat(room: Room(channel: .havi, id: "main", title: "Havi")) }
+                    case "desk":
+                        NavigationStack { ConversationDesk(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划")) }
                     case "office": NavigationStack { OfficeHub() }
                     case "preferences": NavigationStack { Preferences() }
                     case "projects": NavigationStack { Projects() }

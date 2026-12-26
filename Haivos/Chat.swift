@@ -84,6 +84,15 @@ struct Chat: View {
                     }
                 }
             }
+            if model.room.channel == .cloud && !model.room.id.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        ConversationDesk(room: model.room)
+                    } label: {
+                        Label("工作台", systemImage: "sidebar.right")
+                    }
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button("刷新", systemImage: "arrow.clockwise") { model.reload += 1 }
             }
