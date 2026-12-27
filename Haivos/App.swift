@@ -222,7 +222,7 @@ struct Preferences: View {
                 NavigationLink {
                     ReadingSettings()
                 } label: {
-                    Label("阅读与排版", systemImage: "textformat.size")
+                    Label("阅读与排版", systemImage: "text.alignleft")
                 }
             }
             Section("工作台") {

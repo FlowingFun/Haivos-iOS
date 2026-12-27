@@ -5,6 +5,7 @@ struct Tools: View {
     @AppStorage("pinned") var pinned = Shortcut.none
     @State private var query = ""
     @State private var replacing: Shortcut?
+    @State private var selectedTool: Shortcut?
     @Environment(\.dynamicTypeSize) private var type
     private let groups: [(String, [Shortcut])] = [
         ("常用", [.projects, .library, .schedule]),
@@ -28,8 +29,9 @@ struct Tools: View {
             } else {
                 toolGroup(("搜索结果", matches))
             }
-        }.workspacePage().navigationTitle("工具").navigationBarTitleDisplayMode(.large)
+        }.workspacePage().navigationTitle("工具").contentMargins(.top, 12, for: .scrollContent)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索工具或用途")
+            .navigationDestination(item: $selectedTool) { $0.screen }
             .sensoryFeedback(.selection, trigger: pinned)
             .confirmationDialog(
                 "要替换标签栏中的“\(pinned.rawValue)”吗？",
@@ -53,8 +55,8 @@ struct Tools: View {
         let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: type.isAccessibilitySize ? 1 : 3)
         return LazyVGrid(columns: columns, spacing: 10) {
             ForEach(groups[0].1, id: \.self) { item in
-                NavigationLink {
-                    item.screen
+                Button {
+                    selectedTool = item
                 } label: {
                     VStack(spacing: 12) {
                         Image(systemName: item.symbol).symbolVariant(.fill)

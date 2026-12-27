@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The catalog resolves day and night artwork without redrawing it on every key press.
 struct Horizon: View {
-    var fade: Color = .paper
+    var dashboard = false
     var body: some View {
         GeometryReader { bounds in
             Image("Horizon").resizable().scaledToFill()
@@ -11,8 +11,8 @@ struct Horizon: View {
                 .overlay {
                     LinearGradient(
                         stops: [
-                            .init(color: .clear, location: 0.72),
-                            .init(color: fade, location: 1),
+                            .init(color: .clear, location: dashboard ? 0.57 : 0.72),
+                            .init(color: Color.paper, location: dashboard ? 0.92 : 1),
                         ], startPoint: .top, endPoint: .bottom)
                 }
         }.accessibilityHidden(true).allowsHitTesting(false)
@@ -73,7 +73,9 @@ struct SignIn: View {
     private func artHeight(_ size: CGSize) -> CGFloat {
         if heightClass == .compact { return 0 }
         // Reserve room for the keyboard and registration field on compact phones.
-        return min(size.width * 0.88, max(114, size.height * (register ? 0.32 : 0.405)), 490)
+        return min(
+            size.width * 0.88,
+            max(72, min(size.height * (register ? 0.32 : 0.405), size.height - (register ? 380 : 305))), 490)
     }
 
     private var credentials: some View {
@@ -84,13 +86,19 @@ struct SignIn: View {
                 .padding(.bottom, 26)
             VStack(spacing: 14) {
                 input(.username, "person") {
-                    TextField("用户名", text: $user).textContentType(.username)
-                        .focused($field, equals: .username).submitLabel(.next)
-                        .onSubmit { field = .password }
+                    TextField("用户名", text: $user, prompt: Text("用户名").foregroundColor(.quiet)).textContentType(
+                        .username
+                    )
+                    .focused($field, equals: .username).submitLabel(.next)
+                    .onSubmit { field = .password }
                 }
                 input(.password, "lock") {
                     Group {
-                        if reveal { TextField("密码", text: $password) } else { SecureField("密码", text: $password) }
+                        if reveal {
+                            TextField("密码", text: $password, prompt: Text("密码").foregroundColor(.quiet))
+                        } else {
+                            SecureField("密码", text: $password, prompt: Text("密码").foregroundColor(.quiet))
+                        }
                     }.textContentType(register ? .newPassword : .password)
                         .focused($field, equals: .password).submitLabel(register ? .next : .go)
                         .onSubmit { if register { field = .invitation } else { submit() } }
@@ -104,8 +112,10 @@ struct SignIn: View {
                 }
                 if register {
                     input(.invitation, "ticket") {
-                        TextField("邀请码", text: $invitation).focused($field, equals: .invitation)
-                            .submitLabel(.go).onSubmit(submit)
+                        TextField("邀请码", text: $invitation, prompt: Text("邀请码").foregroundColor(.quiet)).focused(
+                            $field, equals: .invitation
+                        )
+                        .submitLabel(.go).onSubmit(submit)
                     }.transition(.opacity)
                 }
             }.autocorrectionDisabled().textInputAutocapitalization(.never).disabled(busy)

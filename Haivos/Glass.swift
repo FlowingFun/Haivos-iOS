@@ -12,7 +12,7 @@ extension Color {
     }
     static let ink = adaptive(0x17191f, 0xf6f7fa)
     static let subtext = adaptive(0x555f70, 0xb9c2d0)
-    static let quiet = adaptive(0x687285, 0x9aa5b5)
+    static let quiet = adaptive(0x626c7d, 0xa6afbf)
     static let ocean = adaptive(0x2259bc, 0x96baff)
     static let positive = adaptive(0x107461, 0x70d6b7)
     static let caution = adaptive(0x995316, 0xffbb80)

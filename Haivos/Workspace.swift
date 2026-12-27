@@ -213,9 +213,13 @@ struct Home: View {
     var hero: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text(Date.now, format: .dateTime.month(.defaultDigits).day().weekday(.wide))
-                    .environment(\.locale, Locale(identifier: "zh_CN"))
+                let today = Date.now
+                HStack(spacing: 8) {
+                    Text(today, format: .dateTime.month(.abbreviated).day())
+                    Text(today, format: .dateTime.weekday(.wide))
+                }.environment(\.locale, Locale(identifier: "zh_CN"))
                     .font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
+                    .accessibilityElement(children: .combine)
                 Spacer()
                 NavigationLink {
                     Directory()
@@ -234,7 +238,7 @@ struct Home: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(greeting).font(.largeTitle.bold()).tracking(-0.5).foregroundStyle(Color.ink)
-                Text("今天想做点什么？").font(.subheadline).foregroundStyle(Color.ink.opacity(0.8))
+                Text("今天想做点什么？").font(.subheadline).foregroundStyle(Color.ink.opacity(0.9))
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { quickActions }
@@ -244,7 +248,7 @@ struct Home: View {
         }.padding(.horizontal, 21).padding(.top, 3).frame(maxWidth: 790)
             .frame(maxWidth: .infinity)
             .background(alignment: .top) {
-                Horizon().frame(height: 295).padding(.top, -76)
+                Horizon(dashboard: true).frame(height: 326).padding(.top, -65)
             }
     }
 

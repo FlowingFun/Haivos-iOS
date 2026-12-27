@@ -102,7 +102,7 @@ struct MessageRow: View {
                     }.glassButton().disabled(model.sending || !model.draft.pending.isEmpty)
                 }
             }
-        }.frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
+        }.padding(.vertical, 4).frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
             .contextMenu {
                 Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text + output }
                 if !line.text.isEmpty { ShareLink(item: line.text + output) }

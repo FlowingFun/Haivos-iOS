@@ -36,6 +36,7 @@
                 var api = Service(URL(string: "https://example.invalid")!)
                 api.sample = Self.sample
                 session.demo = api
+                session.account = Account(server: api.server, user: "小林", userID: "demo", token: "preview")
                 ready = true
                 try? await Task.sleep(for: .seconds(page == "keyboard" || page.hasSuffix("Keyboard") ? 7 : 3))
                 let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
