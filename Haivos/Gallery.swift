@@ -1,6 +1,13 @@
 #if DEBUG
     import SwiftUI
 
+    private struct LaunchPreview: UIViewControllerRepresentable {
+        func makeUIViewController(context: Context) -> UIViewController {
+            UIStoryboard(name: "LaunchScreen", bundle: .main).instantiateInitialViewController()!
+        }
+        func updateUIViewController(_ view: UIViewController, context: Context) {}
+    }
+
     struct Gallery: View {
         let page: String
         @Environment(Session.self) var session
@@ -9,6 +16,7 @@
             ZStack {
                 if ready {
                     switch page {
+                    case "launch", "launchDark": LaunchPreview().ignoresSafeArea()
                     case "login", "loginDark", "loginKeyboard": SignIn()
                     case "register", "registerKeyboard": SignIn(register: true)
                     case "directory": NavigationStack { Directory() }

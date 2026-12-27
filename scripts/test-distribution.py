@@ -17,6 +17,12 @@ assert icon == Path("Haivos/Assets.xcassets/AppIcon.appiconset/AppIcon.png").rea
 assert icon.startswith(b"\x89PNG\r\n\x1a\n") and icon[12:16] == b"IHDR"
 assert struct.unpack_from(">IIBB", icon, 16) == (1024, 1024, 8, 2), "Expected a 1024px RGB icon"
 
+with ZipFile(artifact) as archive:
+    assert plistlib.loads(archive.read(info))["UILaunchStoryboardName"] == "LaunchScreen"
+    assert any("/LaunchScreen.storyboardc/" in entry for entry in archive.namelist())
+    assets = archive.read("Payload/Haivos.app/Assets.car")
+    assert all(name in assets for name in (b"LaunchBackdrop", b"LaunchMark", b"Emblem"))
+
 with tempfile.TemporaryDirectory(dir=artifact.parent) as work:
     configured = Path(work) / "configured.ipa"
     for malformed in ("", "http://example.invalid", example + "?user=test", "https://me@example.invalid"):

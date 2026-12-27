@@ -48,32 +48,37 @@ struct GlassCanvas: View {
                     let reading = context == .reading
                     let welcome = context == .welcome
                     ZStack {
-                        RadialGradient(
-                            colors: [.silver, .silver.opacity(0)], center: UnitPoint(x: 0.92, y: -0.08),
-                            startRadius: 0, endRadius: span * (reading ? 0.73 : 1.29))
-                        RadialGradient(
-                            colors: [.pearl, .pearl.opacity(0)], center: UnitPoint(x: -0.08, y: welcome ? 0.35 : 0.19),
-                            startRadius: 0, endRadius: span * 0.89)
-                        RadialGradient(
-                            colors: [.silver.opacity(0.84), .silver.opacity(0)], center: UnitPoint(x: 0.14, y: 1.16),
-                            startRadius: 0, endRadius: span * (reading ? 0.72 : 1.1))
-                        if scheme == .light && !reading {
-                            // A stationary reflection crosses the scrolling surfaces. The
-                            // system lens refracts it independently at each card edge.
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .clear, location: 0.22),
-                                    .init(color: Color.white.opacity(0.37), location: 0.39),
-                                    .init(color: Color.silver.opacity(0.25), location: 0.54),
-                                    .init(color: Color.silver.opacity(0.06), location: 0.67),
-                                    .init(color: Color.pearl.opacity(0.65), location: 0.90),
-                                ], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        if welcome {
+                            Image("LaunchBackdrop").resizable()
+                        } else {
                             RadialGradient(
-                                colors: [Color.slate.opacity(0.21), .clear],
-                                center: UnitPoint(x: 1.12, y: 0.54), startRadius: 0, endRadius: span * 0.83)
+                                colors: [.silver, .silver.opacity(0)], center: UnitPoint(x: 0.92, y: -0.08),
+                                startRadius: 0, endRadius: span * (reading ? 0.73 : 1.29))
                             RadialGradient(
-                                colors: [Color.white.opacity(0.62), .clear],
-                                center: UnitPoint(x: 0.03, y: 0.66), startRadius: 0, endRadius: span * 0.49)
+                                colors: [.pearl, .pearl.opacity(0)], center: UnitPoint(x: -0.08, y: 0.19),
+                                startRadius: 0, endRadius: span * 0.89)
+                            RadialGradient(
+                                colors: [.silver.opacity(0.84), .silver.opacity(0)],
+                                center: UnitPoint(x: 0.14, y: 1.16),
+                                startRadius: 0, endRadius: span * (reading ? 0.72 : 1.1))
+                            if scheme == .light && !reading {
+                                // A stationary reflection crosses the scrolling surfaces. The
+                                // system lens refracts it independently at each card edge.
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .clear, location: 0.22),
+                                        .init(color: Color.white.opacity(0.37), location: 0.39),
+                                        .init(color: Color.silver.opacity(0.25), location: 0.54),
+                                        .init(color: Color.silver.opacity(0.06), location: 0.67),
+                                        .init(color: Color.pearl.opacity(0.65), location: 0.90),
+                                    ], startPoint: .topLeading, endPoint: .bottomTrailing)
+                                RadialGradient(
+                                    colors: [Color.slate.opacity(0.21), .clear],
+                                    center: UnitPoint(x: 1.12, y: 0.54), startRadius: 0, endRadius: span * 0.83)
+                                RadialGradient(
+                                    colors: [Color.white.opacity(0.62), .clear],
+                                    center: UnitPoint(x: 0.03, y: 0.66), startRadius: 0, endRadius: span * 0.49)
+                            }
                         }
                         if welcome || (scheme == .light && !reading) {
                             // A single broad reflection, clipped to the canvas even on an iPad.

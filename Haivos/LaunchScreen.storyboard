@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="23504" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" launchScreen="YES" useTraitCollections="YES" useSafeAreas="YES" colorMatched="YES" initialViewController="iOS-01-E1x">
+    <device id="retina6_12" orientation="portrait" appearance="light"/>
+    <dependencies>
+        <deployment identifier="iOS"/>
+        <plugIn identifier="com.apple.InterfaceBuilder.IBCocoaTouchPlugin" version="23506"/>
+        <capability name="Named colors" minToolsVersion="9.0"/>
+        <capability name="Safe area layout guides" minToolsVersion="9.0"/>
+        <capability name="documents saved in the Xcode 8 format" minToolsVersion="8.0"/>
+    </dependencies>
+    <scenes>
+        <scene sceneID="E1s-Q2-v2G">
+            <objects>
+                <viewController id="iOS-01-E1x" sceneMemberID="viewController">
+                    <view key="view" contentMode="scaleToFill" id="V01-n4-HK1">
+                        <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                        <autoresizingMask key="autoresizingMask" widthSizable="YES" heightSizable="YES"/>
+                        <subviews>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="LaunchBackdrop" translatesAutoresizingMaskIntoConstraints="NO" id="bgV-j1-Jm3">
+                                <rect key="frame" x="0.0" y="0.0" width="393" height="852"/>
+                            </imageView>
+                            <imageView userInteractionEnabled="NO" contentMode="scaleAspectFit" image="LaunchMark" translatesAutoresizingMaskIntoConstraints="NO" id="E1m-x1-bH3">
+                                <rect key="frame" x="140.5" y="370" width="112" height="112"/>
+                            </imageView>
+                        </subviews>
+                        <viewLayoutGuide key="safeArea" id="gde-5v-rKs"/>
+                        <color key="backgroundColor" name="LaunchCanvas"/>
+                        <constraints>
+                            <constraint firstItem="bgV-j1-Jm3" firstAttribute="leading" secondItem="V01-n4-HK1" secondAttribute="leading" id="c01-12-pUe"/>
+                            <constraint firstItem="bgV-j1-Jm3" firstAttribute="top" secondItem="V01-n4-HK1" secondAttribute="top" id="c02-9z-7Wk"/>
+                            <constraint firstAttribute="trailing" secondItem="bgV-j1-Jm3" secondAttribute="trailing" id="c03-o3-pJu"/>
+                            <constraint firstAttribute="bottom" secondItem="bgV-j1-Jm3" secondAttribute="bottom" id="c04-03-M6w"/>
+                            <constraint firstItem="E1m-x1-bH3" firstAttribute="centerX" secondItem="V01-n4-HK1" secondAttribute="centerX" id="c05-i5-pXr"/>
+                            <constraint firstItem="E1m-x1-bH3" firstAttribute="centerY" secondItem="V01-n4-HK1" secondAttribute="centerY" id="c06-a6-tEn"/>
+                        </constraints>
+                    </view>
+                </viewController>
+                <placeholder placeholderIdentifier="IBFirstResponder" id="rP4-03-Rsq" userLabel="First Responder" sceneMemberID="firstResponder"/>
+            </objects>
+        </scene>
+    </scenes>
+    <resources>
+        <image name="LaunchBackdrop" width="640" height="640"/>
+        <image name="LaunchMark" width="112" height="112"/>
+        <namedColor name="LaunchCanvas">
+            <color red="0.969" green="0.965" blue="0.976" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
+        </namedColor>
+    </resources>
+</document>
