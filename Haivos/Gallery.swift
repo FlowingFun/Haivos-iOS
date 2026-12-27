@@ -10,7 +10,7 @@
                 if ready {
                     switch page {
                     case "login", "loginDark", "loginKeyboard": SignIn()
-                    case "register": SignIn(register: true)
+                    case "register", "registerKeyboard": SignIn(register: true)
                     case "directory": NavigationStack { Directory() }
                     case "reading": NavigationStack { ReadingSettings() }
                     case "devices": NavigationStack { Devices() }

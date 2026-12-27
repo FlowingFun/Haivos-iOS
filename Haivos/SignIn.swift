@@ -40,9 +40,9 @@ struct SignIn: View {
             ScrollView {
                 VStack(spacing: 0) {
                     Horizon().frame(height: artHeight(proxy.size))
-                    credentials
+                    credentials(compact: proxy.size.height < 640)
                         .frame(maxWidth: 420).padding(.horizontal, 28)
-                        .padding(.top, 10).padding(.bottom, 40)
+                        .padding(.top, 10).padding(.bottom, proxy.size.height < 640 ? 14 : 40)
                 }.frame(maxWidth: .infinity)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -61,10 +61,12 @@ struct SignIn: View {
         .onChange(of: invitation) { error = "" }
         #if DEBUG
             .task {
-                guard ProcessInfo.processInfo.environment["GALLERY"] == "loginKeyboard" else { return }
+                guard let scene = ProcessInfo.processInfo.environment["GALLERY"],
+                    scene == "loginKeyboard" || scene == "registerKeyboard"
+                else { return }
                 do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
                 user = "demo"
-                field = .password
+                field = register ? .invitation : .password
             }
         #endif
         .sensoryFeedback(.error, trigger: error) { _, next in !next.isEmpty }
@@ -75,16 +77,16 @@ struct SignIn: View {
         // Reserve room for the keyboard and registration field on compact phones.
         return min(
             size.width * 0.88,
-            max(72, min(size.height * (register ? 0.32 : 0.405), size.height - (register ? 380 : 305))), 490)
+            max(74, min(size.height * (register ? 0.32 : 0.405), size.height - (register ? 414 : 350))), 490)
     }
 
-    private var credentials: some View {
+    private func credentials(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(register ? "创建 Haivos 账号" : "登录 Haivos")
-                .font(.largeTitle.bold()).tracking(-0.9).foregroundStyle(Color.ink)
+                .font(compact ? .title.bold() : .largeTitle.bold()).tracking(-0.9).foregroundStyle(Color.ink)
                 .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 26)
-            VStack(spacing: 14) {
+                .padding(.bottom, compact ? 14 : 26)
+            VStack(spacing: compact ? 10 : 14) {
                 input(.username, "person") {
                     TextField("用户名", text: $user, prompt: Text("用户名").foregroundColor(.quiet)).textContentType(
                         .username
@@ -127,7 +129,7 @@ struct SignIn: View {
                     if !busy { Image(systemName: "arrow.right").font(.body.weight(.semibold)) }
                 }.frame(maxWidth: .infinity, minHeight: 43).foregroundStyle(Color.paper)
             }.glassButton(primary: true).buttonBorderShape(.capsule)
-                .tint(Color.ink).controlSize(.regular).disabled(busy).padding(.top, 24)
+                .tint(Color.ink).controlSize(.regular).disabled(busy).padding(.top, compact ? 16 : 24)
                 .accessibilityIdentifier("authenticate")
             Button {
                 field = nil
@@ -137,7 +139,7 @@ struct SignIn: View {
                     Text(register ? "已有账号？" : "还没有账号？").foregroundStyle(Color.subtext)
                     Text(register ? "返回登录" : "使用邀请码注册").fontWeight(.semibold).foregroundStyle(Color.ocean)
                 }.font(.subheadline).frame(maxWidth: .infinity, minHeight: 48)
-            }.disabled(busy).padding(.top, 12)
+            }.disabled(busy).padding(.top, compact ? 5 : 12)
         }
     }
 
