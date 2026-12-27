@@ -123,7 +123,7 @@ private struct MatterPage: View {
     @State private var removing: JSON?
     var path: String { "/assistant/matters/" + row.id.escaped }
     var body: some View {
-        List {
+        GlassList {
             Notice(error)
             if busy { ProgressView() }
             Section("关联会话") {
@@ -171,7 +171,7 @@ private struct MatterPage: View {
                     Button("放弃草稿", role: .cancel) { draft = JSON() }
                 }
             }
-        }.workspacePage().navigationTitle(row.title.string).disabled(busy).task { await load() }.refreshable {
+        }.navigationTitle(row.title.string).disabled(busy).task { await load() }.refreshable {
             await load()
         }
         .alert(

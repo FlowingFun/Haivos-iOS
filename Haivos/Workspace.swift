@@ -17,7 +17,7 @@ struct Home: View {
     var active: Int { index.running.count }
     var body: some View {
         dashboard.scrollDismissesKeyboard(.interactively)
-            .background(Color.paper.ignoresSafeArea())
+            .background { GlassCanvas() }
             .safeAreaInset(edge: .bottom, spacing: 0) { dock }
             .refreshable { await load() }
             .sensoryFeedback(.selection, trigger: filter)
@@ -80,7 +80,7 @@ struct Home: View {
                     Projects(creating: true)
                 } label: {
                     Image(systemName: "plus").font(.body.weight(.medium)).frame(width: 44, height: 44)
-                }.accessibilityLabel("新建项目")
+                }.buttonStyle(GlassTile(radius: 22)).padding(.trailing, 9).accessibilityLabel("新建项目")
                 NavigationLink {
                     Projects()
                 } label: {
@@ -93,8 +93,7 @@ struct Home: View {
                 } label: {
                     Label("创建第一个项目", systemImage: "folder.badge.plus")
                         .frame(maxWidth: .infinity, minHeight: 58)
-                        .background(Color.panel, in: RoundedRectangle(cornerRadius: 18))
-                }
+                }.buttonStyle(GlassTile(radius: 20))
             } else {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 11) {
@@ -107,11 +106,12 @@ struct Home: View {
                                 }
                             } label: {
                                 ProjectCover(item: item, count: index.countByProject[item.id, default: 0])
-                            }.buttonStyle(GlassPress())
+                            }.buttonStyle(GlassTile(radius: 21))
                                 .containerRelativeFrame(.horizontal, count: projects.count == 1 ? 1 : 2, spacing: 11)
                         }
                     }.scrollTargetLayout()
                 }.scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden)
+                    .contentMargins(.vertical, 9, for: .scrollContent).padding(.vertical, -9)
             }
         }.padding(.top, 17)
     }
@@ -137,7 +137,7 @@ struct Home: View {
                             Text(filter ? "显示全部" : "\(active) 个执行中")
                         }.font(.caption.weight(.medium)).foregroundStyle(Color.positive)
                             .padding(.horizontal, 9).padding(.vertical, 6)
-                            .background(Color.positive.opacity(0.08), in: Capsule())
+                            .glassPanel(16, interactive: true, tint: Color.positive.opacity(0.1))
                             .frame(minHeight: 44)
                     }
                 }
@@ -225,16 +225,16 @@ struct Home: View {
                     Directory()
                 } label: {
                     Image(systemName: "magnifyingglass").font(.body.weight(.medium)).frame(width: 44, height: 44)
-                }.accessibilityLabel("搜索会话")
+                }.buttonStyle(GlassTile(radius: 22)).accessibilityLabel("搜索会话")
                 NavigationLink {
                     Preferences()
                 } label: {
                     if let user = session.account?.user {
-                        Monogram(user: user, size: 36)
+                        Monogram(user: user, size: 34).padding(5)
                     } else {
                         Image(systemName: "person.crop.circle").font(.title2)
                     }
-                }.frame(width: 44, height: 44).accessibilityLabel("设置")
+                }.buttonStyle(GlassTile(radius: 22)).frame(width: 44, height: 44).accessibilityLabel("设置")
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(greeting).font(.largeTitle.bold()).tracking(-0.5).foregroundStyle(Color.ink)
@@ -247,9 +247,6 @@ struct Home: View {
                 .padding(.top, 5)
         }.padding(.horizontal, 21).padding(.top, 3).frame(maxWidth: 790)
             .frame(maxWidth: .infinity)
-            .background(alignment: .top) {
-                HeaderLight().padding(.top, -80).padding(.bottom, -48)
-            }
     }
 
     @ViewBuilder private var quickActions: some View {
@@ -316,7 +313,11 @@ private struct ProjectCover: View {
             )
             .font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
         }.padding(.horizontal, 16).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
-            .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(
+                LinearGradient(
+                    colors: [tint.opacity(0.14), tint.opacity(0.025)], startPoint: .topLeading,
+                    endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 21, style: .continuous)
+            )
             .accessibilityElement(children: .combine)
     }
 }
@@ -365,7 +366,7 @@ struct Directory: View {
     var projectTitle: String { updatedName.or(title) }
     var channel: Channel { device.isEmpty ? .cloud : .computer(device) }
     var body: some View {
-        List {
+        GlassList {
             if !error.isEmpty { Notice(error) }
             if !device.isEmpty && !project.isEmpty { BranchPicker(device: device, project: project) }
             if device.isEmpty {
@@ -423,7 +424,7 @@ struct Directory: View {
                     query: query.trimmed,
                     allowed: project.isEmpty ? nil : Set(rows.filter { $0.project_id.string == project }.map(\.id)))
             }
-        }.workspacePage().navigationTitle(projectTitle).searchable(
+        }.navigationTitle(projectTitle).searchable(
             text: $query, prompt: device.isEmpty ? "搜索标题、项目或消息内容" : "搜索会话或项目"
         )
         .toolbar {
@@ -496,7 +497,7 @@ struct Projects: View {
     @State private var query = ""
     @State private var busy = false
     var body: some View {
-        List {
+        GlassList {
             if !error.isEmpty { Notice(error) }
             if busy { ProgressView() }
             Button {
@@ -544,7 +545,7 @@ struct Projects: View {
                     ContentUnavailableView.search(text: query)
                 }
             }
-        }.workspacePage().navigationTitle("项目").searchable(text: $query, prompt: "搜索项目")
+        }.navigationTitle("项目").searchable(text: $query, prompt: "搜索项目")
             .toolbar { Button("新建", systemImage: "plus") { creating = true }.disabled(busy) }
             .sheet(isPresented: $importing, onDismiss: { Task { await load() } }) { ImportRepository() }
             .alert("新建云端项目", isPresented: $creating) {

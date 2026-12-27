@@ -17,7 +17,7 @@ struct ProjectSettings: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 if !error.isEmpty { Notice(error) }
                 if busy { ProgressView() }
                 if let initial {
@@ -52,7 +52,7 @@ struct ProjectSettings: View {
                 } else if !busy {
                     Button("重新加载") { Task { await load() } }
                 }
-            }.workspacePage().navigationTitle("项目设置").navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle("项目设置").navigationBarTitleDisplayMode(.inline)
                 .disabled(busy).interactiveDismissDisabled(busy)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(busy) }

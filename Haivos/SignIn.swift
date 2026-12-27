@@ -34,11 +34,7 @@ struct SignIn: View {
             .scrollDismissesKeyboard(.interactively)
             .scrollIndicators(.hidden)
         }
-        .background {
-            Color.paper.overlay(alignment: .top) {
-                HeaderLight().frame(maxHeight: 460)
-            }.ignoresSafeArea()
-        }
+        .background { GlassCanvas(context: .welcome) }
         .onChange(of: register) {
             error = ""
             invitation = ""
@@ -119,11 +115,11 @@ struct SignIn: View {
             if !error.isEmpty { Notice(error).padding(.top, 12) }
             Button(action: submit) {
                 HStack(spacing: 10) {
-                    if busy { ProgressView().tint(Color.paper) }
+                    if busy { ProgressView().tint(.white) }
                     Text(register ? "注册并登录" : "登录").font(.headline)
-                }.frame(maxWidth: .infinity, minHeight: 43).foregroundStyle(Color.paper)
-            }.glassButton(primary: true).buttonBorderShape(.capsule)
-                .tint(Color.ink).controlSize(.regular).disabled(busy).padding(.top, compact ? 16 : 24)
+                }.frame(maxWidth: .infinity, minHeight: 56)
+            }.buttonStyle(GlassTile(radius: 28, prominent: true))
+                .disabled(busy).padding(.top, compact ? 16 : 24)
                 .accessibilityIdentifier("authenticate")
             Button {
                 field = nil
@@ -139,14 +135,16 @@ struct SignIn: View {
 
     private func input<Content: View>(_ key: Field, _ icon: String, @ViewBuilder content: () -> Content) -> some View {
         let selected = field == key
-        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
         return HStack(spacing: 13) {
             Image(systemName: icon).font(.body.weight(.medium)).frame(width: 22)
                 .foregroundStyle(selected ? Color.ocean : Color.subtext).accessibilityHidden(true)
             content()
         }.foregroundStyle(Color.ink).padding(.leading, 17).padding(.trailing, key == .password ? 7 : 17)
-            .frame(minHeight: 58).background(selected ? Color.paper : Color.panel, in: shape)
-            .overlay(shape.strokeBorder(selected ? Color.ocean : Color.line, lineWidth: selected ? 1.4 : 0.6))
+            .frame(minHeight: 58)
+            .glassPanel(21, tint: selected ? Color.ocean.opacity(0.08) : .clear)
+            .overlay(shape.strokeBorder(selected ? Color.ocean : .clear, lineWidth: 1.5).allowsHitTesting(false))
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
             .contentShape(shape).onTapGesture { field = key }
     }
 

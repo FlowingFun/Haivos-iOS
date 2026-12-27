@@ -24,99 +24,213 @@ extension Color {
     static let line = adaptive(0xdfe4ec, 0x353943)
     static let canvas = adaptive(0xf2f4f8, 0x101114)
     static let sheetSurface = adaptive(0xffffff, 0x1b1d22)
-    static let sky = adaptive(0xdbeafe, 0x18253b)
     static let apricot = adaptive(0xb74917, 0xffa073)
 }
 
-// Keep the system's material and interaction on iOS 26. Older devices get
-// a translucent surface with the same geometry and a spring on release.
+/// A fixed light source gives the controls something to refract as the content scrolls.
+/// Text-heavy screens keep a neutral reading area between the top and bottom bars.
+struct GlassCanvas: View {
+    enum Context { case workspace, welcome, reading }
+    var context: Context = .workspace
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        ZStack {
+            if context == .reading { Color.paper } else { Color.canvas }
+            if !solid && contrast != .increased {
+                GeometryReader { proxy in
+                    let span = min(proxy.size.width, 720)
+                    let top: CGFloat = context == .reading ? 0.18 : context == .welcome ? 0.65 : 0.45
+                    let height = min(proxy.size.height * top, 620)
+                    ZStack {
+                        LinearGradient(
+                            colors: [
+                                .adaptive(0xbce8fe, 0x113648), .adaptive(0xc7dafe, 0x182e50),
+                                .adaptive(0xddd6ff, 0x302650),
+                            ],
+                            startPoint: .topLeading, endPoint: .bottomTrailing)
+                        RadialGradient(
+                            stops: [
+                                .init(color: Color.paper.opacity(0.08), location: 0.4),
+                                .init(color: Color.paper.opacity(0.34), location: 0.82),
+                                .init(color: Color.paper.opacity(0.04), location: 0.86),
+                                .init(color: Color.paper.opacity(0.25), location: 1),
+                            ], center: UnitPoint(x: 0.94, y: -0.2), startRadius: 0, endRadius: span * 1.08)
+                    }
+                    .frame(height: height)
+                    .mask(
+                        LinearGradient(
+                            colors: [.black, .black.opacity(0.77), .clear], startPoint: .top, endPoint: .bottom)
+                    )
+                    .opacity(context == .welcome ? 1 : context == .reading ? 0.45 : 0.78)
+
+                    LinearGradient(
+                        colors: [
+                            .adaptive(0xc8dcff, 0x132843), .adaptive(0xd1f0fc, 0x143443), .adaptive(0xe3dfff, 0x252341),
+                        ],
+                        startPoint: .leading, endPoint: .trailing
+                    )
+                    .frame(height: min(350, proxy.size.height * 0.35))
+                    .mask(LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom))
+                    .opacity(context == .reading ? 0.62 : 0.87)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+        }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+// Keep a constant hit area. Only the optical surface follows the press.
 private struct GlassPanel: ViewModifier {
-    var radius: CGFloat
-    var interactive: Bool
+    let radius: CGFloat
+    let interactive: Bool
+    let tint: Color
+    let pressed: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.accessibilityReduceTransparency) private var solid
-    @ViewBuilder func body(content: Content) -> some View {
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        if solid {
-            content.background(Color.panel, in: shape)
-                .overlay(shape.strokeBorder(Color.ink.opacity(0.13), lineWidth: 0.8).allowsHitTesting(false))
-        } else if #available(iOS 26.0, *) {
-            if interactive && !reduced {
-                content.glassEffect(.regular.interactive(), in: shape)
-            } else {
-                content.glassEffect(.regular, in: shape)
+        let opaque = solid || contrast == .increased
+        return
+            content
+            .background {
+                if opaque {
+                    shape.fill(Color.sheetSurface)
+                } else {
+                    material(shape)
+                        .overlay {
+                            shape.fill(
+                                LinearGradient(
+                                    colors: [
+                                        .white.opacity(pressed ? 0.34 : scheme == .dark ? 0.10 : 0.27),
+                                        tint, .clear, tint.opacity(0.55),
+                                    ],
+                                    startPoint: .topLeading, endPoint: .bottomTrailing))
+                        }
+                        .shadow(
+                            color: Color.adaptive(0x173467, 0x000000).opacity(scheme == .dark ? 0.24 : 0.105),
+                            radius: pressed ? 3 : 9, y: pressed ? 1 : 4)
+                }
             }
-        } else {
-            content.background(.regularMaterial, in: shape)
-                .overlay(
+            .overlay {
+                if opaque {
+                    shape.strokeBorder(Color.ink.opacity(0.38), lineWidth: 1).allowsHitTesting(false)
+                } else {
                     shape.strokeBorder(
                         LinearGradient(
-                            colors: [Color.white.opacity(0.63), Color.ink.opacity(0.08)], startPoint: .topLeading,
-                            endPoint: .bottomTrailing), lineWidth: 0.8
-                    ).allowsHitTesting(false)
-                )
-                .shadow(color: .black.opacity(0.065), radius: 8, y: 3)
+                            colors: [.white, .white.opacity(0.52), Color.ink.opacity(0.085), .white.opacity(0.78)],
+                            startPoint: pressed ? .topTrailing : .topLeading,
+                            endPoint: pressed ? .bottomLeading : .bottomTrailing
+                        ), lineWidth: pressed ? 1.65 : 1
+                    ).opacity(scheme == .dark && !pressed ? 0.46 : 0.94).allowsHitTesting(false)
+                }
+            }
+    }
+
+    @ViewBuilder private func material(_ shape: RoundedRectangle) -> some View {
+        if #available(iOS 26.0, *) {
+            if interactive && !reduced {
+                Color.clear.glassEffect(.regular.interactive(), in: shape)
+            } else {
+                Color.clear.glassEffect(.regular, in: shape)
+            }
+        } else {
+            shape.fill(.thinMaterial)
         }
     }
 }
 
 extension View {
-    func glassPanel(_ radius: CGFloat = 22, interactive: Bool = false) -> some View {
-        modifier(GlassPanel(radius: radius, interactive: interactive))
+    func glassPanel(_ radius: CGFloat = 22, interactive: Bool = false, tint: Color = .clear, pressed: Bool = false)
+        -> some View
+    {
+        modifier(GlassPanel(radius: radius, interactive: interactive, tint: tint, pressed: pressed))
     }
 
     @ViewBuilder func glassButton(primary: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
             if primary { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.glass) }
         } else {
-            if primary {
-                self.buttonStyle(.borderedProminent)
-            } else {
-                self.buttonStyle(GlassTile(radius: 100, padded: true))
-            }
+            self.buttonStyle(GlassTile(radius: 100, padded: true, prominent: primary))
         }
     }
 }
 
-// Rows and small controls stay visually quiet at rest. The pressed surface
-// follows the label bounds, without changing the row's layout or hit testing.
+/// Row buttons share a transient lens, so a long list has no per-row backdrop filters at rest.
 struct GlassPress: ButtonStyle {
     var radius: CGFloat = 16
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && enabled
-        configuration.label
+        let color = configuration.role == .destructive ? Color.issue : Color.ocean
+        return configuration.label
             .foregroundStyle(configuration.role == .destructive ? Color.issue : Color.ink)
             .contentShape(Rectangle())
             .background {
                 if pressed {
-                    Color.clear.glassPanel(radius, interactive: true)
+                    Color.clear.glassPanel(radius, interactive: true, tint: color.opacity(0.16), pressed: true)
                         .padding(.horizontal, -5).padding(.vertical, -4)
                         .allowsHitTesting(false).transition(.opacity)
                 }
             }
             .opacity(enabled ? 1 : 0.44)
-            .scaleEffect(reduced || !pressed ? 1 : 0.968)
-            .animation(reduced ? nil : .snappy(duration: pressed ? 0.1 : 0.28, extraBounce: 0.12), value: pressed)
+            .scaleEffect(reduced || !pressed ? 1 : 0.964)
+            .animation(reduced ? nil : (pressed ? .easeOut(duration: 0.06) : .bouncy(duration: 0.34)), value: pressed)
     }
 }
 
+/// Persistent controls. The colored lens uses the same material and a high-contrast foreground.
 struct GlassTile: ButtonStyle {
     var radius: CGFloat = 20
     var padded = false
+    var prominent = false
+    var tint: Color = .clear
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+    @AppStorage("accent") private var accent = "默认"
+
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .foregroundStyle(configuration.role == .destructive ? Color.issue : Color.ink)
+        let pressed = configuration.isPressed && enabled
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let color = configuration.role == .destructive ? Color.issue : Color.ink
+        return configuration.label
+            .foregroundStyle(prominent ? Color.white : color)
             .padding(.horizontal, padded ? 13 : 0)
             .padding(.vertical, padded ? 8 : 0)
-            .contentShape(RoundedRectangle(cornerRadius: radius))
-            .glassPanel(radius, interactive: enabled)
+            .contentShape(shape)
+            .background {
+                if prominent {
+                    let dye = Palette.fill(accent)
+                    if solid || contrast == .increased {
+                        shape.fill(Color(red: 0.09, green: 0.24, blue: 0.53))
+                    } else {
+                        shape.fill(
+                            LinearGradient(
+                                colors: [dye.opacity(0.78), dye, dye.opacity(0.87)],
+                                startPoint: .topLeading, endPoint: .bottomTrailing))
+                        shape.fill(
+                            LinearGradient(
+                                colors: [
+                                    .white.opacity(pressed ? 0.3 : 0.14), .black.opacity(0.08), .black.opacity(0.13),
+                                    .white.opacity(0.08),
+                                ],
+                                startPoint: .top, endPoint: .bottom))
+                    }
+                }
+            }
+            .glassPanel(
+                radius, interactive: enabled, tint: pressed ? Color.ocean.opacity(0.20) : tint, pressed: pressed
+            )
             .opacity(enabled ? 1 : 0.48)
-            .scaleEffect(reduced || !configuration.isPressed ? 1 : 0.975)
-            .animation(reduced ? nil : .snappy(duration: 0.23), value: configuration.isPressed)
+            .scaleEffect(reduced || !pressed ? 1 : 0.966)
+            .animation(reduced ? nil : (pressed ? .easeOut(duration: 0.075) : .bouncy(duration: 0.36)), value: pressed)
     }
 }
 

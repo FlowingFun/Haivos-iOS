@@ -16,7 +16,7 @@ struct MemoryList: View {
     @State private var version = 0
     private var suffix: String { scope.isEmpty ? "" : "?project_id=" + scope.escaped }
     var body: some View {
-        List {
+        GlassList {
             if !havi {
                 Picker("范围", selection: $scope) {
                     Text("用户记忆").tag("")
@@ -100,7 +100,7 @@ struct MemoryList: View {
                     }
                 }
             }
-        }.workspacePage().navigationTitle(havi ? "Havi 记忆" : "记忆管理").searchable(text: $query)
+        }.navigationTitle(havi ? "Havi 记忆" : "记忆管理").searchable(text: $query)
             .toolbar { if havi { Button("添加", systemImage: "plus") { editing = JSON() } } }
             .task { if !havi { projects = (try? await session.api.call("/haivos/projects").rows()) ?? [] } }
             .task(id: scope) {
@@ -171,12 +171,12 @@ private struct MemoryEditor: View {
     @State private var key = identifier()
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 TextField("标题", text: $title)
                 TextField("一句话说明", text: $detail)
                 TextField("记忆内容", text: $bodyText, axis: .vertical).lineLimit(5...18)
                 Notice(error)
-            }.workspacePage().navigationTitle(item.missing ? "添加记忆" : "修改记忆").navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle(item.missing ? "添加记忆" : "修改记忆").navigationBarTitleDisplayMode(.inline)
                 .onAppear {
                     let doc = havi ? item.spec : item
                     title = doc.title.string

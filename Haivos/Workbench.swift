@@ -3,7 +3,7 @@ import SwiftUI
 struct ConversationDesk: View {
     let room: Room
     var body: some View {
-        List {
+        GlassList {
             PageHeading(title: room.title.or("当前会话"), detail: room.context, symbol: "text.bubble")
             Section("执行") {
                 entry("执行目标", "target", .apricot) { Mission(path: room.desk + "/goal") }
@@ -29,7 +29,7 @@ struct ConversationDesk: View {
                     }.navigationTitle("工作目录")
                 }
             }
-        }.workspacePage().navigationTitle("会话工作台").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("会话工作台").navigationBarTitleDisplayMode(.inline)
     }
     func entry<Destination: View>(
         _ title: String, _ symbol: String, _ color: Color, @ViewBuilder destination: () -> Destination

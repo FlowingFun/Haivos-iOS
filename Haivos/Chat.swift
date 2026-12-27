@@ -38,7 +38,7 @@ struct Chat: View {
             transcript
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .background(Color.paper.ignoresSafeArea())
+            .background { GlassCanvas(context: .reading) }
             .safeAreaInset(edge: .bottom, spacing: 0) { composerDock }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
@@ -278,7 +278,7 @@ private struct HaviSuggestions: View {
                 }.buttonStyle(GlassPress())
                 if index < examples.count - 1 { Divider().padding(.leading, 52) }
             }
-        }.surface(22).frame(maxWidth: 330).padding(.top, 11)
+        }.glassPanel(22).frame(maxWidth: 330).padding(.top, 11)
     }
 }
 
@@ -432,15 +432,9 @@ struct Composer: View {
             }
         }.padding(.horizontal, compact ? 6 : 10).padding(.vertical, compact ? 4 : 9)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: compact)
-            .background(Color.sheetSurface.opacity(0.82), in: RoundedRectangle(cornerRadius: compact ? 30 : 26))
-            .glassPanel(compact ? 30 : 26)
-            .overlay(
-                RoundedRectangle(cornerRadius: compact ? 30 : 26).strokeBorder(Color.line.opacity(0.8), lineWidth: 0.7)
-                    .allowsHitTesting(false)
-            )
+            .glassPanel(compact ? 30 : 26, tint: Color.ocean.opacity(typing.wrappedValue ? 0.085 : 0.05))
             .buttonStyle(GlassPress(radius: 22))
             .frame(maxWidth: 760).padding(.horizontal, 16).padding(.vertical, 7)
-            .background(LinearGradient(colors: [.paper.opacity(0), .paper], startPoint: .top, endPoint: .bottom))
             .sensoryFeedback(.selection, trigger: model.files.count)
             .photosPicker(
                 isPresented: $picker, selection: $photos, maxSelectionCount: max(1, 6 - model.files.count),
@@ -517,7 +511,7 @@ struct ModelOptions: View {
     }
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 if !error.isEmpty { Notice(error) }
                 Section("选择模型") {
                     Picker("模型", selection: $model.draft.model) {
@@ -571,7 +565,7 @@ struct ModelOptions: View {
                         if model.draft.permission == "bypass" { Notice("工具可以直接执行操作。只在可信环境中使用。") }
                     }
                 }
-            }.workspacePage().searchable(text: $search, prompt: "查找模型或提供商").navigationTitle("执行选项")
+            }.searchable(text: $search, prompt: "查找模型或提供商").navigationTitle("执行选项")
                 .navigationBarTitleDisplayMode(
                     .inline
                 )

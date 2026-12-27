@@ -73,7 +73,7 @@ private struct SourceNodes: View {
             let folder = entry.kind.string == "directory"
             NavigationLink {
                 if folder {
-                    List { SourceNodes(root: root, nodes: entry.children.items) }.workspacePage().navigationTitle(
+                    GlassList { SourceNodes(root: root, nodes: entry.children.items) }.navigationTitle(
                         entry.name.string)
                 } else {
                     SourceViewer(root: root, path: entry.path.string)
@@ -216,7 +216,7 @@ private struct SourceText: View {
                             .background(i + 1 == line ? Color.yellow.opacity(0.18) : Color.clear)
                     }
                 }.padding(.trailing)
-            }.onAppear { if line > 0 && line <= lines.count { proxy.scrollTo(line - 1, anchor: .center) } }
+            }.background { GlassCanvas(context: .reading) }.onAppear { if line > 0 && line <= lines.count { proxy.scrollTo(line - 1, anchor: .center) } }
         }
     }
 }

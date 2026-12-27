@@ -15,7 +15,7 @@ struct ProfilePage: View {
     @State private var usageError = ""
     var body: some View {
         let fallbackName = session.account?.user ?? "我"
-        Form {
+        GlassForm {
             Section {
                 PhotosPicker(selection: $photo, matching: .images) {
                     HStack {
@@ -62,7 +62,7 @@ struct ProfilePage: View {
                     LabeledContent("活跃天数", value: String(usage.active_days.number))
                 }
             }
-        }.workspacePage().navigationTitle("个人资料与用量").task { await profile() }
+        }.navigationTitle("个人资料与用量").task { await profile() }
             .task(id: days) {
                 usage = JSON()
                 usageError = ""
@@ -185,7 +185,7 @@ struct ExtensionCatalog: View {
                 Text("技能").tag(0)
                 Text("MCP").tag(1)
                 Text("插件").tag(2)
-            }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 8).background(Color.canvas).disabled(
+            }.pickerStyle(.segmented).padding(5).glassPanel(22).padding(.horizontal, 20).padding(.vertical, 8).disabled(
                 busy)
         }.navigationTitle("扩展").searchable(text: $query)
         .onChange(of: selection) {

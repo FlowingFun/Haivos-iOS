@@ -19,7 +19,7 @@ struct Tools: View {
     }
 
     var body: some View {
-        List {
+        GlassList {
             if matches.isEmpty {
                 ContentUnavailableView.search(text: query).coverRow()
             } else if query.trimmed.isEmpty {
@@ -29,7 +29,7 @@ struct Tools: View {
             } else {
                 toolGroup(("搜索结果", matches))
             }
-        }.workspacePage().navigationTitle("工具").contentMargins(.top, 12, for: .scrollContent)
+        }.navigationTitle("工具").contentMargins(.top, 12, for: .scrollContent)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索工具或用途")
             .navigationDestination(item: $selectedTool) { $0.screen }
             .sensoryFeedback(.selection, trigger: pinned)
@@ -63,11 +63,10 @@ struct Tools: View {
                             .font(.title2.weight(.medium)).foregroundStyle(item.tone)
                         Text(item.rawValue).font(.subheadline.weight(.semibold))
                     }.frame(maxWidth: .infinity, minHeight: 88).padding(.vertical, 5)
-                        .background(item.tone.opacity(0.09), in: RoundedRectangle(cornerRadius: 20))
                         .overlay(alignment: .topTrailing) { pin(item).padding(8) }
-                }.buttonStyle(GlassPress()).contextMenu { toggle(item) }
+                }.buttonStyle(GlassTile(radius: 22, tint: item.tone.opacity(0.13))).contextMenu { toggle(item) }
             }
-        }.coverRow()
+        }.padding(.vertical, 10).coverRow()
     }
 
     private func toolGroup(_ group: (String, [Shortcut])) -> some View {
@@ -133,7 +132,7 @@ struct Devices: View {
     @State private var confirm: JSON?
     @State private var paired = false
     var body: some View {
-        List {
+        GlassList {
             Section("我的电脑") {
                 ForEach(rows) { device in
                     NavigationLink {
@@ -162,7 +161,7 @@ struct Devices: View {
             }
             if busy { ProgressView() }
             if !error.isEmpty { Notice(error) }
-        }.workspacePage().navigationTitle("电脑会话").task { await update() }.refreshable { await update() }
+        }.navigationTitle("电脑会话").task { await update() }.refreshable { await update() }
             .confirmationDialog(
                 "解除与“\(confirm?.name.string ?? "")”的绑定？",
                 isPresented: .init(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
@@ -200,7 +199,7 @@ struct DeviceSpace: View {
     @State private var target: Room?
     @State private var busy = false
     var body: some View {
-        List {
+        GlassList {
             if !error.isEmpty { Notice(error) }
             if busy { ProgressView() }
             PageHeading(title: device.name.string, detail: "已连接的电脑", symbol: "desktopcomputer", color: .positive)
@@ -219,7 +218,7 @@ struct DeviceSpace: View {
                 NavigationLink("知识库") { Management(kind: .library, device: device.id) }
                 NavigationLink("定时任务") { Management(kind: .schedule, device: device.id) }
             }
-        }.workspacePage().navigationTitle(device.name.string).task { await load() }.refreshable { await load() }
+        }.navigationTitle(device.name.string).task { await load() }.refreshable { await load() }
             .navigationDestination(item: $target) { Chat(room: $0) }
             .alert("新建电脑项目", isPresented: $create) {
                 TextField("项目名", text: $name)
@@ -285,7 +284,7 @@ struct Management: View {
     @State private var loading = true
     var manager: Manager { Manager(api: session.api, device: device) }
     var body: some View {
-        List {
+        GlassList {
             if !error.isEmpty { Notice(error) }
             Picker("状态", selection: $archived) {
                 Text("当前").tag(false)
@@ -324,7 +323,7 @@ struct Management: View {
                     }
                 }
             }
-        }.workspacePage().navigationTitle(kind.rawValue).searchable(text: $query)
+        }.navigationTitle(kind.rawValue).searchable(text: $query)
             .toolbar { Button("新建", systemImage: "plus") { creating = true } }
             .task { await load() }.refreshable { await load() }
             .sheet(isPresented: $creating, onDismiss: { Task { await load() } }) {
@@ -363,7 +362,7 @@ struct Editor: View {
     @State private var picker = false
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 TextField(importing ? "文件名，如 notes.md" : "名称", text: $name)
                 TextField(kind == .schedule ? "任务要求" : (importing ? "资料内容" : "简介"), text: $text, axis: .vertical)
                     .lineLimit(4...12)
@@ -390,7 +389,7 @@ struct Editor: View {
                 if !error.isEmpty { Notice(error) }
                 ActionButton(title: "保存", busy: busy) { save() }.disabled(
                     name.trimmed.isEmpty || ((kind == .schedule || importing) && text.trimmed.isEmpty))
-            }.workspacePage().navigationTitle(importing ? "导入资料" : (item.id.isEmpty ? "新建" : "编辑") + kind.rawValue)
+            }.navigationTitle(importing ? "导入资料" : (item.id.isEmpty ? "新建" : "编辑") + kind.rawValue)
                 .toolbar { Button("取消") { dismiss() }.disabled(busy) }
                 .task {
                     if !importing {
@@ -479,7 +478,7 @@ struct SchedulePage: View {
     @State private var busy = false
     var path: String { "/loops/" + item.id.escaped }
     var body: some View {
-        List {
+        GlassList {
             if !error.isEmpty { Notice(error) }
             Text(item.config.goal.objective.string.or(item.description.string))
             ForEach(item.config.triggers.items.filter { $0.type.string == "cron" }, id: \.cron.string) { row in
@@ -526,7 +525,7 @@ struct SchedulePage: View {
                     }
                 }
             }
-        }.workspacePage().disabled(busy).navigationTitle(item.name.string).task { await load() }.refreshable {
+        }.disabled(busy).navigationTitle(item.name.string).task { await load() }.refreshable {
             await load()
         }
         .sheet(isPresented: $edit, onDismiss: { update("") }) {
@@ -578,7 +577,7 @@ struct LibraryPage: View {
     @State private var query = ""
     var root: String { "/knowledge-bases/" + item.id.escaped }
     var body: some View {
-        List {
+        GlassList {
             if !error.isEmpty { Notice(error) }
             if !item.description.string.isEmpty { Text(item.description.string) }
             if item.archived_at.missing {
@@ -638,7 +637,7 @@ struct LibraryPage: View {
                     NavigationLink(file.name.string) { document("source", file.name.string, file.path.string) }
                 }
             }
-        }.workspacePage().navigationTitle(item.name.string).searchable(text: $query)
+        }.navigationTitle(item.name.string).searchable(text: $query)
             .task { await load() }.refreshable { await load() }
             .confirmationDialog("更新知识库显示状态？资料和文档都会保留。", isPresented: $confirmArchive, titleVisibility: .visible) {
                 Button("确认") {
@@ -688,7 +687,7 @@ struct DocumentPage: View {
             if !error.isEmpty { Notice(error) }
             if loading { ProgressView() }
             RichText(text).frame(maxWidth: 720, alignment: .leading).padding(22)
-        }.background(Color.paper).navigationBarTitleDisplayMode(.inline).navigationTitle(name).toolbar {
+        }.background { GlassCanvas(context: .reading) }.navigationBarTitleDisplayMode(.inline).navigationTitle(name).toolbar {
             ShareLink(item: text)
         }.task {
             defer { loading = false }

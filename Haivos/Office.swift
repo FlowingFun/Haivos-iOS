@@ -18,7 +18,7 @@ extension LocalFile {
 
 struct OfficeHub: View {
     var body: some View {
-        List {
+        GlassList {
             PageHeading(title: "从模板开始", detail: "选择要处理的文件类型")
             Section {
                 ForEach(["docx", "pptx", "xlsx"], id: \.self) { kind in
@@ -63,7 +63,7 @@ struct OfficeHub: View {
                     Label("查看成果", systemImage: "doc.on.doc")
                 }
             }
-        }.workspacePage().navigationTitle("办公与交付")
+        }.navigationTitle("办公与交付")
     }
     private func document(_ kind: String) -> some View {
         let tint: Color = kind == "docx" ? .ocean : (kind == "pptx" ? .apricot : .positive)
@@ -96,7 +96,7 @@ private struct OfficeJob: View {
         kind == "docx" ? "填写 Word 模板" : (kind == "pptx" ? "制作演示文稿" : "处理 Excel")
     }
     var body: some View {
-        Form {
+        GlassForm {
             if receipt.missing {
                 Section("模板与任务") {
                     Button(file?.name ?? "选择 .\(kind) 文件", systemImage: "paperclip") { picking = true }
@@ -136,7 +136,7 @@ private struct OfficeJob: View {
                     WorkDetail(row: JSON(["id": receipt.task_id.string, "instruction": title]), book: true)
                 }
             }
-        }.workspacePage().disabled(busy).navigationTitle(Self.label(kind)).navigationBarTitleDisplayMode(.inline)
+        }.disabled(busy).navigationTitle(Self.label(kind)).navigationBarTitleDisplayMode(.inline)
             .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(filenameExtension: kind) ?? .data]) {
                 result in
                 guard case .success(let url) = result else { return }

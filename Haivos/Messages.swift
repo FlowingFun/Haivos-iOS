@@ -341,7 +341,7 @@ struct Decision: View {
             } else {
                 Text("需要在桌面端继续处理。")
             }
-        }.padding(16).background(Color.brand.opacity(0.08), in: RoundedRectangle(cornerRadius: 20)).disabled(busy)
+        }.padding(16).glassPanel(20, tint: Color.brand.opacity(0.07)).disabled(busy)
     }
     var answers: Fields {
         var result = Fields()

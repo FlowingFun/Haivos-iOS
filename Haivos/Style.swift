@@ -2,20 +2,20 @@ import SwiftUI
 
 // Keep native list selection, swipe actions, VoiceOver and keyboard navigation.
 extension View {
-    func workspacePage() -> some View {
+    fileprivate func workspacePage() -> some View {
         self.scrollContentBackground(.hidden)
             .listSectionSpacing(17)
             .listRowSeparatorTint(Color.line)
             .navigationBarTitleDisplayMode(.inline)
             .environment(\.defaultMinListRowHeight, 52)
             .scrollDismissesKeyboard(.interactively)
-            .background(Color.canvas.ignoresSafeArea())
+            .background { GlassCanvas() }
     }
 
     func surface(_ radius: CGFloat = 20) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        return self.background(Color.sheetSurface, in: shape)
-            .overlay(shape.strokeBorder(Color.line.opacity(0.72), lineWidth: 0.7).allowsHitTesting(false))
+        return self.background { GroupSurface().clipShape(shape) }
+            .overlay(shape.strokeBorder(Color.ink.opacity(0.09), lineWidth: 0.75).allowsHitTesting(false))
     }
 
     func coverRow() -> some View {
@@ -23,15 +23,44 @@ extension View {
     }
 }
 
-/// A soft wash behind the header that fades into the page before the controls.
-struct HeaderLight: View {
+// Translucent grouped rows share a single backdrop. Native List and Form still
+// own swipe actions, section corner masks, VoiceOver and text entry.
+private struct GroupSurface: View {
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
-        LinearGradient(
-            colors: [Color.adaptive(0xdaf4ff, 0x112638), .sky, Color.adaptive(0xe8e6ff, 0x23203e)],
-            startPoint: .leading, endPoint: .trailing
-        )
-        .mask(LinearGradient(colors: [.black, .black.opacity(0.62), .clear], startPoint: .top, endPoint: .bottom))
-        .allowsHitTesting(false).accessibilityHidden(true)
+        if solid || contrast == .increased {
+            Color.sheetSurface
+        } else {
+            LinearGradient(
+                colors: [
+                    Color.sheetSurface.opacity(0.84), Color.sheetSurface.opacity(0.55),
+                    Color.sheetSurface.opacity(0.74),
+                ],
+                startPoint: .leading, endPoint: .trailing
+            )
+            .overlay(alignment: .leading) { edge }
+            .overlay(alignment: .trailing) { edge }
+        }
+    }
+    private var edge: some View {
+        Color.white.opacity(scheme == .dark ? 0.13 : 0.82).frame(width: 1)
+    }
+}
+
+struct GlassList<Rows: View>: View {
+    @ViewBuilder var rows: () -> Rows
+    var body: some View {
+        List { rows().listRowBackground(GroupSurface()) }.workspacePage()
+    }
+}
+
+struct GlassForm<Rows: View>: View {
+    @ViewBuilder var rows: () -> Rows
+    var body: some View {
+        Form { rows().listRowBackground(GroupSurface()) }.workspacePage()
     }
 }
 
@@ -143,7 +172,7 @@ struct ReadingSettings: View {
     @AppStorage("showTools") var showTools = true
     @AppStorage("wideChat") var wide = false
     var body: some View {
-        Form {
+        GlassForm {
             Section("预览") {
                 Text("明天的日程已整理好。上午核对项目进展，下午留给文档和复盘。")
                     .font(.system(size: size)).lineSpacing(spacing)
@@ -163,7 +192,7 @@ struct ReadingSettings: View {
                 showTools = true
                 wide = false
             }
-        }.workspacePage().navigationTitle("阅读与排版")
+        }.navigationTitle("阅读与排版")
     }
 }
 
@@ -203,7 +232,7 @@ struct RemoteList<Rows: View>: View {
     @State private var loadedPath = ""
     @State private var generation = 0
     var body: some View {
-        List {
+        GlassList {
             if !error.isEmpty {
                 Notice(error)
                 Button("重新加载") { Task { await fetch() } }
@@ -213,7 +242,7 @@ struct RemoteList<Rows: View>: View {
             } else if error.isEmpty {
                 ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
-        }.workspacePage().task(id: path + "#\(revision)") { await fetch() }.refreshable { await fetch() }
+        }.task(id: path + "#\(revision)") { await fetch() }.refreshable { await fetch() }
     }
     func fetch() async {
         generation += 1

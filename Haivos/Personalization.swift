@@ -96,10 +96,11 @@ struct Customization: View {
                                     }
                                 Text(label).font(.footnote).fontWeight(label == accent ? .bold : .regular)
                             }.padding(8).frame(maxWidth: .infinity)
-                        }.accessibilityAddTraits(label == accent ? .isSelected : [])
+                        }.buttonStyle(GlassTile(radius: 22, tint: Palette.color(label).opacity(0.09)))
+                            .accessibilityAddTraits(label == accent ? .isSelected : [])
                     }
                 }.padding(22).frame(maxWidth: 700)
-            }.navigationTitle("强调色")
+            }.background { GlassCanvas() }.navigationTitle("强调色")
         } label: {
             HStack {
                 Label("强调色", systemImage: "paintpalette")

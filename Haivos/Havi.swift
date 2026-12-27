@@ -17,7 +17,7 @@ struct HaviHub: View {
     @State private var paged = false
     @Environment(\.scenePhase) var phase
     var body: some View {
-        List {
+        GlassList {
             if !error.isEmpty { Notice(error) }
             if boot.missing && error.isEmpty { ProgressView() }
             greeting
@@ -35,11 +35,6 @@ struct HaviHub: View {
             topicsSection
             resources
         }.navigationTitle("Havi").navigationBarTitleDisplayMode(.inline)
-            .scrollContentBackground(.hidden)
-            .background {
-                LinearGradient(colors: [.sky, .canvas, .canvas], startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
-            }
             .contentMargins(.top, 0, for: .scrollContent)
             .listSectionSpacing(14)
             .navigationDestination(item: $shortcut) { Inventory(mode: $0) }
@@ -174,8 +169,8 @@ struct HaviHub: View {
                     HStack(spacing: 14) {
                         Text("与 Havi 对话").font(.headline)
                         Image(systemName: "arrow.up.right").font(.subheadline.bold())
-                    }.padding(.horizontal, 14).frame(minHeight: 36).foregroundStyle(Color.paper)
-                }.glassButton(primary: true).buttonBorderShape(.capsule).tint(Color.ink)
+                    }.padding(.horizontal, 25).frame(minHeight: 50)
+                }.buttonStyle(GlassTile(radius: 25, prominent: true))
                     .padding(.top, 6)
             }.padding(.vertical, 12).frame(maxWidth: .infinity).coverRow()
         }
@@ -186,7 +181,7 @@ struct HaviHub: View {
             HaviShortcut(selection: $shortcut, mode: .activity, symbol: "waveform.path.ecg", color: .ocean)
             HaviShortcut(selection: $shortcut, mode: .results, symbol: "tray.full", color: .ocean)
             HaviShortcut(selection: $shortcut, mode: .commitments, symbol: "arrow.triangle.2.circlepath", color: .ocean)
-        }.padding(.vertical, 8).coverRow()
+        }.padding(.vertical, 10).coverRow()
     }
 
     private var resources: some View {
@@ -260,7 +255,7 @@ struct Inventory: View {
     @State private var compose = false
     @State private var next = ""
     var body: some View {
-        List {
+        GlassList {
             if !error.isEmpty { Notice(error) }
             if loading { ProgressView() }
             if mode == .books {
@@ -349,7 +344,7 @@ struct Inventory: View {
             {
                 StatePanel(title: "暂无" + mode.rawValue, detail: mode == .activity ? "新建任务后可在这里查看进度" : "", havi: true)
             }
-        }.workspacePage().navigationTitle(mode.rawValue).searchable(text: $query)
+        }.navigationTitle(mode.rawValue).searchable(text: $query)
             .toolbar {
                 if mode == .activity || mode == .commitments {
                     Button("新建", systemImage: "plus") { compose = true }
@@ -434,7 +429,7 @@ struct WorkDetail: View {
     @State private var error = ""
     @State private var busy = false
     var body: some View {
-        List {
+        GlassList {
             InventoryLabel(row: row, title: row.content.string.or(row.instruction.string))
             if !error.isEmpty { Notice(error) }
             if !row.output.string.isEmpty { RichText(row.output.string) }
@@ -461,7 +456,7 @@ struct WorkDetail: View {
             } else if book && ["failed", "interrupted", "cancelled"].contains(row.status.string) {
                 Button("重新执行") { update("retries") }.disabled(busy)
             }
-        }.workspacePage().navigationTitle("任务详情").task(id: row.id) {
+        }.navigationTitle("任务详情").task(id: row.id) {
             while !Task.isCancelled {
                 do {
                     try await read()
@@ -508,7 +503,7 @@ struct ResultPage: View {
     @State private var busy = false
     @State private var info = ""
     var body: some View {
-        List {
+        GlassList {
             if !error.isEmpty { Notice(error) }
             if book {
                 if !result.file.id.isEmpty {
@@ -540,7 +535,7 @@ struct ResultPage: View {
             } else if error.isEmpty {
                 ProgressView()
             }
-        }.workspacePage().navigationTitle(title).task {
+        }.navigationTitle(title).task {
             do {
                 let path = (book ? "/assistant" : "/havi") + "/artifacts/" + id.escaped
                 let url = path + "/versions/" + version.escaped
@@ -585,7 +580,7 @@ struct Commitment: View {
     @State private var error = ""
     @State private var confirm = false
     var body: some View {
-        List {
+        GlassList {
             InventoryLabel(row: row, title: row.title.string)
             Text(row.spec.instruction.string)
             if !error.isEmpty { Notice(error) }
@@ -606,7 +601,7 @@ struct Commitment: View {
                     }
                 }
             }
-        }.workspacePage().disabled(busy).navigationTitle("长期委托").task { await load() }
+        }.disabled(busy).navigationTitle("长期委托").task { await load() }
             .confirmationDialog("结束这项委托？", isPresented: $confirm) { Button("结束", role: .destructive) { change("end") } }
     }
     func change(_ action: String) { Task { await load(action) } }
@@ -662,7 +657,7 @@ private struct HaviShortcut: View {
         } label: {
             VStack(spacing: 9) {
                 Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(color)
-                    .frame(width: 48, height: 48).glassPanel(24, interactive: true)
+                    .frame(width: 52, height: 52).glassPanel(26, interactive: true, tint: color.opacity(0.09))
                 Text(mode.rawValue).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
             }.frame(maxWidth: .infinity).padding(.vertical, 3)
         }.buttonStyle(GlassPress())
@@ -683,7 +678,7 @@ struct HaviAssignment: View {
     @State private var error = ""
     var body: some View {
         NavigationStack {
-            Form {
+            GlassForm {
                 if recurring { TextField("委托名称", text: $title) }
                 TextField("需要完成的事情、交付要求和注意事项", text: $content, axis: .vertical).lineLimit(4...16)
                 if recurring {
@@ -702,7 +697,7 @@ struct HaviAssignment: View {
                     }
                 }
                 Notice(error)
-            }.workspacePage().navigationTitle(recurring ? "新建长期委托" : "新建后台任务").navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle(recurring ? "新建长期委托" : "新建后台任务").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {

@@ -71,7 +71,7 @@ struct WebHandoff: View {
                     Button("拒绝登录并停止任务", role: .destructive) { rejecting = true }
                         .font(.footnote).disabled(busy).padding(.vertical, 4)
                 }
-            }.padding(.horizontal, 14).background(Color.canvas).navigationTitle("云端网页").navigationBarTitleDisplayMode(
+            }.padding(.horizontal, 14).background { GlassCanvas() }.navigationTitle("云端网页").navigationBarTitleDisplayMode(
                 .inline
             )
             .toolbar {
@@ -109,7 +109,7 @@ struct WebHandoff: View {
         VStack(spacing: 6) {
             HStack {
                 SecureField("先点网页输入框，再在这里输入", text: $typing)
-                    .focused($keyboard).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+                    .focused($keyboard).textFieldStyle(.plain).padding(10).glassPanel(16).autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                 Button("输入") { perform("text", ["text": typing]) }.disabled(typing.isEmpty)
             }
@@ -120,7 +120,7 @@ struct WebHandoff: View {
                     Button("退格") { perform("key", ["key": "Backspace"]) }
                     Button("向上滚动") { perform("scroll", ["delta_y": -550]) }
                     Button("向下滚动") { perform("scroll", ["delta_y": 550]) }
-                }.font(.callout).padding(.vertical, 5)
+                }.font(.callout).glassButton().padding(.vertical, 5)
             }.scrollIndicators(.hidden)
             Button("交还网页并继续任务") { perform("return") }.glassButton(primary: true)
             Text("关闭页面不会自动交还。输入会发送至云端网页。").font(.caption).foregroundStyle(Color.subtext)

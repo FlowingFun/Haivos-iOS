@@ -198,7 +198,7 @@ struct Preferences: View {
     @State private var cleared = false
     @State private var error = ""
     var body: some View {
-        Form {
+        GlassForm {
             Section {
                 NavigationLink {
                     ProfilePage()
@@ -279,7 +279,7 @@ struct Preferences: View {
                 .confirmationDialog("退出当前账号？", isPresented: $confirm) {
                     Button("退出登录", role: .destructive) { finish(change: false) }
                 }
-        }.workspacePage().navigationTitle("设置").scrollDismissesKeyboard(.interactively)
+        }.navigationTitle("设置").scrollDismissesKeyboard(.interactively)
     }
 
     func finish(change: Bool) {
