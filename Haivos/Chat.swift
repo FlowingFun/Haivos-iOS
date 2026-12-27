@@ -439,6 +439,16 @@ struct Composer: View {
         default: ["xlsx"]
         }
     }
+    private var prompt: String {
+        if !model.run.isEmpty { return "补充说明…" }
+        if !model.draft.reply.isEmpty { return "补充所需的信息…" }
+        switch model.room.channel {
+        case .havi: return "给 Havi 发消息"
+        case .workbook: return "描述表格处理需求…"
+        case .computer: return "输入电脑任务…"
+        case .cloud: return "交给 Haivos…"
+        }
+    }
     private var compact: Bool {
         !typing.wrappedValue && model.draft.text.isEmpty && model.files.isEmpty && model.sheet == nil
             && model.documents.isEmpty && model.selectedTools.isEmpty && model.draft.reply.isEmpty && !locked
@@ -528,12 +538,11 @@ struct Composer: View {
                 if compact { attachments }
                 TextField(
                     "消息", text: $model.draft.text,
-                    prompt: Text(
-                        model.run.isEmpty ? (model.room.channel == .havi ? "给 Havi 发消息" : "交给 Haivos…") : "补充说明…"
-                    )
-                    .foregroundColor(.quiet), axis: .vertical
+                    prompt: Text(prompt).foregroundColor(.quiet), axis: .vertical
                 )
-                .foregroundStyle(Color.ink).lineLimit(1...(heightClass == .compact ? 2 : 5)).focused(typing).padding(
+                .foregroundStyle(Color.ink).lineLimit(
+                    1...(heightClass == .compact || typeSize.isAccessibilitySize ? 2 : 5)
+                ).focused(typing).padding(
                     .horizontal, 8
                 ).padding(.top, compact ? 0 : 6).disabled(
                     locked)

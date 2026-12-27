@@ -56,6 +56,7 @@ struct MessageRow: View {
     }
     @AppStorage("accent") private var accent = "默认"
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var expanded = false
     @State private var fork = false
     @State private var output = ""
@@ -100,7 +101,7 @@ struct MessageRow: View {
                                     ? Color.inset : Palette.color(accent).opacity(scheme == .dark ? 0.20 : 0.10),
                                 in: RoundedRectangle(cornerRadius: 22, style: .continuous)
                             ).padding(
-                                .leading, 30)
+                                .leading, typeSize.isAccessibilitySize ? 6 : 30)
                     } else {
                         HStack(spacing: 7) {
                             ChannelMark(channel: model.room.channel)
@@ -131,7 +132,7 @@ struct MessageRow: View {
                 if !line.text.isEmpty {
                     Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text + output }
                     if !streaming && line.tool.isEmpty {
-                        Button("选择文本", systemImage: "selection.pin.in.out") { selecting = true }
+                        Button("选择文本", systemImage: "text.cursor") { selecting = true }
                         if line.mine && canInsert {
                             Button("放回输入框", systemImage: "pencil.line") {
                                 model.draft.insert(line.text + output, quoting: false)
@@ -319,6 +320,7 @@ struct FileLink: View {
 }
 
 struct Decision: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let item: JSON
     let busy: Bool
     let refresh: () -> Void
@@ -346,7 +348,10 @@ struct Decision: View {
                 Text(info.reason.string)
                 Text(verbatim: info.arguments.pretty).reading(code: true).textSelection(
                     .enabled)
-                HStack {
+                let layout =
+                    typeSize.isAccessibilitySize || item.approval.allow_task.flag
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                layout {
                     Button("拒绝", role: .destructive) { submit(["decision": "deny"]) }.glassButton()
                     if item.approval.allow_task.flag {
                         Button("允许本任务") { submit(["decision": "allow_task"]) }.glassButton()
@@ -512,7 +517,7 @@ struct CopyControl: View {
     }
 }
 
-private struct TextSelectionSheet: View {
+struct TextSelectionSheet: View {
     let source: String
     let canQuote: Bool
     @Binding var quote: String

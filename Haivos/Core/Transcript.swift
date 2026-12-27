@@ -314,18 +314,26 @@ struct RoomPins: Codable, Equatable {
 }
 
 struct HomeIndex {
-    private var rooms = [JSON]()
+    // Rebuild only when the server snapshot changes. Draft edits and pin
+    // changes need at most the pinned IDs plus the first twelve rooms.
+    private var byID = [String: JSON]()
+    private var firstPage = [JSON]()
     func recent(_ pins: RoomPins) -> [JSON] {
-        if pins.ids.isEmpty { return Array(rooms.prefix(12)) }
-        return Array(pins.ordered(rooms).prefix(max(12, pins.ids.count)))
+        guard !pins.ids.isEmpty else { return firstPage }
+        let pinned = pins.ids.compactMap { byID[$0] }
+        guard pinned.count < 12 else { return pinned }
+        let skip = Set(pins.ids)
+        return pinned + firstPage.lazy.filter { !skip.contains($0.id) }.prefix(12 - pinned.count)
     }
     var running = [JSON]()
     var countByProject = [String: Int]()
     var nameByProject = [String: String]()
     init(rooms: [JSON] = [], projects: [JSON] = []) {
         for project in projects { nameByProject[project.id] = project.name.string }
-        self.rooms = rooms
+        firstPage = Array(rooms.prefix(12))
+        byID.reserveCapacity(rooms.count)
         for room in rooms {
+            byID[room.id] = room
             if room.run_active.flag { running.append(room) }
             let project = room.project_id.string
             if !project.isEmpty { countByProject[project, default: 0] += 1 }

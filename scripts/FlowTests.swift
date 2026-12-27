@@ -23,6 +23,10 @@ import Foundation
         precondition(pinned.count == 12 && pinned.prefix(3).map(\.id) == ["18", "14", "1"])
         pins.toggle("18")
         precondition(pins.ordered(rooms).map(\.id) == ["14"] + rooms.filter { $0.id != "14" }.map(\.id))
+        for id in 1...13 { pins.toggle(String(id)) }
+        let allPinned = home.recent(pins)
+        precondition(allPinned.count == 14 && Set(allPinned.map(\.id)).count == 14)
+        precondition(home.recent(RoomPins()).map(\.id) == rooms.prefix(12).map(\.id))
         let restoredPins = try JSONDecoder().decode(RoomPins.self, from: JSONEncoder().encode(pins))
         precondition(restoredPins == pins)
 

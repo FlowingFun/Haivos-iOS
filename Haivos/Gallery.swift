@@ -12,6 +12,10 @@
                     case "login", "loginDark", "loginKeyboard": SignIn()
                     case "register", "registerKeyboard": SignIn(register: true)
                     case "directory": NavigationStack { Directory() }
+                    case "selection":
+                        TextSelectionSheet(
+                            source: "这周有两项优先任务。\n\n周三前，确认离线状态下的草稿恢复。\n\n周五前，完成文件预览验收。", canQuote: true,
+                            quote: .constant(""))
                     case "reading": NavigationStack { ReadingSettings() }
                     case "devices": NavigationStack { Devices() }
                     case "models": NavigationStack { ModelDirectory() }
@@ -38,6 +42,7 @@
                     api.sample = Self.sample
                     session.demo = api
                     session.account = Account(server: api.server, user: "小林", userID: "demo", token: "preview")
+                    if page == "directory" { session.togglePin("2") }
                     ready = true
                     try? await Task.sleep(
                         for: .seconds(page == "keyboard" || page == "search" || page.hasSuffix("Keyboard") ? 7 : 3))
