@@ -22,9 +22,9 @@ struct ProfilePage: View {
                             Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(
                                 Circle())
                         } else {
-                            Glyph(symbol: "person.fill", color: .indigo, size: 52)
+                            Monogram(user: session.account?.user ?? "我", size: 56)
                         }
-                        Text("更换头像")
+                        Text("更换头像").font(.headline).foregroundStyle(Color.ocean)
                     }
                 }
                 TextField("显示名称", text: $name)
@@ -47,7 +47,7 @@ struct ProfilePage: View {
                         Text("\(usage.total_tokens.number.formatted()) Token").font(.title2.bold()).monospacedDigit()
                         Chart(usage.days.items, id: \.date.string) { row in
                             BarMark(x: .value("日期", row.date.string), y: .value("用量", row.total_tokens.number))
-                                .foregroundStyle(Color.indigo.gradient).cornerRadius(2)
+                                .foregroundStyle(Color.ocean.gradient).cornerRadius(4)
                         }.chartXAxis(.hidden).frame(height: 128)
                         HStack {
                             Text(usage.range_start.string)
@@ -61,7 +61,7 @@ struct ProfilePage: View {
                     LabeledContent("活跃天数", value: String(usage.active_days.number))
                 }
             }
-        }.navigationTitle("个人资料与用量").task { await profile() }
+        }.workspacePage().navigationTitle("个人资料与用量").task { await profile() }
             .task(id: days) {
                 usage = JSON()
                 usageError = ""
@@ -119,7 +119,7 @@ struct ModelDirectory: View {
                     let options = item.supported_reasoning_efforts.items.map { $0.name.string.or($0.effort.string) }
                     if !options.isEmpty { LabeledContent("推理强度", value: options.joined(separator: " · ")) }
                 } label: {
-                    Label(item.display.string.or(item.id), systemImage: "cpu")
+                    FeatureRow(title: item.display.string.or(item.id), detail: item.provider.string, icon: "cpu")
                 }
             }
             Section { Text("在会话输入栏选择模型。供应商和凭据由桌面端管理。").font(.footnote).foregroundStyle(Color.subtext) }
@@ -171,8 +171,9 @@ struct ExtensionCatalog: View {
                     Button(item.enabled.flag ? "停用" : "启用") { pending = item }.disabled(busy || item.busy.flag)
                 } label: {
                     HStack {
-                        Text(item.displayTitle).font(.headline)
-                        Spacer()
+                        FeatureRow(
+                            title: item.displayTitle,
+                            icon: ["puzzlepiece.extension", "cable.connector", "shippingbox"][selection])
                         StatusPill(status: item.enabled.flag ? "enabled" : "disabled")
                     }
                 }
@@ -183,7 +184,8 @@ struct ExtensionCatalog: View {
                 Text("技能").tag(0)
                 Text("MCP").tag(1)
                 Text("插件").tag(2)
-            }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 8).background(.bar).disabled(busy)
+            }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 8).background(Color.canvas).disabled(
+                busy)
         }.navigationTitle("扩展").searchable(text: $query)
         .onChange(of: selection) {
             error = ""

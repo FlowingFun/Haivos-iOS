@@ -11,7 +11,10 @@ struct QueueRow: View {
             VStack(alignment: .trailing, spacing: 8) {
                 Text(item.text.string.or("图片"))
                 HStack {
-                    Text(model.queue.paused.flag ? "已暂停" : "等待执行")
+                    Label(
+                        model.queue.paused.flag ? "已暂停" : "等待执行",
+                        systemImage: model.queue.paused.flag ? "pause.circle" : "clock"
+                    ).foregroundStyle(Color.subtext)
                     Menu {
                         if model.live != nil && model.steerable && (item.steerable.missing || item.steerable.flag) {
                             Button("补充到当前任务", systemImage: "arrow.turn.up.left") { steer() }
@@ -39,8 +42,7 @@ struct QueueRow: View {
                     }
                     .disabled(model.sending).accessibilityLabel("队列操作")
                 }.font(.caption)
-            }.padding(.horizontal, 14).padding(.vertical, 8).background(
-                Color.mist, in: RoundedRectangle(cornerRadius: 16))
+            }.padding(.horizontal, 16).padding(.vertical, 10).surface(18)
         }.alert("编辑排队消息", isPresented: $editing) {
             TextField("消息", text: $text)
             Button("保存") {

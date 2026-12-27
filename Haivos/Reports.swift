@@ -48,15 +48,18 @@ struct Reports: View {
             }
             ForEach(updates) { item in
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(item.created_at.string).foregroundStyle(Color.subtext).font(.caption)
+                    Label(item.shortDate, systemImage: "clock").foregroundStyle(Color.subtext).font(
+                        .caption.weight(.medium))
                     RichText(item.content.string)
                     ReportLink(item: item)
                 }.padding(.vertical, 5)
             }
             if next > 0 { Button("更多进展") { Task { await load(next) } }.disabled(busy) }
             if busy { ProgressView() }
-            if !busy && updates.isEmpty { Text("暂无进展").foregroundStyle(Color.subtext) }
-        }.task(id: selected) {
+            if !busy && updates.isEmpty && error.isEmpty {
+                StatePanel(title: "暂时没有进展", detail: "这个会话有新进展时会显示在这里。", symbol: "bell")
+            }
+        }.workspacePage().task(id: selected) {
             read = false
             updates = []
             next = 0

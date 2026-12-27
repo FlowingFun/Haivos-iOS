@@ -14,12 +14,15 @@ struct RunMetrics: View {
         let total = data.total_runs.number
         let terminal = data.terminal_runs.number
         let success = data.succeeded_runs.number
-        LabeledContent("总运行次数", value: String(total))
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(total.formatted()).font(.largeTitle.bold()).monospacedDigit()
+            Text("次运行").foregroundStyle(Color.subtext)
+        }.padding(.vertical, 5)
         if terminal > 0 {
             let rate = Double(success) / Double(terminal)
             VStack(alignment: .leading, spacing: 8) {
                 LabeledContent("成功率", value: rate.formatted(.percent.precision(.fractionLength(1))))
-                ProgressView(value: min(rate, 1)).tint(.green)
+                ProgressView(value: min(rate, 1)).tint(.positive)
                 Text("已结束 \(terminal) 次，成功 \(success) 次").font(.caption).foregroundStyle(Color.subtext)
             }
         }

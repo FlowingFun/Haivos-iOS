@@ -10,6 +10,15 @@ import Foundation
         }
         let origin = try Account.address("example.org/app/api/v1/")
         precondition(origin.absoluteString == "https://example.org/app")
+        let deployed = Account.deployment("https://example.org/app/api/v1/")
+        precondition(deployed == origin)
+        for unsafe in [nil, "", "http://example.org", "other.org", "https://example.org?token=x", "$(SERVER)"] {
+            precondition(Account.deployment(unsafe) == nil)
+        }
+        let saved = Account(server: origin, user: "name", userID: "1", token: "test")
+        precondition(saved.matches(deployed) && !saved.matches(nil))
+        precondition(!saved.matches(Account.deployment("https://example.org")))
+        precondition(!saved.matches(Account.deployment("https://another.example.org/app")))
         let api = Service(origin, token: "fake")
         let room = Room(channel: .cloud, id: "conversation")
         let request = try api.request(room.history("abc/def?"))

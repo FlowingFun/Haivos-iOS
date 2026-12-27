@@ -17,7 +17,10 @@ struct WorkspaceNotes: View {
                     text = note.text.string
                     edit = note
                 } label: {
-                    Text(note.text.string).reading().padding(.vertical, 4)
+                    HStack(alignment: .top, spacing: 12) {
+                        Image(systemName: "bookmark.fill").foregroundStyle(Color.apricot)
+                        Text(note.text.string).reading()
+                    }.padding(.vertical, 7)
                 }.buttonStyle(GlassPress()).swipeActions(allowsFullSwipe: false) {
                     Button("忘记", role: .destructive) { remove = note }
                 }
@@ -80,7 +83,11 @@ struct Matters: View {
             Notice(error)
             if value.items.isEmpty { StatePanel(title: "把相关会话放在一起", detail: "新建事项后关联工作簿会话，整理进展、决定和待确认问题。", havi: true) }
             ForEach(value.items) { row in
-                NavigationLink(row.title.string) { MatterPage(row: row) }
+                NavigationLink {
+                    MatterPage(row: row)
+                } label: {
+                    FeatureRow(title: row.title.string, detail: row.shortDate, icon: "list.bullet.clipboard")
+                }
             }
         }.navigationTitle("事项与进度").toolbar { Button("新建", systemImage: "plus") { creating = true }.disabled(busy) }
             .alert("新建事项", isPresented: $creating) {
@@ -164,26 +171,28 @@ private struct MatterPage: View {
                     Button("放弃草稿", role: .cancel) { draft = JSON() }
                 }
             }
-        }.navigationTitle(row.title.string).disabled(busy).task { await load() }.refreshable { await load() }
-            .alert(
-                "编辑进展", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }),
-                presenting: editing
-            ) { item in
-                TextField("内容", text: $text)
-                Button("保存") {
-                    var body = item.raw as? Fields ?? [:]
-                    body["text"] = text.trimmed
-                    update([body], remove: [], revision: detail.wiki.revision.number)
-                }.disabled(text.trimmed.isEmpty)
-                Button("取消", role: .cancel) {}
-            }.confirmationDialog(
-                "移除这条进展？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                titleVisibility: .visible, presenting: removing
-            ) { item in
-                Button("移除", role: .destructive) {
-                    update([], remove: [item.id], revision: detail.wiki.revision.number)
-                }
+        }.workspacePage().navigationTitle(row.title.string).disabled(busy).task { await load() }.refreshable {
+            await load()
+        }
+        .alert(
+            "编辑进展", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } }),
+            presenting: editing
+        ) { item in
+            TextField("内容", text: $text)
+            Button("保存") {
+                var body = item.raw as? Fields ?? [:]
+                body["text"] = text.trimmed
+                update([body], remove: [], revision: detail.wiki.revision.number)
+            }.disabled(text.trimmed.isEmpty)
+            Button("取消", role: .cancel) {}
+        }.confirmationDialog(
+            "移除这条进展？", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+            titleVisibility: .visible, presenting: removing
+        ) { item in
+            Button("移除", role: .destructive) {
+                update([], remove: [item.id], revision: detail.wiki.revision.number)
             }
+        }
     }
     func entry(_ value: JSON) -> some View {
         VStack(alignment: .leading, spacing: 6) {

@@ -9,7 +9,12 @@
             ZStack {
                 if ready {
                     switch page {
-                    case "login": SignIn()
+                    case "login", "loginDark": SignIn()
+                    case "register": SignIn(register: true)
+                    case "directory": NavigationStack { Directory() }
+                    case "reading": NavigationStack { ReadingSettings() }
+                    case "devices": NavigationStack { Devices() }
+                    case "models": NavigationStack { ModelDirectory() }
                     case "keyboard":
                         NavigationStack { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
                     case "agent", "long":
@@ -45,6 +50,14 @@
                     ["id": "1", "title": "梳理本周发布计划", "project_id": "p", "run_active": true] as Fields,
                     ["id": "2", "title": "整理客户访谈纪要", "project_id": "q"], ["id": "3", "title": "检查更新说明与版本号"],
                 ])
+            case "/haivos/models":
+                return JSON([
+                    "models": [
+                        ["id": "a", "display": "通用助手", "provider": "云端"],
+                        ["id": "b", "display": "代码助手", "provider": "云端"],
+                    ]
+                ])
+            case "/remote/devices": return JSON([Fields]())
             case "/haivos/projects": return JSON([["id": "p", "name": "移动端"], ["id": "q", "name": "产品研究"]])
             case "/havi/bootstrap":
                 return JSON(

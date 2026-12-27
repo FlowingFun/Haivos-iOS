@@ -73,14 +73,14 @@ private struct SourceNodes: View {
             let folder = entry.kind.string == "directory"
             NavigationLink {
                 if folder {
-                    List { SourceNodes(root: root, nodes: entry.children.items) }.navigationTitle(entry.name.string)
+                    List { SourceNodes(root: root, nodes: entry.children.items) }.workspacePage().navigationTitle(
+                        entry.name.string)
                 } else {
                     SourceViewer(root: root, path: entry.path.string)
                 }
             } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: folder ? "folder.fill" : "doc.text").foregroundStyle(
-                        folder ? Color.orange : Color.secondary)
+                    Glyph(symbol: folder ? "folder.fill" : "doc.text", color: folder ? .ocean : .subtext, size: 34)
                     Text(entry.name.string).lineLimit(2).truncationMode(.middle)
                 }
             }

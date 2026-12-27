@@ -38,12 +38,13 @@ struct Chat: View {
             transcript
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .background(Color.paper.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) { composerDock }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    HStack(spacing: 4) {
+                    HStack(spacing: 7) {
                         if model.room.channel == .havi {
                             HaviPortrait(size: 34, listening: typing || !model.run.isEmpty)
                         }
@@ -141,7 +142,7 @@ struct Chat: View {
     var transcript: some View {
         ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 19) {
+                LazyVStack(alignment: .leading, spacing: 23) {
                     if locating { Text("正在定位消息…").font(.footnote).foregroundStyle(Color.subtext) }
                     if model.loading { ProgressView().frame(maxWidth: .infinity) }
                     if !model.before.isEmpty {
@@ -155,24 +156,7 @@ struct Chat: View {
                         }.frame(maxWidth: .infinity).disabled(model.fetching)
                     }
                     if model.timeline.rows.isEmpty && model.haviDelta.isEmpty && model.live == nil && !model.loading {
-                        VStack(spacing: 9) {
-                            if model.room.channel == .havi {
-                                HaviPortrait(size: 112, listening: typing, interactive: true)
-                            } else if model.room.channel == .workbook {
-                                Glyph(symbol: "tablecells", color: .green, size: 62)
-                            } else {
-                                Emblem(size: 76)
-                            }
-                            Text(model.room.channel == .workbook ? "上传工作簿，描述处理要求" : "把任务交给 " + model.room.channel.label)
-                                .font(.title3.bold())
-                            if model.room.channel == .havi {
-                                Text("聊聊想法，或交给我一件需要跟进的事。").foregroundStyle(Color.subtext).font(.subheadline)
-                                HaviSuggestions { example in
-                                    model.draft.text = example
-                                    typing = true
-                                }.disabled(!model.draft.text.isEmpty || model.sending || !model.draft.pending.isEmpty)
-                            }
-                        }.frame(maxWidth: .infinity).padding(.top, 48)
+                        emptyRoom
                     }
                     HistoryRows(model: model, revision: model.timeline.revision).equatable()
                     ForEach(model.live?.lines ?? []) { line in MessageRow(line: line, model: model, streaming: true) }
@@ -212,6 +196,30 @@ struct Chat: View {
                     }
                 }
         }
+    }
+
+    private var emptyRoom: some View {
+        VStack(spacing: 12) {
+            switch model.room.channel {
+            case .havi:
+                HaviStage(size: 106, listening: typing)
+                Text("今天想聊点什么？").font(.title2.bold())
+                HaviSuggestions { example in
+                    model.draft.text = example
+                    typing = true
+                }.disabled(!model.draft.text.isEmpty || model.sending || !model.draft.pending.isEmpty)
+            case .workbook:
+                Glyph(symbol: "tablecells", color: .positive, size: 64)
+                Text("处理工作簿").font(.title2.bold())
+                Text("点下方回形针选择表格，再告诉我如何处理。").font(.subheadline).foregroundStyle(Color.subtext)
+            default:
+                Image(systemName: "paperplane.fill").font(.system(size: 33)).foregroundStyle(Color.apricot)
+                    .frame(width: 68, height: 68).background(Color.apricot.opacity(0.09), in: Circle())
+                Text("从一个问题开始").font(.title2.bold())
+                Text(model.room.context.or("可以附上文件，或直接描述你的任务。"))
+                    .font(.subheadline).foregroundStyle(Color.subtext)
+            }
+        }.frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, typing ? 5 : 48)
     }
 
     private func locate(_ reader: ScrollViewProxy) async {
@@ -256,21 +264,22 @@ private struct HaviSuggestions: View {
     let choose: (String) -> Void
     private let examples = [("规划周末行程", "map"), ("整理今天的待办", "checklist"), ("帮我比较几种方案", "rectangle.split.2x1")]
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 0) {
             ForEach(examples.indices, id: \.self) { index in
                 let item = examples[index]
                 Button {
                     choose(item.0)
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: item.1).foregroundStyle(Color.subtext).frame(width: 22)
+                        Image(systemName: item.1).foregroundStyle(Color.ocean).frame(width: 22)
                         Text(item.0).font(.subheadline.weight(.medium))
                         Spacer(minLength: 4)
                         Image(systemName: "arrow.up.left").font(.footnote).foregroundStyle(Color.quiet)
-                    }.padding(.horizontal, 16).frame(minHeight: 48)
-                }.buttonStyle(GlassTile(radius: 16))
+                    }.padding(.horizontal, 18).frame(minHeight: 56)
+                }.buttonStyle(GlassPress())
+                if index < examples.count - 1 { Divider().padding(.leading, 52) }
             }
-        }.frame(maxWidth: 295).padding(.top, 15)
+        }.surface(22).frame(maxWidth: 330).padding(.top, 11)
     }
 }
 
@@ -326,7 +335,8 @@ struct Composer: View {
                     Button("拍照", systemImage: "camera") { camera = true }.disabled(model.files.count >= 6)
                 }
             } label: {
-                Image(systemName: "plus").font(.title3.weight(.medium)).frame(width: 44, height: 44)
+                Image(systemName: "plus").font(.body.weight(.medium)).frame(width: 33, height: 33)
+                    .background(Color.ink.opacity(0.075), in: Circle()).frame(width: 44, height: 44)
                     .contentShape(Circle())
             }.disabled(locked || (model.files.count >= 6 && model.room.channel != .cloud)).accessibilityLabel("添加附件")
         } else {
@@ -393,7 +403,8 @@ struct Composer: View {
                 if compact { attachments }
                 TextField(
                     "消息", text: $model.draft.text,
-                    prompt: Text(model.run.isEmpty ? "输入任务或消息" : "补充说明…").foregroundColor(.quiet), axis: .vertical
+                    prompt: Text(model.run.isEmpty ? (model.room.channel == .havi ? "给 Havi 发消息" : "输入任务或消息") : "补充说明…")
+                        .foregroundColor(.quiet), axis: .vertical
                 )
                 .foregroundStyle(Color.ink).lineLimit(1...(heightClass == .compact ? 2 : 5)).focused(typing).padding(
                     .horizontal, 8
@@ -422,9 +433,15 @@ struct Composer: View {
             }
         }.padding(.horizontal, compact ? 6 : 10).padding(.vertical, compact ? 4 : 9)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: compact)
-            .glassPanel(compact ? 29 : 26)
+            .background(Color.sheetSurface.opacity(0.82), in: RoundedRectangle(cornerRadius: compact ? 30 : 26))
+            .glassPanel(compact ? 30 : 26)
+            .overlay(
+                RoundedRectangle(cornerRadius: compact ? 30 : 26).strokeBorder(Color.line.opacity(0.8), lineWidth: 0.7)
+                    .allowsHitTesting(false)
+            )
             .buttonStyle(GlassPress(radius: 22))
-            .frame(maxWidth: 760).padding(.horizontal, 13).padding(.vertical, 8)
+            .frame(maxWidth: 760).padding(.horizontal, 16).padding(.vertical, 7)
+            .background(LinearGradient(colors: [.paper.opacity(0), .paper], startPoint: .top, endPoint: .bottom))
             .sensoryFeedback(.selection, trigger: model.files.count)
             .photosPicker(
                 isPresented: $picker, selection: $photos, maxSelectionCount: max(1, 6 - model.files.count),
@@ -503,31 +520,35 @@ struct ModelOptions: View {
         NavigationStack {
             Form {
                 if !error.isEmpty { Notice(error) }
-                Picker("模型", selection: $model.draft.model) {
-                    Text("使用默认模型").tag("")
-                    ForEach(matches) { Text($0.display.string.or($0.id)).tag($0.id) }
-                }.pickerStyle(.inline).onChange(of: model.draft.model) { model.draft.effort = "" }
-                if model.room.channel == .havi {
-                    Picker("任务模型", selection: $model.draft.taskModel) {
-                        Text("跟随聊天").tag(nil as String?)
-                        ForEach(matches) { Text($0.display.string.or($0.id)).tag(Optional($0.id)) }
-                    }
+                Section("选择模型") {
+                    Picker("模型", selection: $model.draft.model) {
+                        Text("使用默认模型").tag("")
+                        ForEach(matches) { Text($0.display.string.or($0.id)).tag($0.id) }
+                    }.pickerStyle(.inline).onChange(of: model.draft.model) { model.draft.effort = "" }
                 }
-                if model.room.channel == .cloud {
-                    NavigationLink {
-                        ToolSelection(model: model)
-                    } label: {
-                        LabeledContent("本次使用的扩展", value: String(model.selectedTools.count))
+                Section("本次会话") {
+                    if model.room.channel == .havi {
+                        Picker("任务模型", selection: $model.draft.taskModel) {
+                            Text("跟随聊天").tag(nil as String?)
+                            ForEach(matches) { Text($0.display.string.or($0.id)).tag(Optional($0.id)) }
+                        }
                     }
-                    Toggle("快速模式", isOn: $model.fastMode)
-                }
-                if model.room.channel != .workbook {
-                    let efforts =
-                        model.models.first { $0.id == model.draft.model }?.supported_reasoning_efforts.items ?? []
-                    if !efforts.isEmpty {
-                        Picker("推理强度", selection: $model.draft.effort) {
-                            Text("默认").tag("")
-                            ForEach(efforts, id: \.effort.string) { Text($0.name.string).tag($0.effort.string) }
+                    if model.room.channel == .cloud {
+                        NavigationLink {
+                            ToolSelection(model: model)
+                        } label: {
+                            LabeledContent("本次使用的扩展", value: String(model.selectedTools.count))
+                        }
+                        Toggle("快速模式", isOn: $model.fastMode)
+                    }
+                    if model.room.channel != .workbook {
+                        let efforts =
+                            model.models.first { $0.id == model.draft.model }?.supported_reasoning_efforts.items ?? []
+                        if !efforts.isEmpty {
+                            Picker("推理强度", selection: $model.draft.effort) {
+                                Text("默认").tag("")
+                                ForEach(efforts, id: \.effort.string) { Text($0.name.string).tag($0.effort.string) }
+                            }
                         }
                     }
                 }
@@ -551,16 +572,17 @@ struct ModelOptions: View {
                         if model.draft.permission == "bypass" { Notice("工具可以直接执行操作。只在可信环境中使用。") }
                     }
                 }
-            }.searchable(text: $search, prompt: "查找模型或提供商").navigationTitle("执行选项").navigationBarTitleDisplayMode(
-                .inline
-            )
-            .toolbar {
-                Button("完成") {
-                    model.save()
-                    dismiss()
+            }.workspacePage().searchable(text: $search, prompt: "查找模型或提供商").navigationTitle("执行选项")
+                .navigationBarTitleDisplayMode(
+                    .inline
+                )
+                .toolbar {
+                    Button("完成") {
+                        model.save()
+                        dismiss()
+                    }
                 }
-            }
-            .task { do { try await model.catalog() } catch { self.error = error.localizedDescription } }
+                .task { do { try await model.catalog() } catch { self.error = error.localizedDescription } }
         }.presentationDetents([.medium, .large])
     }
 }

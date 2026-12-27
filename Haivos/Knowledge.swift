@@ -51,7 +51,9 @@ struct KnowledgeCare: View {
                 .disabled(busy || running)
             }
             Section("整理记录") {
-                if response.runs.items.isEmpty { Text("暂无记录").foregroundStyle(Color.subtext) }
+                if response.runs.items.isEmpty {
+                    StatePanel(title: "暂无维护记录", detail: "", symbol: "clock.arrow.circlepath")
+                }
                 ForEach(response.runs.items) { run in
                     DisclosureGroup {
                         if !run.conversation_id.string.isEmpty {

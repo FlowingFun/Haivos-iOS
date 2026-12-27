@@ -33,8 +33,14 @@ struct HaviHub: View {
             }
             shortcuts
             topicsSection
+            resources
         }.navigationTitle("Havi").navigationBarTitleDisplayMode(.inline)
-            .contentMargins(.top, 8, for: .scrollContent)
+            .scrollContentBackground(.hidden)
+            .background {
+                LinearGradient(colors: [.sky, .canvas, .canvas], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+            }
+            .contentMargins(.top, 0, for: .scrollContent)
             .listSectionSpacing(14)
             .navigationDestination(item: $shortcut) { Inventory(mode: $0) }
             .toolbar {
@@ -97,8 +103,10 @@ struct HaviHub: View {
     }
 
     @ViewBuilder private func topicRow(_ topic: JSON) -> some View {
-        NavigationLink(topic.title.string) {
+        NavigationLink {
             Chat(room: Room(channel: .havi, id: topic.id, title: topic.title.string))
+        } label: {
+            FeatureRow(title: topic.title.string, detail: topic.shortDate, icon: "number", tint: .subtext)
         }
         .contextMenu {
             Button("修改名称") {
@@ -119,16 +127,16 @@ struct HaviHub: View {
     }
 
     @ViewBuilder private var topicsSection: some View {
-        Section("话题") {
+        Section {
             HStack(spacing: 10) {
-                Button("新话题", systemImage: "plus") {
+                Button("新建话题", systemImage: "plus.circle.fill") {
                     name = ""
                     creating = true
                 }.disabled(busy || boot.missing)
                 Spacer()
                 Button("已归档", systemImage: "archivebox") { shortcut = .archived }
                     .font(.subheadline).foregroundStyle(Color.subtext)
-            }.buttonStyle(GlassPress())
+            }.buttonStyle(GlassPress()).padding(.vertical, 5)
             ForEach(
                 (boot.conversations.items + more).filter { $0.kind.string == "topic" && $0.archived_at.missing }
             ) { topic in
@@ -156,56 +164,47 @@ struct HaviHub: View {
 
     @ViewBuilder private var greeting: some View {
         if !boot.main_conversation_id.string.isEmpty {
-            Section {
-                VStack(spacing: 12) {
+            VStack(spacing: 12) {
+                HaviStage(size: 126)
+                Text("有什么事需要我跟进？").font(.title3.bold())
+                    .multilineTextAlignment(.center).foregroundStyle(Color.ink)
+                Button {
+                    room = Room(channel: .havi, id: boot.main_conversation_id.string, title: "Havi")
+                } label: {
                     HStack(spacing: 14) {
-                        HaviPortrait(size: 86, interactive: true)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("你好，我是 Havi").font(.title3.bold())
-                            Text("有想让我跟进的事吗？").font(.subheadline).foregroundStyle(Color.subtext)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    Button {
-                        room = Room(channel: .havi, id: boot.main_conversation_id.string, title: "Havi")
-                    } label: {
-                        HStack {
-                            Text("与 Havi 对话").font(.headline)
-                            Spacer()
-                            Image(systemName: "arrow.up.right").font(.body.bold())
-                        }.padding(.horizontal, 17).padding(.vertical, 13)
-                    }.buttonStyle(GlassTile(radius: 17))
-                }.padding(16).background(
-                    LinearGradient(
-                        colors: [.cyan.opacity(0.10), .indigo.opacity(0.11)], startPoint: .topLeading,
-                        endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 25))
-            }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                        Text("与 Havi 对话").font(.headline)
+                        Image(systemName: "arrow.up.right").font(.subheadline.bold())
+                    }.padding(.horizontal, 14).frame(minHeight: 36).foregroundStyle(Color.paper)
+                }.glassButton(primary: true).buttonBorderShape(.capsule).tint(Color.ink)
+                    .padding(.top, 6)
+            }.padding(.vertical, 12).frame(maxWidth: .infinity).coverRow()
         }
     }
 
-    @ViewBuilder private var shortcuts: some View {
-        Section {
-            HStack(spacing: 10) {
-                HaviShortcut(selection: $shortcut, mode: .activity, symbol: "checklist", color: .ocean)
-                HaviShortcut(selection: $shortcut, mode: .results, symbol: "doc.on.doc", color: .ocean)
-                HaviShortcut(selection: $shortcut, mode: .commitments, symbol: "repeat", color: .ocean)
-            }
-        }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-        Section {
+    private var shortcuts: some View {
+        HStack(alignment: .top, spacing: 4) {
+            HaviShortcut(selection: $shortcut, mode: .activity, symbol: "waveform.path.ecg", color: .ocean)
+            HaviShortcut(selection: $shortcut, mode: .results, symbol: "tray.full", color: .ocean)
+            HaviShortcut(selection: $shortcut, mode: .commitments, symbol: "arrow.triangle.2.circlepath", color: .ocean)
+        }.padding(.vertical, 8).coverRow()
+    }
+
+    private var resources: some View {
+        Section("更多") {
             NavigationLink {
                 OfficeHub()
             } label: {
-                Label("办公与交付", systemImage: "doc.richtext")
+                FeatureRow(title: "办公与交付", icon: "doc.richtext")
             }
             NavigationLink {
                 Inventory(mode: .books)
             } label: {
-                Label("工作簿", systemImage: "tablecells")
+                FeatureRow(title: "工作簿", icon: "tablecells", tint: .positive)
             }
             NavigationLink {
                 MemoryList(havi: true)
             } label: {
-                Label("Havi 记忆", systemImage: "brain")
+                FeatureRow(title: "Havi 记忆", icon: "brain", tint: .apricot)
             }
         }
     }
@@ -268,7 +267,7 @@ struct Inventory: View {
                 NavigationLink {
                     Chat(room: Room(channel: .workbook))
                 } label: {
-                    Label("新建工作簿会话", systemImage: "plus")
+                    FeatureRow(title: "新建工作簿会话", icon: "plus.circle", tint: .positive)
                 }
             }
             if mode == .activity {
@@ -277,7 +276,7 @@ struct Inventory: View {
                     Text("进行中").tag(1)
                     Text("待处理").tag(2)
                     Text("已完成").tag(3)
-                }.pickerStyle(.segmented)
+                }.pickerStyle(.segmented).padding(.vertical, 4)
                 Toggle("隐藏定时任务", isOn: $hideScheduled)
                 ForEach(workspace.workbook_requests.items.filter { matches($0) }, id: \.message_id.string) { item in
                     NavigationLink {
@@ -350,7 +349,7 @@ struct Inventory: View {
             {
                 StatePanel(title: "暂无" + mode.rawValue, detail: mode == .activity ? "新建任务后可在这里查看进度" : "", havi: true)
             }
-        }.navigationTitle(mode.rawValue).searchable(text: $query)
+        }.workspacePage().navigationTitle(mode.rawValue).searchable(text: $query)
             .toolbar {
                 if mode == .activity || mode == .commitments {
                     Button("新建", systemImage: "plus") { compose = true }
@@ -418,11 +417,11 @@ struct InventoryLabel: View {
     let title: String
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title.or("任务")).lineLimit(2)
+            Text(title.or("任务")).font(.body.weight(.medium)).foregroundStyle(Color.ink).lineLimit(3)
             HStack {
                 StatusPill(status: row.status.string)
-                Text(row.created_at.string.prefix(16).replacingOccurrences(of: "T", with: " ")).foregroundStyle(
-                    Color.subtext)
+                Spacer()
+                Text(row.shortDate).foregroundStyle(Color.quiet)
             }.font(.caption)
         }.padding(.vertical, 5)
     }
@@ -462,7 +461,7 @@ struct WorkDetail: View {
             } else if book && ["failed", "interrupted", "cancelled"].contains(row.status.string) {
                 Button("重新执行") { update("retries") }.disabled(busy)
             }
-        }.navigationTitle("任务详情").task(id: row.id) {
+        }.workspacePage().navigationTitle("任务详情").task(id: row.id) {
             while !Task.isCancelled {
                 do {
                     try await read()
@@ -541,7 +540,7 @@ struct ResultPage: View {
             } else if error.isEmpty {
                 ProgressView()
             }
-        }.navigationTitle(title).task {
+        }.workspacePage().navigationTitle(title).task {
             do {
                 let path = (book ? "/assistant" : "/havi") + "/artifacts/" + id.escaped
                 let url = path + "/versions/" + version.escaped
@@ -607,7 +606,7 @@ struct Commitment: View {
                     }
                 }
             }
-        }.disabled(busy).navigationTitle("长期委托").task { await load() }
+        }.workspacePage().disabled(busy).navigationTitle("长期委托").task { await load() }
             .confirmationDialog("结束这项委托？", isPresented: $confirm) { Button("结束", role: .destructive) { change("end") } }
     }
     func change(_ action: String) { Task { await load(action) } }
@@ -626,6 +625,32 @@ struct Commitment: View {
     }
 }
 
+struct HaviStage: View {
+    var size: CGFloat
+    var listening = false
+    var body: some View {
+        HaviPortrait(size: size, listening: listening, interactive: true)
+            .background {
+                ZStack {
+                    RadialGradient(
+                        colors: [Color.ocean.opacity(0.12), .clear],
+                        center: .center, startRadius: 0, endRadius: size)
+                    ForEach(0..<3, id: \.self) { i in
+                        Ellipse().stroke(Color.ocean.opacity(0.16 - Double(i) * 0.04), lineWidth: 0.8)
+                            .frame(
+                                width: size * (1.5 + CGFloat(i) * 0.56),
+                                height: size * (0.55 + CGFloat(i) * 0.19))
+                    }
+                    Circle().fill(Color.ocean.opacity(0.55)).frame(width: 6, height: 6)
+                        .offset(x: -size * 0.9, y: -size * 0.18)
+                    Circle().fill(Color.apricot.opacity(0.68)).frame(width: 5, height: 5)
+                        .offset(x: size * 0.78, y: size * 0.24)
+                }.rotationEffect(.degrees(-12)).frame(width: size * 2.9, height: size * 1.5)
+                    .accessibilityHidden(true).allowsHitTesting(false)
+            }
+    }
+}
+
 private struct HaviShortcut: View {
     @Binding var selection: InventoryMode?
     let mode: InventoryMode
@@ -637,11 +662,10 @@ private struct HaviShortcut: View {
         } label: {
             VStack(spacing: 9) {
                 Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(color)
+                    .frame(width: 48, height: 48).glassPanel(24, interactive: true)
                 Text(mode.rawValue).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
-            }.frame(maxWidth: .infinity).padding(.vertical, 14)
-
-                .contentShape(RoundedRectangle(cornerRadius: 18))
-        }.buttonStyle(GlassTile(radius: 18))
+            }.frame(maxWidth: .infinity).padding(.vertical, 3)
+        }.buttonStyle(GlassPress())
     }
 }
 
@@ -678,7 +702,7 @@ struct HaviAssignment: View {
                     }
                 }
                 Notice(error)
-            }.navigationTitle(recurring ? "新建长期委托" : "新建后台任务").navigationBarTitleDisplayMode(.inline)
+            }.workspacePage().navigationTitle(recurring ? "新建长期委托" : "新建后台任务").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {

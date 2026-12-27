@@ -13,7 +13,7 @@ jobs:
       - run: xcodebuild -version
       - run: scripts/test.sh
       - run: scripts/benchmark.sh
-      - run: scripts/build-ipa.sh 1.0.0 "$GITHUB_RUN_NUMBER"
+      - run: scripts/build-ipa.sh 1.1.0 "$GITHUB_RUN_NUMBER"
       - uses: actions/upload-artifact@v6
         with:
           name: Haivos-iOS-${{ github.run_number }}

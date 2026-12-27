@@ -54,9 +54,11 @@ struct MessageRow: View {
                             .glassButton()
                     }
                 } label: {
-                    Label(line.tool, systemImage: "terminal").font(.subheadline.weight(.medium)).foregroundStyle(
-                        Color.primary.opacity(0.85))
-                }.padding(12).background(Color.mist, in: RoundedRectangle(cornerRadius: 15))
+                    HStack(spacing: 10) {
+                        Image(systemName: "terminal").font(.callout).foregroundStyle(Color.ocean)
+                        Text(line.tool).font(.subheadline.weight(.medium)).foregroundStyle(Color.subtext)
+                    }
+                }.padding(.horizontal, 14).padding(.vertical, 11).surface(15)
                     .task(id: expanded) { if expanded && output.isEmpty { await loadTool() } }
                 FileDiff(changes: line.changes)
             } else {
@@ -69,13 +71,22 @@ struct MessageRow: View {
                             .background(
                                 accent == "默认"
                                     ? Color.inset : Palette.color(accent).opacity(scheme == .dark ? 0.20 : 0.10),
-                                in: RoundedRectangle(cornerRadius: 19)
+                                in: UnevenRoundedRectangle(
+                                    topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 7,
+                                    topTrailingRadius: 22)
                             ).padding(
                                 .leading, 30)
-                    } else if streaming {
-                        StreamingText(text: line.text)
                     } else {
-                        RichText(line.text + output)
+                        HStack(spacing: 7) {
+                            if model.room.channel == .havi {
+                                Image("HaviMascot").resizable().scaledToFit().frame(width: 24, height: 24)
+                            } else {
+                                Image(systemName: "paperplane.fill").foregroundStyle(Color.apricot)
+                            }
+                            Text(model.room.channel.label).font(.subheadline.weight(.semibold)).foregroundStyle(
+                                Color.ink)
+                        }.accessibilityHidden(true)
+                        if streaming { StreamingText(text: line.text) } else { RichText(line.text + output) }
                     }
                 }
                 if !line.contentRef.next_offset.missing && !complete {

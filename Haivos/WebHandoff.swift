@@ -26,7 +26,8 @@ struct WebHandoff: View {
                     ContentUnavailableView("请求已处理", systemImage: "checkmark.circle")
                 } else {
                     if let current {
-                        Text(current.host).font(.subheadline.weight(.medium)).lineLimit(2)
+                        Label(current.host, systemImage: "globe").font(.subheadline.weight(.medium))
+                            .foregroundStyle(Color.ink).lineLimit(2).padding(12).frame(maxWidth: .infinity).surface(16)
                         if let picture {
                             Image(uiImage: picture).resizable().scaledToFit()
                                 .overlay {
@@ -70,20 +71,22 @@ struct WebHandoff: View {
                     Button("拒绝登录并停止任务", role: .destructive) { rejecting = true }
                         .font(.footnote).disabled(busy).padding(.vertical, 4)
                 }
-            }.padding(.horizontal, 14).navigationTitle("云端网页").navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
-                    ToolbarItem(placement: .confirmationAction) {
-                        if busy {
-                            ProgressView()
-                        } else if !finished {
-                            Button("刷新", systemImage: "arrow.clockwise") { perform("read") }
-                        }
+            }.padding(.horizontal, 14).background(Color.canvas).navigationTitle("云端网页").navigationBarTitleDisplayMode(
+                .inline
+            )
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    if busy {
+                        ProgressView()
+                    } else if !finished {
+                        Button("刷新", systemImage: "arrow.clockwise") { perform("read") }
                     }
                 }
-                .confirmationDialog("停止此任务并拒绝登录？", isPresented: $rejecting, titleVisibility: .visible) {
-                    Button("停止任务", role: .destructive) { perform("reject") }
-                }
+            }
+            .confirmationDialog("停止此任务并拒绝登录？", isPresented: $rejecting, titleVisibility: .visible) {
+                Button("停止任务", role: .destructive) { perform("reject") }
+            }
         }
         .privacySensitive()
         .task(id: phase) {

@@ -5,7 +5,7 @@ struct FormattedReply: View, Equatable {
     let source: String
     var body: some View {
         let blocks = ReplyBlock.split(source)
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 13) {
             ForEach(blocks.indices, id: \.self) { index in
                 render(blocks[index])
             }
@@ -25,7 +25,7 @@ struct FormattedReply: View, Equatable {
             inline(value).font(level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline).padding(.top, 3)
         case .quote(let value):
             inline(value).reading().foregroundStyle(Color.subtext).padding(.leading, 12).overlay(alignment: .leading) {
-                Capsule().fill(.tertiary).frame(width: 3)
+                Capsule().fill(Color.ocean.opacity(0.45)).frame(width: 3)
             }
         case .rule: Divider()
         case .code(let language, let value):
@@ -37,7 +37,9 @@ struct FormattedReply: View, Equatable {
                         .buttonStyle(GlassPress()).labelStyle(.iconOnly)
                 }
                 ScrollView(.horizontal) { Text(verbatim: value).reading(code: true) }
-            }.padding(13).background(Color.mist, in: RoundedRectangle(cornerRadius: 14))
+            }.padding(15).background(Color.panel, in: RoundedRectangle(cornerRadius: 16))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16).strokeBorder(Color.line, lineWidth: 0.6).allowsHitTesting(false))
         case .table(let rows):
             ScrollView(.horizontal) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -47,7 +49,7 @@ struct FormattedReply: View, Equatable {
                                 inline(rows[row][col]).font(row == 0 ? .subheadline.bold() : .subheadline)
                                     .frame(width: 145, alignment: .leading).padding(10)
                             }
-                        }.background(row % 2 == 0 ? Color.mist : Color.clear)
+                        }.background(row == 0 ? Color.inset : (row % 2 == 0 ? Color.mist : Color.clear))
                     }
                 }.clipShape(RoundedRectangle(cornerRadius: 12))
             }

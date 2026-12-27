@@ -6,45 +6,30 @@ struct Tools: View {
     @State private var query = ""
     @State private var replacing: Shortcut?
     @Environment(\.dynamicTypeSize) private var type
-    private let shortcuts: [Shortcut] = [
-        .projects, .computers, .office, .extensions, .library, .schedule, .models, .memories, .results, .workbook,
+    private let groups: [(String, [Shortcut])] = [
+        ("常用", [.projects, .library, .schedule]),
+        ("办公", [.office, .workbook, .results]),
+        ("连接与能力", [.computers, .extensions, .models, .memories]),
     ]
+    private var matches: [Shortcut] {
+        groups.flatMap { $0.1 }.filter {
+            query.trimmed.isEmpty || ($0.rawValue + $0.detail).localizedCaseInsensitiveContains(query.trimmed)
+        }
+    }
+
     var body: some View {
-        ScrollView {
-            LazyVGrid(
-                columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 280 : 150), spacing: 14)], spacing: 14
-            ) {
-                ForEach(
-                    shortcuts.filter { query.isEmpty || $0.rawValue.localizedCaseInsensitiveContains(query) },
-                    id: \.self
-                ) { entry in
-                    NavigationLink {
-                        entry.screen
-                    } label: {
-                        ToolTile(title: entry.rawValue, icon: entry.symbol, color: tone(entry), pinned: entry == pinned)
-                    }.buttonStyle(GlassTile(radius: 20))
-                        .contextMenu {
-                            Button(
-                                entry == pinned ? "从标签栏移除" : "固定到标签栏",
-                                systemImage: entry == pinned ? "pin.slash" : "pin"
-                            ) {
-                                if pinned != .none && entry != pinned {
-                                    replacing = entry
-                                } else {
-                                    pinned = entry == pinned ? .none : entry
-                                }
-                            }
-                        }
-                }
-            }.padding(.horizontal, 20).padding(.bottom, 20).frame(maxWidth: 760)
-            if !query.isEmpty && !shortcuts.contains(where: { $0.rawValue.localizedCaseInsensitiveContains(query) }) {
-                ContentUnavailableView.search(text: query)
+        List {
+            if matches.isEmpty {
+                ContentUnavailableView.search(text: query).coverRow()
+            } else if query.trimmed.isEmpty {
+                quickTools
+                toolGroup(groups[1])
+                toolGroup(groups[2])
+            } else {
+                toolGroup(("搜索结果", matches))
             }
-        }.background(
-            LinearGradient(colors: [Color.inset, Color.paper], startPoint: .topLeading, endPoint: .bottomTrailing)
-                .ignoresSafeArea()
-        ).navigationTitle("工具")
-            .searchable(text: $query, prompt: "查找工具")
+        }.workspacePage().navigationTitle("工具").navigationBarTitleDisplayMode(.large)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索工具或用途")
             .sensoryFeedback(.selection, trigger: pinned)
             .confirmationDialog(
                 "要替换标签栏中的“\(pinned.rawValue)”吗？",
@@ -64,35 +49,76 @@ struct Tools: View {
             }
     }
 
-    func tone(_ item: Shortcut) -> Color {
-        switch item {
-        case .projects, .computers, .library, .workbook: .ocean
-        case .office, .models, .extensions, .results: .adaptive(0x655799, 0xbcb2ef)
-        case .memories, .schedule: .adaptive(0x34787e, 0x8ccbd1)
-        case .none: .subtext
+    private var quickTools: some View {
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: type.isAccessibilitySize ? 1 : 3)
+        return LazyVGrid(columns: columns, spacing: 10) {
+            ForEach(groups[0].1, id: \.self) { item in
+                NavigationLink {
+                    item.screen
+                } label: {
+                    VStack(spacing: 12) {
+                        Image(systemName: item.symbol).symbolVariant(.fill)
+                            .font(.title2.weight(.medium)).foregroundStyle(item.tone)
+                        Text(item.rawValue).font(.subheadline.weight(.semibold))
+                    }.frame(maxWidth: .infinity, minHeight: 88).padding(.vertical, 5)
+                        .background(item.tone.opacity(0.09), in: RoundedRectangle(cornerRadius: 20))
+                        .overlay(alignment: .topTrailing) { pin(item).padding(8) }
+                }.buttonStyle(GlassPress()).contextMenu { toggle(item) }
+            }
+        }.coverRow()
+    }
+
+    private func toolGroup(_ group: (String, [Shortcut])) -> some View {
+        Section(group.0) {
+            ForEach(group.1, id: \.self) { item in
+                NavigationLink {
+                    item.screen
+                } label: {
+                    HStack {
+                        FeatureRow(title: item.rawValue, detail: item.detail, icon: item.symbol, tint: item.tone)
+                        pin(item)
+                    }
+                }.contextMenu { toggle(item) }
+            }
+        }
+    }
+
+    @ViewBuilder private func pin(_ item: Shortcut) -> some View {
+        if item == pinned {
+            Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.subtext).accessibilityLabel("已固定")
+        }
+    }
+
+    private func toggle(_ item: Shortcut) -> some View {
+        Button(item == pinned ? "从标签栏移除" : "固定到标签栏", systemImage: item == pinned ? "pin.slash" : "pin") {
+            if pinned != .none && item != pinned { replacing = item } else { pinned = item == pinned ? .none : item }
         }
     }
 }
 
-private struct ToolTile: View {
-    let title: String
-    let icon: String
-    let color: Color
-    var pinned = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack {
-                Glyph(symbol: icon, color: color, size: 40)
-                Spacer()
-                if pinned { Image(systemName: "pin.fill").foregroundStyle(Color.subtext).accessibilityLabel("已固定") }
-            }
-            HStack {
-                Text(title).font(.headline)
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(Color.quiet).font(.caption.bold())
-            }
-        }.padding(.horizontal, 15).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-
+extension Shortcut {
+    fileprivate var tone: Color {
+        switch self {
+        case .projects, .office, .computers, .models: .ocean
+        case .library, .memories, .workbook: .positive
+        case .schedule, .results, .extensions: .apricot
+        case .none: .subtext
+        }
+    }
+    fileprivate var detail: String {
+        switch self {
+        case .projects: "管理项目、仓库和分支"
+        case .computers: "配对电脑，接续桌面会话"
+        case .office: "制作文档、表格与演示文稿"
+        case .extensions: "管理会话可用的扩展"
+        case .library: "导入资料，查阅文档关联"
+        case .schedule: "安排自动执行的任务"
+        case .models: "查看模型与推理选项"
+        case .memories: "查看和修改长期偏好"
+        case .results: "查阅交付文件与修订记录"
+        case .workbook: "上传表格，排序或汇总数据"
+        case .none: ""
+        }
     }
 }
 
@@ -111,9 +137,9 @@ struct Devices: View {
                     NavigationLink {
                         DeviceSpace(device: device)
                     } label: {
-                        Label(device.name.string, systemImage: "desktopcomputer")
-                        Spacer()
-                        Text(device.online.flag ? "在线" : "离线").foregroundStyle(Color.subtext)
+                        FeatureRow(
+                            title: device.name.string, detail: device.online.flag ? "在线" : "离线",
+                            icon: "desktopcomputer", tint: device.online.flag ? .positive : .quiet)
                     }.disabled(!device.online.flag).swipeActions(allowsFullSwipe: false) {
                         Button("解除绑定", role: .destructive) { confirm = device }
                     }
@@ -124,6 +150,7 @@ struct Devices: View {
             }
             Section {
                 TextField("八位配对码", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    .multilineTextAlignment(.center).font(.title2.monospaced()).padding(.vertical, 6)
                 Button("连接电脑") { Task { await update(pair: true) } }.disabled(code.trimmed.count != 8 || busy)
                 if paired { Text("请在电脑上确认手机接入，然后下拉刷新。") }
             } header: {
@@ -133,7 +160,7 @@ struct Devices: View {
             }
             if busy { ProgressView() }
             if !error.isEmpty { Notice(error) }
-        }.navigationTitle("电脑会话").task { await update() }.refreshable { await update() }
+        }.workspacePage().navigationTitle("电脑会话").task { await update() }.refreshable { await update() }
             .confirmationDialog(
                 "解除与“\(confirm?.name.string ?? "")”的绑定？",
                 isPresented: .init(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
@@ -174,6 +201,7 @@ struct DeviceSpace: View {
         List {
             if !error.isEmpty { Notice(error) }
             if busy { ProgressView() }
+            PageHeading(title: device.name.string, detail: "已连接的电脑", symbol: "desktopcomputer", color: .positive)
             NavigationLink("全部会话") { Directory(title: device.name.string, device: device.id) }
             Button("新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: "") } }
             Section("项目") {
@@ -189,7 +217,7 @@ struct DeviceSpace: View {
                 NavigationLink("知识库") { Management(kind: .library, device: device.id) }
                 NavigationLink("定时任务") { Management(kind: .schedule, device: device.id) }
             }
-        }.navigationTitle(device.name.string).task { await load() }.refreshable { await load() }
+        }.workspacePage().navigationTitle(device.name.string).task { await load() }.refreshable { await load() }
             .navigationDestination(item: $target) { Chat(room: $0) }
             .alert("新建电脑项目", isPresented: $create) {
                 TextField("项目名", text: $name)
@@ -260,7 +288,7 @@ struct Management: View {
             Picker("状态", selection: $archived) {
                 Text("当前").tag(false)
                 Text("已归档").tag(true)
-            }.pickerStyle(.segmented)
+            }.pickerStyle(.segmented).coverRow()
             if loading { ProgressView() }
             let visible = rows.filter {
                 $0.archived_at.missing != archived
@@ -280,19 +308,21 @@ struct Management: View {
                         SchedulePage(manager: manager, item: item)
                     }
                 } label: {
-                    VStack(alignment: .leading, spacing: 7) {
-                        Text(item.name.string).font(.headline)
-                        if kind == .library {
-                            Text("\(item.wiki_page_count.number) 篇文档 · \(item.raw_file_count.number) 份资料")
-                                .foregroundStyle(Color.subtext).font(.caption)
-                        } else {
-                            Text((item.enabled.flag ? "已启用" : "已暂停") + "  " + item.next_fire_at.string).font(.caption)
-                                .foregroundStyle(Color.subtext)
-                        }
-                    }.padding(.vertical, 5)
+                    if kind == .library {
+                        FeatureRow(
+                            title: item.name.string,
+                            detail: "\(item.wiki_page_count.number) 篇文档 · \(item.raw_file_count.number) 份资料",
+                            icon: "books.vertical", tint: .positive)
+                    } else {
+                        FeatureRow(
+                            title: item.name.string,
+                            detail: (item.enabled.flag ? "已启用" : "已暂停") + "  " + item.next_fire_at.string,
+                            icon: item.enabled.flag ? "calendar" : "pause.circle",
+                            tint: item.enabled.flag ? .ocean : .quiet)
+                    }
                 }
             }
-        }.navigationTitle(kind.rawValue).searchable(text: $query)
+        }.workspacePage().navigationTitle(kind.rawValue).searchable(text: $query)
             .toolbar { Button("新建", systemImage: "plus") { creating = true } }
             .task { await load() }.refreshable { await load() }
             .sheet(isPresented: $creating, onDismiss: { Task { await load() } }) {
@@ -358,7 +388,7 @@ struct Editor: View {
                 if !error.isEmpty { Notice(error) }
                 ActionButton(title: "保存", busy: busy) { save() }.disabled(
                     name.trimmed.isEmpty || ((kind == .schedule || importing) && text.trimmed.isEmpty))
-            }.navigationTitle(importing ? "导入资料" : (item.id.isEmpty ? "新建" : "编辑") + kind.rawValue)
+            }.workspacePage().navigationTitle(importing ? "导入资料" : (item.id.isEmpty ? "新建" : "编辑") + kind.rawValue)
                 .toolbar { Button("取消") { dismiss() }.disabled(busy) }
                 .task {
                     if !importing {
@@ -494,13 +524,15 @@ struct SchedulePage: View {
                     }
                 }
             }
-        }.disabled(busy).navigationTitle(item.name.string).task { await load() }.refreshable { await load() }
-            .sheet(isPresented: $edit, onDismiss: { update("") }) {
-                Editor(manager: manager, kind: .schedule, item: item)
-            }
-            .confirmationDialog("归档后不能恢复，保留历史记录。", isPresented: $archive, titleVisibility: .visible) {
-                Button("确认归档", role: .destructive) { update("archive") }
-            }
+        }.workspacePage().disabled(busy).navigationTitle(item.name.string).task { await load() }.refreshable {
+            await load()
+        }
+        .sheet(isPresented: $edit, onDismiss: { update("") }) {
+            Editor(manager: manager, kind: .schedule, item: item)
+        }
+        .confirmationDialog("归档后不能恢复，保留历史记录。", isPresented: $archive, titleVisibility: .visible) {
+            Button("确认归档", role: .destructive) { update("archive") }
+        }
     }
     func update(_ action: String) { Task { await load(action) } }
     func load(_ action: String = "") async {
@@ -564,12 +596,12 @@ struct LibraryPage: View {
                     NavigationLink {
                         KnowledgeCare(id: item.id, files: files, archived: !item.archived_at.missing)
                     } label: {
-                        Label("知识维护", systemImage: "books.vertical")
+                        FeatureRow(title: "知识维护", icon: "books.vertical", tint: .positive)
                     }
                     NavigationLink {
                         KnowledgeLinks(manager: manager, id: item.id)
                     } label: {
-                        Label("文档关联", systemImage: "link")
+                        FeatureRow(title: "文档关联", icon: "link")
                     }
                     NavigationLink {
                         document("schema", "整理规则", "")
@@ -604,7 +636,7 @@ struct LibraryPage: View {
                     NavigationLink(file.name.string) { document("source", file.name.string, file.path.string) }
                 }
             }
-        }.navigationTitle(item.name.string).searchable(text: $query)
+        }.workspacePage().navigationTitle(item.name.string).searchable(text: $query)
             .task { await load() }.refreshable { await load() }
             .confirmationDialog("更新知识库显示状态？资料和文档都会保留。", isPresented: $confirmArchive, titleVisibility: .visible) {
                 Button("确认") {
@@ -653,8 +685,10 @@ struct DocumentPage: View {
         ScrollView {
             if !error.isEmpty { Notice(error) }
             if loading { ProgressView() }
-            RichText(text).padding()
-        }.navigationTitle(name).toolbar { ShareLink(item: text) }.task {
+            RichText(text).frame(maxWidth: 720, alignment: .leading).padding(22)
+        }.background(Color.paper).navigationBarTitleDisplayMode(.inline).navigationTitle(name).toolbar {
+            ShareLink(item: text)
+        }.task {
             defer { loading = false }
             do {
                 let end = path.isEmpty ? kind : (kind == "source" ? "raw-text" : "wiki/file") + "?path=" + path.escaped

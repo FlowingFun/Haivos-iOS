@@ -27,7 +27,7 @@ struct ProjectSettings: View {
                     }
                     if !initial.source.missing {
                         Section("来源") {
-                            Label(initial.source.full_name.string, systemImage: "archivebox")
+                            FeatureRow(title: initial.source.full_name.string, icon: "archivebox")
                             LabeledContent("导入分支", value: initial.source.branch.string)
                             StatusPill(status: initial.source.status.string)
                         }
@@ -52,7 +52,7 @@ struct ProjectSettings: View {
                 } else if !busy {
                     Button("重新加载") { Task { await load() } }
                 }
-            }.navigationTitle("项目设置").navigationBarTitleDisplayMode(.inline)
+            }.workspacePage().navigationTitle("项目设置").navigationBarTitleDisplayMode(.inline)
                 .disabled(busy).interactiveDismissDisabled(busy)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(busy) }

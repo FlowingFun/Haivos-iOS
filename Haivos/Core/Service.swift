@@ -63,6 +63,18 @@ struct Account: Codable {
     let userID: String
     let token: String
 
+    // Use only the endpoint supplied with this build. A legacy user setting
+    // must never redirect a password, nor a token from another deployment.
+    static func deployment(_ raw: String?) -> URL? {
+        guard let raw, raw.trimmed.hasPrefix("https://") else { return nil }
+        return try? address(raw)
+    }
+
+    func matches(_ deployment: URL?) -> Bool {
+        guard let deployment else { return false }
+        return (try? Self.address(server.absoluteString)) == deployment
+    }
+
     static func address(_ input: String) throws -> URL {
         let value = input.trimmed
         guard !value.isEmpty, !value.contains(where: { $0.isWhitespace }),

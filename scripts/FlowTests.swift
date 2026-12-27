@@ -13,6 +13,18 @@ import Foundation
 @main struct FlowTests {
     @MainActor static func main() async throws {
         let origin = try Account.address("example.invalid")
+        var auth = Service(origin)
+        var authPaths = [String]()
+        auth.sample = { path in
+            authPaths.append(path)
+            if path == "/account/register" { return JSON() }
+            return JSON(["account": ["username": "demo", "id": "1"], "token": "session"] as Fields)
+        }
+        let signedIn = try await auth.login("demo", password: "test", invitation: nil)
+        precondition(signedIn.matches(origin) && authPaths == ["/account/login"])
+        authPaths.removeAll()
+        let created = try await auth.login("demo", password: "test", invitation: "welcome")
+        precondition(created.matches(origin) && authPaths == ["/account/register", "/account/login"])
         let owner = Account(server: origin, user: "demo", userID: "one", token: "opaque")
         let other = Account(server: origin, user: "demo", userID: "two", token: "opaque")
         let room = Room(channel: .cloud, id: "C")

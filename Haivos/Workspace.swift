@@ -17,7 +17,7 @@ struct Home: View {
     var active: Int { index.running.count }
     var body: some View {
         dashboard.scrollDismissesKeyboard(.interactively)
-            .background(HomeBackdrop())
+            .background(Color.paper.ignoresSafeArea())
             .safeAreaInset(edge: .bottom, spacing: 0) { dock }
             .refreshable { await load() }
             .sensoryFeedback(.selection, trigger: filter)
@@ -27,23 +27,8 @@ struct Home: View {
                     do { try await Task.sleep(for: .seconds(active == 0 ? 30 : 8)) } catch { break }
                 }
             }
-            .navigationTitle("Haivos").navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink {
-                        Directory()
-                    } label: {
-                        Image(systemName: "magnifyingglass")
-                    }.accessibilityLabel("搜索会话")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        Preferences()
-                    } label: {
-                        Image(systemName: "person.crop.circle").font(.title2)
-                    }.accessibilityLabel("设置")
-                }
-            }.navigationDestination(item: $target) { Chat(room: $0) }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(item: $target) { Chat(room: $0) }
             .navigationDestination(isPresented: $showNew) {
                 if let submitted { Chat(continuing: submitted) }
             }
@@ -74,35 +59,46 @@ struct Home: View {
 
     private var dashboard: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 23) {
+            VStack(alignment: .leading, spacing: 0) {
                 hero
-                HStack {
-                    Text("项目").font(.title3.bold())
-                    Spacer()
-                    NavigationLink {
-                        Projects(creating: true)
-                    } label: {
-                        Image(systemName: "plus").frame(width: 38, height: 36)
-                    }.buttonStyle(GlassTile(radius: 19)).accessibilityLabel("新建项目")
-                    NavigationLink {
-                        Projects()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Text("全部")
-                            Image(systemName: "chevron.right").font(.caption.bold())
-                        }.font(.subheadline)
-                    }
+                VStack(alignment: .leading, spacing: 0) {
+                    if !error.isEmpty { Notice(error).padding(.top) }
+                    if loading { ProgressView().padding().frame(maxWidth: .infinity) }
+                    if !loading || !projects.isEmpty { projectShelf }
+                    recent
+                }.padding(.horizontal, 21).padding(.bottom, 26).frame(maxWidth: 790)
+            }.frame(maxWidth: .infinity)
+        }
+    }
+
+    private var projectShelf: some View {
+        VStack(spacing: 9) {
+            HStack(spacing: 2) {
+                Text("项目").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Spacer()
+                NavigationLink {
+                    Projects(creating: true)
+                } label: {
+                    Image(systemName: "plus").font(.body.weight(.medium)).frame(width: 44, height: 44)
+                }.accessibilityLabel("新建项目")
+                NavigationLink {
+                    Projects()
+                } label: {
+                    moreLabel("全部")
+                }.accessibilityLabel("所有项目")
+            }
+            if projects.isEmpty {
+                NavigationLink {
+                    Projects(creating: true)
+                } label: {
+                    Label("创建第一个项目", systemImage: "folder.badge.plus")
+                        .frame(maxWidth: .infinity, minHeight: 58)
+                        .background(Color.panel, in: RoundedRectangle(cornerRadius: 18))
                 }
-                if projects.isEmpty && !loading {
-                    NavigationLink {
-                        Projects(creating: true)
-                    } label: {
-                        Label("创建第一个项目", systemImage: "folder.badge.plus").frame(maxWidth: .infinity).padding()
-                            .background(Color.mist, in: RoundedRectangle(cornerRadius: 18))
-                    }
-                } else if !projects.isEmpty {
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        ForEach(projects.prefix(2)) { item in
+            } else {
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 11) {
+                        ForEach(projects) { item in
                             NavigationLink {
                                 if item.source.missing || item.source.status.string == "ready" {
                                     Directory(project: item.id, title: item.name.string)
@@ -110,60 +106,63 @@ struct Home: View {
                                     Projects()
                                 }
                             } label: {
-                                VStack(alignment: .leading, spacing: 6) {
-                                    HStack {
-                                        Image(systemName: "folder.fill").foregroundStyle(Color.ocean.gradient).font(
-                                            .title3)
-                                        Spacer()
-                                        if !item.source.missing {
-                                            Image(systemName: "arrow.triangle.branch").foregroundStyle(Color.subtext)
-                                        }
-                                    }.padding(.bottom, 4)
-                                    Text(item.name.string).font(.headline).lineLimit(1)
-                                    Text(
-                                        !item.source.missing && item.source.status.string != "ready"
-                                            ? statusName(item.source.status.string)
-                                            : "\(index.countByProject[item.id, default: 0]) 个会话"
-                                    )
-                                    .font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
-                                }.padding(15).frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Color.paper.opacity(0.30), in: RoundedRectangle(cornerRadius: 20))
-                            }.buttonStyle(GlassTile(radius: 20))
+                                ProjectCover(item: item, count: index.countByProject[item.id, default: 0])
+                            }.buttonStyle(GlassPress())
+                                .containerRelativeFrame(.horizontal, count: projects.count == 1 ? 1 : 2, spacing: 11)
                         }
-                    }.padding(.top, -12)
-                }
-                HStack {
-                    Text("最近会话").font(.title3.bold())
-                    Spacer()
-                    if active > 0 || filter {
-                        Button(filter ? "显示全部" : "\(active) 个执行中") { filter.toggle() }.font(.subheadline)
-                    }
-                    NavigationLink {
-                        Directory()
+                    }.scrollTargetLayout()
+                }.scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden)
+            }
+        }.padding(.top, 17)
+    }
+
+    private func moreLabel(_ name: String) -> some View {
+        HStack(spacing: 5) {
+            Text(name).font(.subheadline)
+            Image(systemName: "chevron.right").font(.caption2.bold())
+        }.foregroundStyle(Color.subtext).frame(minWidth: 44, minHeight: 44)
+    }
+
+    private var recent: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(filter ? "执行中" : "最近会话").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 0)
+                if filter || active > 0 {
+                    Button {
+                        filter.toggle()
                     } label: {
-                        Image(systemName: "clock.arrow.circlepath").frame(width: 35, height: 36)
-                    }.buttonStyle(GlassTile(radius: 18)).accessibilityLabel("历史会话")
-                }
-                if !error.isEmpty { Notice(error) }
-                if loading { ProgressView().frame(maxWidth: .infinity) }
-                if !loading && index.recent.isEmpty && error.isEmpty {
-                    Label("发送第一项任务后，进展会显示在这里。", systemImage: "tray")
-                        .font(.callout).foregroundStyle(Color.subtext).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                LazyVStack(spacing: 0) {
-                    ForEach((filter ? index.running : index.recent).prefix(12)) { item in
-                        Button {
-                            typing = false
-                            target = Room(
-                                channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
-                        } label: {
-                            RoomRow(item: item, detail: projectName(item)).padding(.vertical, 13)
-                        }.buttonStyle(GlassPress())
-                        Divider()
+                        HStack(spacing: 5) {
+                            Circle().fill(Color.positive).frame(width: 6, height: 6)
+                            Text(filter ? "显示全部" : "\(active) 个执行中")
+                        }.font(.caption.weight(.medium)).foregroundStyle(Color.positive)
+                            .padding(.horizontal, 9).padding(.vertical, 6)
+                            .background(Color.positive.opacity(0.08), in: Capsule())
+                            .frame(minHeight: 44)
                     }
-                }.padding(.top, -12)
-            }.frame(maxWidth: 760).padding(.horizontal, 20).padding(.bottom, 28).frame(maxWidth: .infinity)
-        }
+                }
+                NavigationLink {
+                    Directory()
+                } label: {
+                    moreLabel("全部")
+                }
+                .accessibilityLabel("所有会话")
+            }
+            if !loading && index.recent.isEmpty && error.isEmpty {
+                StatePanel(title: "开始第一段会话", detail: "在下方输入任务，或从上方选择一个示例。", symbol: "text.bubble")
+            }
+            LazyVStack(spacing: 0) {
+                ForEach(filter ? index.running : index.recent) { item in
+                    Button {
+                        typing = false
+                        target = Room(
+                            channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
+                    } label: {
+                        RoomRow(item: item, detail: projectName(item)).padding(.vertical, 13)
+                    }.buttonStyle(GlassPress())
+                }
+            }
+        }.padding(.top, 19)
     }
 
     private var dock: some View {
@@ -212,38 +211,57 @@ struct Home: View {
     }
 
     var hero: some View {
-        VStack(alignment: .leading, spacing: 15) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(greeting).font(.title.bold())
-                    Text(active == 0 ? "今天想完成什么？" : "有 \(active) 个任务正在执行").font(.subheadline).foregroundStyle(
-                        Color.subtext)
-                }
+                Text(Date.now, format: .dateTime.month(.defaultDigits).day().weekday(.wide))
+                    .environment(\.locale, Locale(identifier: "zh_CN"))
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
                 Spacer()
-                Emblem(size: 74).padding(-4)
+                NavigationLink {
+                    Directory()
+                } label: {
+                    Image(systemName: "magnifyingglass").font(.body.weight(.medium)).frame(width: 44, height: 44)
+                }.accessibilityLabel("搜索会话")
+                NavigationLink {
+                    Preferences()
+                } label: {
+                    if let user = session.account?.user {
+                        Monogram(user: user, size: 36)
+                    } else {
+                        Image(systemName: "person.crop.circle").font(.title2)
+                    }
+                }.frame(width: 44, height: 44).accessibilityLabel("设置")
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(greeting).font(.largeTitle.bold()).tracking(-0.5).foregroundStyle(Color.ink)
+                Text("今天想做点什么？").font(.subheadline).foregroundStyle(Color.ink.opacity(0.8))
             }
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { quickActions }
-                VStack(spacing: 10) { quickActions }
-            }.font(.subheadline.weight(.medium)).buttonStyle(GlassTile(radius: 22))
-        }.padding(.top, 6)
+                HStack(spacing: 10) { quickActions }
+                VStack(spacing: 8) { quickActions }
+            }.font(.subheadline.weight(.medium)).buttonStyle(GlassTile(radius: 24))
+                .padding(.top, 5)
+        }.padding(.horizontal, 21).padding(.top, 3).frame(maxWidth: 790)
+            .frame(maxWidth: .infinity)
+            .background(alignment: .top) {
+                Horizon().frame(height: 295).padding(.top, -76)
+            }
     }
 
-    @ViewBuilder var quickActions: some View {
+    @ViewBuilder private var quickActions: some View {
+        prompt("调研", "globe.asia.australia", "帮我调研以下主题，列出对比和参考来源：")
+        prompt("整理", "doc.text", "整理以下材料，提炼结论和行动项：")
+        prompt("计划", "checklist", "请制定一个分步骤的计划，目标是：")
+    }
+
+    private func prompt(_ label: String, _ symbol: String, _ text: String) -> some View {
         Button {
-            suggest("帮我调研以下主题，列出对比和参考来源：")
+            suggest(text)
         } label: {
-            Label("调研", systemImage: "globe").frame(maxWidth: .infinity, minHeight: 44)
-        }
-        Button {
-            suggest("整理以下材料，提炼结论和行动项：")
-        } label: {
-            Label("整理", systemImage: "doc.text").frame(maxWidth: .infinity, minHeight: 44)
-        }
-        Button {
-            suggest("请制定一个分步骤的计划，目标是：")
-        } label: {
-            Label("计划", systemImage: "checklist").frame(maxWidth: .infinity, minHeight: 44)
+            HStack(spacing: 7) {
+                Image(systemName: symbol)
+                Text(label)
+            }.fixedSize(horizontal: true, vertical: false).frame(maxWidth: .infinity, minHeight: 46)
         }
     }
 
@@ -272,13 +290,30 @@ struct Home: View {
     }
 }
 
-private struct HomeBackdrop: View {
+private struct ProjectCover: View {
+    let item: JSON
+    let count: Int
+    private var tint: Color {
+        let tones: [Color] = [.ocean, .apricot, .positive, .adaptive(0x6956b5, 0xc5adff)]
+        return tones[item.id.utf8.reduce(0) { ($0 + Int($1)) % tones.count }]
+    }
     var body: some View {
-        LinearGradient(
-            colors: [Color.adaptive(0xe9f0ff, 0x121a2b), Color.adaptive(0xf7f9fe, 0x0e1118), Color.paper],
-            startPoint: .top, endPoint: .bottom
-        )
-        .ignoresSafeArea()
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                Image(systemName: "folder.fill").symbolRenderingMode(.hierarchical)
+                    .font(.system(size: 23)).foregroundStyle(tint)
+                Spacer()
+                if !item.source.missing { Image(systemName: "arrow.triangle.branch").foregroundStyle(tint) }
+            }.padding(.bottom, 7)
+            Text(item.name.string).font(.headline).lineLimit(1)
+            Text(
+                !item.source.missing && item.source.status.string != "ready"
+                    ? statusName(item.source.status.string) : "\(count) 个会话"
+            )
+            .font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
+        }.padding(.horizontal, 16).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .accessibilityElement(children: .combine)
     }
 }
 
@@ -286,24 +321,23 @@ struct RoomRow: View {
     let item: JSON
     var detail = ""
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 13) {
             if item.run_active.flag {
-                ProgressView().tint(.blue).frame(width: 34, height: 34).accessibilityLabel("执行中")
+                ProgressView().tint(.positive).controlSize(.small)
+                    .frame(width: 38, height: 38).background(Color.positive.opacity(0.09), in: Circle())
+                    .accessibilityLabel("执行中")
             } else {
-                Glyph(
-                    symbol: detail.isEmpty ? "text.alignleft" : "folder", color: detail.isEmpty ? .secondary : .ocean,
-                    size: 34)
+                Glyph(symbol: "text.bubble", color: .subtext, size: 38)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.title.string.or("新会话")).lineLimit(2).foregroundStyle(.primary)
-                if !detail.isEmpty { Text(detail).font(.caption).foregroundStyle(Color.subtext) }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(item.title.string.or("新会话")).font(.body.weight(.medium)).lineLimit(2).foregroundStyle(Color.ink)
+                if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(Color.subtext).lineLimit(1) }
             }
-            Spacer()
+            Spacer(minLength: 0)
             if !item.shortDate.isEmpty {
-                Text(item.shortDate).font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
+                Text(item.shortDate).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
             }
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Color.quiet)
-        }.contentShape(Rectangle())
+        }.frame(minHeight: 40).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }
 
@@ -366,12 +400,7 @@ struct Directory: View {
                             channel: channel, id: row.id, title: row.title.string,
                             context: device.isEmpty ? row.project_name.string : title))
                 } label: {
-                    VStack(alignment: .leading) {
-                        Text(row.title.string.or("新会话"))
-                        if !row.project_name.string.isEmpty {
-                            Text(row.project_name.string).font(.caption).foregroundStyle(Color.subtext)
-                        }
-                    }
+                    RoomRow(item: row, detail: project.isEmpty ? row.project_name.string : "").padding(.vertical, 4)
                 }.swipeActions(allowsFullSwipe: false) {
                     if !row.run_active.flag {
                         Button("删除", role: .destructive) { remove = row }
@@ -390,33 +419,35 @@ struct Directory: View {
                     query: query.trimmed,
                     allowed: project.isEmpty ? nil : Set(rows.filter { $0.project_id.string == project }.map(\.id)))
             }
-        }.navigationTitle(projectTitle).searchable(text: $query, prompt: device.isEmpty ? "搜索标题、项目或消息内容" : "搜索会话或项目")
-            .toolbar {
-                if !project.isEmpty && device.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("项目设置", systemImage: "slider.horizontal.3") { settings = true }
-                    }
+        }.workspacePage().navigationTitle(projectTitle).searchable(
+            text: $query, prompt: device.isEmpty ? "搜索标题、项目或消息内容" : "搜索会话或项目"
+        )
+        .toolbar {
+            if !project.isEmpty && device.isEmpty {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("项目设置", systemImage: "slider.horizontal.3") { settings = true }
                 }
             }
-            .sheet(isPresented: $settings, onDismiss: { if removed { dismiss() } else { Task { await load() } } }) {
-                ProjectSettings(id: project, title: $updatedName, removed: $removed)
-            }
-            .task { await load() }.refreshable { await load() }
-            .sheet(item: $move, onDismiss: { Task { await load() } }) { MoveRoom(item: $0, device: device) }
-            .alert(
-                "修改会话名称", isPresented: .init(get: { rename != nil }, set: { if !$0 { rename = nil } }),
-                presenting: rename
-            ) { item in
-                TextField("名称", text: $name)
-                Button("保存") { change(item.id, name.trimmed) }.disabled(name.trimmed.isEmpty)
-                Button("取消", role: .cancel) {}
-            }.confirmationDialog(
-                "删除“\(remove?.title.string ?? "")”及其会话记录？",
-                isPresented: .init(get: { remove != nil }, set: { if !$0 { remove = nil } }), titleVisibility: .visible,
-                presenting: remove
-            ) { item in
-                Button("删除", role: .destructive) { change(item.id, nil) }
-            }
+        }
+        .sheet(isPresented: $settings, onDismiss: { if removed { dismiss() } else { Task { await load() } } }) {
+            ProjectSettings(id: project, title: $updatedName, removed: $removed)
+        }
+        .task { await load() }.refreshable { await load() }
+        .sheet(item: $move, onDismiss: { Task { await load() } }) { MoveRoom(item: $0, device: device) }
+        .alert(
+            "修改会话名称", isPresented: .init(get: { rename != nil }, set: { if !$0 { rename = nil } }),
+            presenting: rename
+        ) { item in
+            TextField("名称", text: $name)
+            Button("保存") { change(item.id, name.trimmed) }.disabled(name.trimmed.isEmpty)
+            Button("取消", role: .cancel) {}
+        }.confirmationDialog(
+            "删除“\(remove?.title.string ?? "")”及其会话记录？",
+            isPresented: .init(get: { remove != nil }, set: { if !$0 { remove = nil } }), titleVisibility: .visible,
+            presenting: remove
+        ) { item in
+            Button("删除", role: .destructive) { change(item.id, nil) }
+        }
     }
 
     func change(_ id: String, _ name: String?) {
@@ -464,37 +495,52 @@ struct Projects: View {
         List {
             if !error.isEmpty { Notice(error) }
             if busy { ProgressView() }
-            Button("从 GitHub 导入", systemImage: "arrow.down.circle") { importing = true }
-            ForEach(rows.filter { query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query) }) { row in
-                NavigationLink {
-                    Directory(project: row.id, title: row.name.string)
-                } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(row.name.string, systemImage: "folder.fill")
-                        if !row.source.missing {
-                            Text(
-                                row.source.full_name.string + " · " + row.source.branch.string + " · "
-                                    + statusName(row.source.status.string)
-                            ).font(.caption).foregroundStyle(Color.subtext)
-                            Notice(row.source.error.string)
+            Button {
+                importing = true
+            } label: {
+                FeatureRow(title: "从 GitHub 导入", detail: "选择仓库与分支", icon: "arrow.down.circle", tint: .ink)
+            }
+            Section("我的项目") {
+                ForEach(rows.filter { query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query) }) {
+                    row in
+                    NavigationLink {
+                        Directory(project: row.id, title: row.name.string)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            FeatureRow(
+                                title: row.name.string,
+                                detail: row.source.missing ? "云端项目" : row.source.full_name.string, icon: "folder.fill")
+                            if !row.source.missing {
+                                Text(
+                                    row.source.branch.string + " · "
+                                        + statusName(row.source.status.string)
+                                ).font(.caption).foregroundStyle(Color.subtext)
+                                Notice(row.source.error.string)
+                            }
                         }
-                    }
-                }.disabled(!row.source.missing && row.source.status.string != "ready")
-                if ["failed", "interrupted"].contains(row.source.status.string) {
-                    Button("重试导入 " + row.name.string) {
-                        Task {
-                            do {
-                                try await session.api.call(
-                                    "/haivos/projects/" + row.id.escaped + "/source/retry",
-                                    ["request_id": identifier(), "expected_revision": row.source.revision.number])
-                                await load()
-                            } catch { self.error = error.localizedDescription }
+                    }.disabled(!row.source.missing && row.source.status.string != "ready")
+                    if ["failed", "interrupted"].contains(row.source.status.string) {
+                        Button("重试导入 " + row.name.string) {
+                            Task {
+                                do {
+                                    try await session.api.call(
+                                        "/haivos/projects/" + row.id.escaped + "/source/retry",
+                                        ["request_id": identifier(), "expected_revision": row.source.revision.number])
+                                    await load()
+                                } catch { self.error = error.localizedDescription }
+                            }
                         }
                     }
                 }
+                if !busy && rows.isEmpty {
+                    StatePanel(title: "还没有项目", detail: "点右上角的加号创建项目，或导入已有仓库。", symbol: "folder.badge.plus")
+                } else if !busy && !query.isEmpty
+                    && !rows.contains(where: { $0.name.string.localizedCaseInsensitiveContains(query) })
+                {
+                    ContentUnavailableView.search(text: query)
+                }
             }
-            if !busy && rows.isEmpty { Text("还没有项目，点右上角新建。").foregroundStyle(Color.subtext) }
-        }.navigationTitle("项目").searchable(text: $query)
+        }.workspacePage().navigationTitle("项目").searchable(text: $query, prompt: "搜索项目")
             .toolbar { Button("新建", systemImage: "plus") { creating = true }.disabled(busy) }
             .sheet(isPresented: $importing, onDismiss: { Task { await load() } }) { ImportRepository() }
             .alert("新建云端项目", isPresented: $creating) {

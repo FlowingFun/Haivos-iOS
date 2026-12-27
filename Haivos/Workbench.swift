@@ -4,17 +4,16 @@ struct ConversationDesk: View {
     let room: Room
     var body: some View {
         List {
-            Section {
-                entry("执行目标", "target", .indigo) { Mission(path: room.desk + "/goal") }
-                entry("任务计划", "checklist", .blue) { PlanList(path: room.desk + "/plans") }
-            } header: {
-                Text(room.title.or("当前会话"))
+            PageHeading(title: room.title.or("当前会话"), detail: room.context, symbol: "text.bubble")
+            Section("执行") {
+                entry("执行目标", "target", .apricot) { Mission(path: room.desk + "/goal") }
+                entry("任务计划", "checklist", .ocean) { PlanList(path: room.desk + "/plans") }
             }
-            Section("工作区") {
-                entry("浏览与搜索文件", "folder.fill", .orange) { SourceTree(root: room.desk + "/files") }
-                entry("Git 变更", "arrow.triangle.branch", .teal) { GitChanges(root: room.desk + "/git") }
-                entry("分支对比", "arrow.left.arrow.right", .purple) { BranchComparison(root: room.desk + "/git") }
-                entry("工作目录", "externaldrive", .secondary) {
+            Section("文件与版本") {
+                entry("浏览与搜索文件", "folder.fill", .ocean) { SourceTree(root: room.desk + "/files") }
+                entry("Git 变更", "arrow.triangle.branch", .positive) { GitChanges(root: room.desk + "/git") }
+                entry("分支对比", "arrow.left.arrow.right", .subtext) { BranchComparison(root: room.desk + "/git") }
+                entry("工作目录", "externaldrive", .subtext) {
                     RemoteList(path: room.desk + "/workspace-directories") { data in
                         Section("当前位置") { Text(data.cwd.string).textSelection(.enabled) }
                         Section("目录权限") {
@@ -30,16 +29,13 @@ struct ConversationDesk: View {
                     }.navigationTitle("工作目录")
                 }
             }
-        }.navigationTitle("工作台").navigationBarTitleDisplayMode(.inline)
+        }.workspacePage().navigationTitle("会话工作台").navigationBarTitleDisplayMode(.inline)
     }
     func entry<Destination: View>(
         _ title: String, _ symbol: String, _ color: Color, @ViewBuilder destination: () -> Destination
     ) -> some View {
         NavigationLink(destination: destination()) {
-            HStack(spacing: 14) {
-                Glyph(symbol: symbol, color: color, size: 34)
-                Text(title)
-            }.padding(.vertical, 3)
+            FeatureRow(title: title, icon: symbol, tint: color)
         }
     }
 }

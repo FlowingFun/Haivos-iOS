@@ -46,7 +46,7 @@ enum Shortcut: String, CaseIterable {
 
 struct Palette {
     static let choices: [(String, UInt32)] = [
-        ("默认", 0x222328), ("天空蓝", 0x0082c5), ("湖水蓝", 0x177c9f), ("海洋蓝", 0x346daa), ("宝石蓝", 0x344ed0),
+        ("默认", 0x2259bc), ("天空蓝", 0x0082c5), ("湖水蓝", 0x177c9f), ("海洋蓝", 0x346daa), ("宝石蓝", 0x344ed0),
         ("松石青", 0x007c71), ("森林绿", 0x267d43), ("抹茶绿", 0x4f7b38), ("牛油果绿", 0x677800),
         ("丁香紫", 0x9663b8), ("薰衣草紫", 0x7264bd), ("鸢尾花紫", 0x8346d5), ("桑葚紫", 0xab448d),
         ("樱花粉", 0xb64e86), ("玫瑰粉", 0xc23e63), ("莓果红", 0xb42b4c), ("朱红", 0xd03629),
@@ -73,27 +73,40 @@ struct Customization: View {
     @AppStorage("pinned") var pinned = Shortcut.none
     @AppStorage("accent") var accent = "默认"
     var body: some View {
-        Picker("标签栏快捷入口", selection: $pinned) {
+        Picker(selection: $pinned) {
             ForEach(Shortcut.allCases, id: \.self) { key in Label(key.rawValue, systemImage: key.symbol).tag(key) }
+        } label: {
+            Label("底栏快捷入口", systemImage: "pin")
         }
         NavigationLink {
-            List {
-                ForEach(Palette.choices.indices, id: \.self) { i in
-                    let label = Palette.choices[i].0
-                    Button {
-                        accent = label
-                    } label: {
-                        HStack {
-                            Circle().fill(Palette.color(label)).frame(width: 24, height: 24)
-                            Text(label).foregroundStyle(.primary)
-                            Spacer()
-                            if label == accent { Image(systemName: "checkmark") }
-                        }
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 14)], spacing: 20) {
+                    ForEach(Palette.choices.indices, id: \.self) { i in
+                        let label = Palette.choices[i].0
+                        Button {
+                            accent = label
+                        } label: {
+                            VStack(spacing: 10) {
+                                Circle().fill(Palette.fill(label)).frame(width: 45, height: 45)
+                                    .overlay {
+                                        if label == accent {
+                                            Image(systemName: "checkmark").font(.headline.bold()).foregroundStyle(
+                                                .white)
+                                        }
+                                    }
+                                Text(label).font(.footnote).fontWeight(label == accent ? .bold : .regular)
+                            }.padding(8).frame(maxWidth: .infinity)
+                        }.accessibilityAddTraits(label == accent ? .isSelected : [])
                     }
-                }
+                }.padding(22).frame(maxWidth: 700)
             }.navigationTitle("强调色")
         } label: {
-            LabeledContent("强调色", value: accent)
+            HStack {
+                Label("强调色", systemImage: "paintpalette")
+                Spacer()
+                Circle().fill(Palette.color(accent)).frame(width: 17, height: 17)
+                Text(accent).foregroundStyle(Color.subtext)
+            }
         }
     }
 }

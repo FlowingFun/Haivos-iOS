@@ -14,9 +14,9 @@ struct GitChanges: View {
             if !error.isEmpty { Notice(error) }
             if busy { ProgressView() }
             Section {
-                Label(
-                    changes.branch.string.or(String(changes.head.string.prefix(10))),
-                    systemImage: "arrow.triangle.branch")
+                FeatureRow(
+                    title: changes.branch.string.or(String(changes.head.string.prefix(10))),
+                    detail: "\(changes.files.items.count) 个文件有变动", icon: "arrow.triangle.branch", tint: .positive)
                 if changes.readonly.flag { Label("此工作区只读", systemImage: "lock").font(.footnote) }
                 if !receipt.isEmpty {
                     Label("已提交 " + String(receipt.prefix(10)), systemImage: "checkmark.circle").foregroundStyle(

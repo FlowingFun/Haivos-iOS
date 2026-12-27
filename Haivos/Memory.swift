@@ -45,7 +45,7 @@ struct MemoryList: View {
                     || (info.title.string + info.description.string + info.content.string)
                         .localizedCaseInsensitiveContains(query)
             }
-            Section("已保存") {
+            Section("已保存 · " + String(rows.count)) {
                 if rows.isEmpty && !data.missing {
                     StatePanel(title: "没有匹配的记忆", detail: "", symbol: "brain", havi: havi)
                 }
@@ -70,7 +70,7 @@ struct MemoryList: View {
                         Button("忘记", role: .destructive) { removing = item }
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(info.title.string.or(item.name.string)).font(.headline)
+                            Label(info.title.string.or(item.name.string), systemImage: "bookmark").font(.headline)
                             Text(info.description.string).font(.subheadline).foregroundStyle(Color.subtext).lineLimit(2)
                             if item.expired.flag { Text("已过期").font(.caption) }
                         }.padding(.vertical, 5)
@@ -100,7 +100,7 @@ struct MemoryList: View {
                     }
                 }
             }
-        }.navigationTitle(havi ? "Havi 记忆" : "记忆管理").searchable(text: $query)
+        }.workspacePage().navigationTitle(havi ? "Havi 记忆" : "记忆管理").searchable(text: $query)
             .toolbar { if havi { Button("添加", systemImage: "plus") { editing = JSON() } } }
             .task { if !havi { projects = (try? await session.api.call("/haivos/projects").rows()) ?? [] } }
             .task(id: scope) {
@@ -176,7 +176,7 @@ private struct MemoryEditor: View {
                 TextField("一句话说明", text: $detail)
                 TextField("记忆内容", text: $bodyText, axis: .vertical).lineLimit(5...18)
                 Notice(error)
-            }.navigationTitle(item.missing ? "添加记忆" : "修改记忆").navigationBarTitleDisplayMode(.inline)
+            }.workspacePage().navigationTitle(item.missing ? "添加记忆" : "修改记忆").navigationBarTitleDisplayMode(.inline)
                 .onAppear {
                     let doc = havi ? item.spec : item
                     title = doc.title.string

@@ -19,26 +19,24 @@ extension LocalFile {
 struct OfficeHub: View {
     var body: some View {
         List {
-            Section("使用模板") {
+            PageHeading(title: "从模板开始", detail: "选择要处理的文件类型")
+            Section {
                 ForEach(["docx", "pptx", "xlsx"], id: \.self) { kind in
                     NavigationLink {
                         OfficeJob(kind: kind)
                     } label: {
-                        HStack(spacing: 14) {
-                            Glyph(
-                                symbol: kind == "docx"
-                                    ? "doc.text" : (kind == "pptx" ? "rectangle.on.rectangle" : "tablecells"),
-                                color: kind == "docx" ? .blue : (kind == "pptx" ? .orange : .green))
-                            VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 15) {
+                            document(kind)
+                            VStack(alignment: .leading, spacing: 6) {
                                 Text(OfficeJob.label(kind)).font(.headline)
                                 Text(kind == "docx" ? "按字段填入内容" : (kind == "pptx" ? "按标题和要点生成幻灯片" : "按列排序或分组汇总"))
-                                    .foregroundStyle(Color.subtext).font(.subheadline)
+                                    .foregroundStyle(Color.subtext).font(.footnote)
                             }
-                        }.padding(.vertical, 6)
+                        }.padding(.vertical, 10)
                     }
                 }
             }
-            Section("跟进") {
+            Section("任务与成果") {
                 NavigationLink {
                     Matters()
                 } label: {
@@ -65,7 +63,16 @@ struct OfficeHub: View {
                     Label("查看成果", systemImage: "doc.on.doc")
                 }
             }
-        }.navigationTitle("办公与交付")
+        }.workspacePage().navigationTitle("办公与交付")
+    }
+    private func document(_ kind: String) -> some View {
+        let tint: Color = kind == "docx" ? .ocean : (kind == "pptx" ? .apricot : .positive)
+        return ZStack {
+            RoundedRectangle(cornerRadius: 9).fill(tint.opacity(0.18)).rotationEffect(.degrees(-10))
+            RoundedRectangle(cornerRadius: 9).fill(tint.gradient)
+            Text(kind.uppercased()).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(
+                Color.paper)
+        }.frame(width: 44, height: 54).accessibilityHidden(true)
     }
 }
 
@@ -91,9 +98,9 @@ private struct OfficeJob: View {
     var body: some View {
         Form {
             if receipt.missing {
-                Section {
+                Section("模板与任务") {
                     Button(file?.name ?? "选择 .\(kind) 文件", systemImage: "paperclip") { picking = true }
-                    TextField("任务说明", text: $title, axis: .vertical).lineLimit(1...4)
+                    TextField("描述要生成的内容", text: $title, axis: .vertical).lineLimit(2...5)
                 }
                 ForEach($outputs) { $item in
                     Section("输出设置") {
@@ -129,7 +136,7 @@ private struct OfficeJob: View {
                     WorkDetail(row: JSON(["id": receipt.task_id.string, "instruction": title]), book: true)
                 }
             }
-        }.disabled(busy).navigationTitle(Self.label(kind)).navigationBarTitleDisplayMode(.inline)
+        }.workspacePage().disabled(busy).navigationTitle(Self.label(kind)).navigationBarTitleDisplayMode(.inline)
             .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(filenameExtension: kind) ?? .data]) {
                 result in
                 guard case .success(let url) = result else { return }

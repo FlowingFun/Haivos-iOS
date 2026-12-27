@@ -27,7 +27,7 @@ struct ImportRepository: View {
                     }
                 }
                 if !branch.isEmpty {
-                    LabeledContent("分支", value: branch)
+                    FeatureRow(title: branch, detail: "导入分支", icon: "arrow.triangle.branch", tint: .positive)
                     TextField("项目名称", text: $name)
                     Text("导入到新的云端项目，保留原仓库不变。").foregroundStyle(Color.subtext)
                     Button("确认导入") { submit() }.disabled(name.trimmed.isEmpty || name.count > 100)
@@ -51,10 +51,14 @@ struct ImportRepository: View {
                         }
                     }
                     if next > 0 { Button("加载更多") { Task { await load(next) } } }
-                    if !busy && rows.isEmpty && error.isEmpty { Text("没有可用项目") }
+                    if !busy && rows.isEmpty && error.isEmpty {
+                        StatePanel(
+                            title: repository.missing ? "没有可用仓库" : "没有可用分支",
+                            detail: repository.missing ? "请在桌面端检查 GitHub 连接。" : "", symbol: "arrow.triangle.branch")
+                    }
                 }
                 if busy { ProgressView() }
-            }.disabled(busy).searchable(text: $query)
+            }.workspacePage().disabled(busy).searchable(text: $query)
                 .navigationTitle(repository.missing ? "GitHub 仓库" : "选择分支")
                 .toolbar { Button("取消") { dismiss() }.disabled(busy) }
                 .task { await load() }
@@ -120,7 +124,7 @@ struct MoveRoom: View {
                 if busy { ProgressView() }
                 ForEach(rows) { project in Button(project.name.string) { target = project } }
                 if rows.isEmpty && !busy { Text("请先新建项目") }
-            }.disabled(busy).navigationTitle("添加到项目")
+            }.workspacePage().disabled(busy).navigationTitle("添加到项目")
                 .toolbar { Button("取消") { dismiss() } }
                 .confirmationDialog(
                     "迁移到「\(target?.name.string ?? "")」？将复制会话文件并切换工作目录，原目录保留备份。",
