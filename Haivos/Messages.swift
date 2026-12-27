@@ -82,10 +82,11 @@ struct MessageRow: View {
                     }
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "terminal").font(.callout).foregroundStyle(Color.graphite)
+                        Image(systemName: "chevron.left.forwardslash.chevron.right").font(.footnote).foregroundStyle(
+                            Color.quiet)
                         Text(line.tool).font(.subheadline.weight(.medium)).foregroundStyle(Color.subtext)
                     }
-                }.padding(.horizontal, 14).padding(.vertical, 11).surface(15)
+                }.padding(.vertical, 4).tint(Color.subtext)
                     .task(id: expanded) { if expanded && output.isEmpty { await loadTool() } }
                 FileDiff(changes: line.changes)
             } else {
@@ -99,15 +100,16 @@ struct MessageRow: View {
                             .background(
                                 accent == "默认"
                                     ? Color.inset : Palette.color(accent).opacity(scheme == .dark ? 0.20 : 0.10),
-                                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            ).padding(
-                                .leading, typeSize.isAccessibilitySize ? 6 : 30)
+                                in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            ).padding(.leading, typeSize.isAccessibilitySize ? 6 : 50)
                     } else {
-                        HStack(spacing: 7) {
-                            ChannelMark(channel: model.room.channel)
-                            Text(model.room.channel.label).font(.subheadline.weight(.semibold)).foregroundStyle(
-                                Color.ink)
-                        }.accessibilityHidden(true)
+                        if model.room.channel != .cloud {
+                            HStack(spacing: 7) {
+                                ChannelMark(channel: model.room.channel)
+                                Text(model.room.channel.label).font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(Color.ink)
+                            }.accessibilityHidden(true)
+                        }
                         if streaming { StreamingText(text: line.text) } else { RichText(line.text + output) }
                     }
                 }
@@ -133,6 +135,12 @@ struct MessageRow: View {
                     Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text + output }
                     if !streaming && line.tool.isEmpty {
                         Button("选择文本", systemImage: "text.cursor") { selecting = true }
+                        if !line.mine && canInsert {
+                            Button("引用追问", systemImage: "quote.bubble") {
+                                model.draft.insert(line.text + output, quoting: true)
+                                focus?()
+                            }
+                        }
                         if line.mine && canInsert {
                             Button("放回输入框", systemImage: "pencil.line") {
                                 model.draft.insert(line.text + output, quoting: false)
@@ -175,8 +183,8 @@ struct MessageRow: View {
             ShareLink(item: value) {
                 Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
             }.accessibilityLabel("分享回复")
-        }.font(.body).foregroundStyle(Color.subtext).buttonStyle(GlassPress(radius: 22))
-            .padding(.leading, -10)
+        }.font(.callout).foregroundStyle(Color.subtext).buttonStyle(GlassPress(radius: 22))
+            .padding(.leading, -10).padding(.top, -5)
     }
 
     func readContent() async {

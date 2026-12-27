@@ -99,12 +99,18 @@ struct Chat: View {
                 if !model.sending { model.save() }
             }
             .onChange(of: phase) { if phase == .background { model.save() } }
+            .onChange(of: model.draft.quotation) { if !model.sending { model.save() } }
             #if DEBUG
                 .task(id: model.loading) {
                     guard !model.loading else { return }
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
                     case "search": searching = true
-                    case "keyboard": Gallery.settled = true
+                    case "agent", "agentDark", "keyboard", "long": Gallery.settled = true
+                    case "quote":
+                        model.draft.insert("周四用实际文档检查预览效果，补齐深色模式截图。", quoting: true)
+                        model.draft.text = "把这一项展开成验收清单"
+                        typing = true
+                        Gallery.settled = true
                     default: break
                     }
                 }
@@ -166,7 +172,7 @@ struct Chat: View {
     var transcript: some View {
         ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 23) {
+                LazyVStack(alignment: .leading, spacing: 16) {
                     if locating { Text("正在定位消息…").font(.footnote).foregroundStyle(Color.subtext) }
                     if model.loading { ProgressView().frame(maxWidth: .infinity) }
                     if !model.before.isEmpty {
@@ -200,7 +206,8 @@ struct Chat: View {
                     }
                     Color.clear.frame(height: 1).id("bottom")
                         .onAppear { if target.isEmpty { follow = true } }
-                }.frame(maxWidth: wide ? .infinity : 760).padding(18).frame(maxWidth: .infinity)
+                }.frame(maxWidth: wide ? .infinity : 740).padding(.horizontal, 20).padding(.top, 17).padding(.bottom, 5)
+                    .frame(maxWidth: .infinity)
             }.scrollDismissesKeyboard(.interactively)
                 .sheet(
                     isPresented: $searching,
@@ -229,13 +236,18 @@ struct Chat: View {
                 .onChange(of: model.timeline.rows.last?.id) { if follow { reader.scrollTo("bottom") } }
                 .onChange(of: model.live?.sequence) { if follow { reader.scrollTo("bottom") } }
                 .onChange(of: typing) { if typing && follow { reader.scrollTo("bottom") } }
-                .overlay(alignment: .bottomTrailing) {
-                    if !follow {
-                        Button("到最新消息", systemImage: "arrow.down") {
+                .overlay(alignment: .bottom) {
+                    if !follow && !locating && !model.timeline.rows.isEmpty {
+                        Button {
                             follow = true
-                            reader.scrollTo("bottom")
-                        }
-                        .labelStyle(.iconOnly).glassButton().buttonBorderShape(.circle).padding()
+                            withAnimation(reduced ? nil : .snappy(duration: 0.25)) {
+                                reader.scrollTo("bottom", anchor: .bottom)
+                            }
+                        } label: {
+                            Image(systemName: "arrow.down").font(.body.weight(.semibold))
+                                .frame(width: 44, height: 44)
+                        }.buttonStyle(GlassTile(radius: 22)).padding(.bottom, 5)
+                            .accessibilityLabel("到最新消息")
                     }
                 }
         }
@@ -256,12 +268,14 @@ struct Chat: View {
                 Text("处理工作簿").font(.title2.bold())
                 Text("点下方回形针选择表格，再告诉我如何处理。").font(.subheadline).foregroundStyle(Color.subtext)
             default:
-                ChannelMark(channel: model.room.channel, size: 68)
-                Text("从一个问题开始").font(.title2.bold())
-                Text(model.room.context.or("可以附上文件，或直接描述你的任务。"))
-                    .font(.subheadline).foregroundStyle(Color.subtext)
+                if !typing { ChannelMark(channel: model.room.channel, size: 58) }
+                Text("有什么可以帮你？").font(.title2.weight(.semibold)).foregroundStyle(Color.ink)
+                if !model.room.context.isEmpty {
+                    Text(model.room.context).font(.subheadline).foregroundStyle(Color.subtext)
+                }
             }
-        }.frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(.top, typing ? 5 : 48)
+        }.frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(
+            .top, model.room.channel == .cloud ? (typing ? 64 : 108) : (typing ? 5 : 48))
     }
 
     private func locate(_ reader: ScrollViewProxy) async {
@@ -439,6 +453,9 @@ struct Composer: View {
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var picker = false
+    @State private var expandedEditor = false
+    @State private var readingQuote = false
+    private var longDraft: Bool { model.draft.text.utf8.count > 112 || model.draft.text.contains("\n") }
     private var formats: [String] {
         switch model.room.channel {
         case .havi: ["txt", "md", "csv", "json"]
@@ -447,17 +464,19 @@ struct Composer: View {
         }
     }
     private var prompt: String {
+        if model.draft.quotation != nil { return "接着问…" }
         if !model.run.isEmpty { return "补充说明…" }
         if !model.draft.reply.isEmpty { return "补充所需的信息…" }
         switch model.room.channel {
         case .havi: return "给 Havi 发消息"
         case .workbook: return "描述表格处理需求…"
         case .computer: return "输入电脑任务…"
-        case .cloud: return "交给 Haivos…"
+        case .cloud: return "询问 Haivos"
         }
     }
     private var compact: Bool {
-        !typing.wrappedValue && model.draft.text.isEmpty && model.files.isEmpty && model.sheet == nil
+        !typing.wrappedValue && model.draft.quotation == nil && model.draft.text.isEmpty && model.files.isEmpty
+            && model.sheet == nil
             && model.documents.isEmpty && model.selectedTools.isEmpty && model.draft.reply.isEmpty && !locked
             && !typeSize.isAccessibilitySize
     }
@@ -472,8 +491,8 @@ struct Composer: View {
                     Button("拍照", systemImage: "camera") { camera = true }.disabled(model.files.count >= 6)
                 }
             } label: {
-                Image(systemName: "plus").font(.body.weight(.medium)).frame(width: 33, height: 33)
-                    .background(Color.ink.opacity(0.075), in: Circle()).frame(width: 44, height: 44)
+                Image(systemName: "plus").font(.title3.weight(.medium)).foregroundStyle(Color.ink)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }.disabled(locked || (model.files.count >= 6 && model.room.channel != .cloud)).accessibilityLabel("添加附件")
         } else {
@@ -493,7 +512,7 @@ struct Composer: View {
                     if compact {
                         Image(systemName: "slider.horizontal.3")
                     } else {
-                        Text(model.draft.model.or("默认模型")).font(.subheadline.weight(.medium)).lineLimit(1)
+                        Text(model.draft.model.or("默认模型")).font(.subheadline.weight(.semibold)).lineLimit(1)
                             .truncationMode(.middle)
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.quiet)
                     }
@@ -508,8 +527,79 @@ struct Composer: View {
     }
     private var locked: Bool { model.sending || processing || !model.draft.pending.isEmpty }
 
+    private func quoteStrip(_ value: String) -> some View {
+        HStack(spacing: 8) {
+            Capsule().fill(Color.slate.opacity(0.70)).frame(width: 3, height: 29)
+            Button {
+                readingQuote = true
+            } label: {
+                Text(verbatim: String(value.prefix(160))).font(.subheadline)
+                    .foregroundStyle(Color.subtext).lineLimit(2).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }.accessibilityHint("查看完整引用")
+            Button {
+                model.draft.quotation = nil
+            } label: {
+                Image(systemName: "xmark").font(.footnote.weight(.semibold))
+                    .frame(width: 44, height: 44)
+            }.accessibilityLabel("移除引用").disabled(locked)
+        }.padding(.leading, 12).padding(.vertical, 3)
+            .background(Color.slate.opacity(0.09), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var inputLine: some View {
+        HStack(spacing: 0) {
+            if compact { attachments }
+            TextField("消息", text: $model.draft.text, prompt: Text(prompt).foregroundColor(.quiet), axis: .vertical)
+                .foregroundStyle(Color.ink)
+                .lineLimit(1...(heightClass == .compact || typeSize.isAccessibilitySize ? 2 : 5))
+                .focused(typing)
+                .multilineTextAlignment(compact && model.room.channel != .workbook ? .center : .leading)
+                .padding(.horizontal, compact ? 1 : 12).frame(minHeight: compact ? 44 : 32)
+                .contentShape(Rectangle()).onTapGesture { if !locked { typing.wrappedValue = true } }
+                .disabled(locked)
+            if compact {
+                settings
+            } else if longDraft {
+                Button {
+                    expandedEditor = true
+                } label: {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .font(.subheadline.weight(.medium)).frame(width: 44, height: 44)
+                }.accessibilityLabel("展开编辑").disabled(locked)
+            }
+        }
+    }
+
+    private var controls: some View {
+        HStack(spacing: 3) {
+            attachments
+            settings
+            Spacer(minLength: 2)
+            if model.sending || processing {
+                ProgressView().frame(width: 44, height: 44)
+            } else {
+                if typing.wrappedValue && (!canSend || !typeSize.isAccessibilitySize) {
+                    Button {
+                        typing.wrappedValue = false
+                    } label: {
+                        Image(systemName: "keyboard.chevron.compact.down")
+                            .foregroundStyle(Color.subtext).frame(width: 44, height: 44)
+                    }.accessibilityLabel("收起键盘")
+                }
+                if canSend {
+                    GlassSend(enabled: true, send: send)
+                        .transition(
+                            reduceMotion
+                                ? AnyTransition.identity : AnyTransition.scale(scale: 0.84).combined(with: .opacity))
+                }
+            }
+        }
+    }
+
     var body: some View {
-        VStack(spacing: 9) {
+        VStack(spacing: 5) {
+            if let quote = model.draft.quotation { quoteStrip(quote) }
             if !model.files.isEmpty {
                 ScrollView(.horizontal) {
                     HStack {
@@ -541,49 +631,30 @@ struct Composer: View {
                 Button(sheet.0, systemImage: "xmark.circle") { model.sheet = nil }.disabled(locked)
             }
             if !model.draft.reply.isEmpty { Button("正在补充信息，点此取消") { model.draft.reply = "" }.disabled(locked) }
-            HStack(spacing: 0) {
-                if compact { attachments }
-                TextField(
-                    "消息", text: $model.draft.text,
-                    prompt: Text(prompt).foregroundColor(.quiet), axis: .vertical
-                )
-                .foregroundStyle(Color.ink).lineLimit(
-                    1...(heightClass == .compact || typeSize.isAccessibilitySize ? 2 : 5)
-                ).focused(typing).padding(
-                    .horizontal, 8
-                ).padding(.top, compact ? 0 : 6).disabled(
-                    locked)
-                if compact { settings }
-            }.frame(minHeight: compact ? 44 : 24)
-            if !compact {
-                HStack(spacing: 8) {
-                    attachments
-                    settings
-                    Spacer(minLength: 2)
-                    if typing.wrappedValue && !typeSize.isAccessibilitySize {
-                        Button {
-                            typing.wrappedValue = false
-                        } label: {
-                            Image(systemName: "keyboard.chevron.compact.down").frame(width: 44, height: 44)
-                        }.foregroundStyle(Color.subtext).accessibilityLabel("收起键盘")
-                    }
-                    if model.sending || processing {
-                        ProgressView().padding(9)
-                    } else {
-                        GlassSend(enabled: canSend, send: send)
-                    }
-                }
-            }
-        }.padding(.horizontal, compact ? 6 : 10).padding(.vertical, compact ? 4 : 9)
-            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: compact)
-            .glassPanel(compact ? 30 : 28, tint: Color.graphite.opacity(typing.wrappedValue ? 0.045 : 0.016))
-            .overlay {
-                RoundedRectangle(cornerRadius: compact ? 30 : 28, style: .continuous)
-                    .strokeBorder(Color.graphite.opacity(typing.wrappedValue ? 0.18 : 0.05), lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
+            inputLine
+            if !compact { controls }
+        }.padding(.horizontal, compact ? 6 : 8).padding(.top, compact ? 5 : 10).padding(.bottom, compact ? 5 : 7)
+            .glassPanel(
+                compact ? 27 : 29, tint: Color.silver.opacity(typing.wrappedValue ? 0.16 : 0.06),
+                focused: typing.wrappedValue
+            )
             .buttonStyle(GlassPress(radius: 22))
-            .frame(maxWidth: 760).padding(.horizontal, 16).padding(.vertical, 7)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: compact)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: canSend)
+            .frame(maxWidth: 760).padding(.horizontal, 14).padding(.vertical, 6)
+            .sheet(isPresented: $expandedEditor, onDismiss: { typing.wrappedValue = true }) {
+                DraftEditor(text: $model.draft.text)
+            }
+            .sheet(isPresented: $readingQuote) {
+                NavigationStack {
+                    ScrollView {
+                        Text(verbatim: model.draft.quotation ?? "").reading().textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                    }.background { GlassCanvas(context: .reading) }
+                        .navigationTitle("引用内容").navigationBarTitleDisplayMode(.inline)
+                        .toolbar { Button("完成") { readingQuote = false } }
+                }.presentationDetents([.medium, .large])
+            }
             .sensoryFeedback(.selection, trigger: model.files.count)
             .photosPicker(
                 isPresented: $picker, selection: $photos, maxSelectionCount: max(1, 6 - model.files.count),
@@ -726,5 +797,24 @@ struct ModelOptions: View {
                 }
                 .task { do { try await model.catalog() } catch { self.error = error.localizedDescription } }
         }.presentationDetents([.medium, .large])
+    }
+}
+
+private struct DraftEditor: View {
+    @Binding var text: String
+    @FocusState private var focused: Bool
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            TextEditor(text: $text).scrollContentBackground(.hidden)
+                .font(.body).lineSpacing(5).focused($focused).padding(.horizontal, 17)
+                .background { GlassCanvas(context: .reading) }
+                .navigationTitle("编辑消息").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("完成") { dismiss() }
+                    }
+                }.onAppear { focused = true }
+        }
     }
 }

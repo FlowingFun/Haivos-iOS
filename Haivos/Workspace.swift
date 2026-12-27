@@ -320,11 +320,6 @@ private struct ProjectCover: View {
             )
             .font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
         }.padding(.horizontal, 16).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                LinearGradient(
-                    colors: [tint.opacity(0.065), Color.silver.opacity(0.045)], startPoint: .topLeading,
-                    endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 21, style: .continuous)
-            )
             .accessibilityElement(children: .combine)
     }
 }

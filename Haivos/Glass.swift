@@ -24,10 +24,10 @@ extension Color {
     static let mist = adaptive(0xf1f1f5, 0x24252b)
     static let inset = adaptive(0xececf2, 0x303139)
     static let line = adaptive(0xdedee5, 0x414249)
-    static let canvas = adaptive(0xf2f2f6, 0x141519)
+    static let canvas = adaptive(0xe5e7ef, 0x141519)
     static let sheetSurface = adaptive(0xffffff, 0x282930)
-    static let silver = adaptive(0xc4c7d6, 0x414451)
-    static let pearl = adaptive(0xede4e9, 0x302b34)
+    static let silver = adaptive(0xaebad2, 0x414451)
+    static let pearl = adaptive(0xf6e8eb, 0x302b34)
 }
 
 /// Light from the upper right picks up the two planes of the app icon.
@@ -35,6 +35,7 @@ extension Color {
 struct GlassCanvas: View {
     enum Context { case workspace, welcome, reading }
     var context: Context = .workspace
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
 
@@ -56,12 +57,30 @@ struct GlassCanvas: View {
                         RadialGradient(
                             colors: [.silver.opacity(0.84), .silver.opacity(0)], center: UnitPoint(x: 0.14, y: 1.16),
                             startRadius: 0, endRadius: span * (reading ? 0.72 : 1.1))
-                        if welcome {
+                        if scheme == .light && !reading {
+                            // A stationary reflection crosses the scrolling surfaces. The
+                            // system lens refracts it independently at each card edge.
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .clear, location: 0.22),
+                                    .init(color: Color.white.opacity(0.37), location: 0.39),
+                                    .init(color: Color.silver.opacity(0.25), location: 0.54),
+                                    .init(color: Color.silver.opacity(0.06), location: 0.67),
+                                    .init(color: Color.pearl.opacity(0.65), location: 0.90),
+                                ], startPoint: .topLeading, endPoint: .bottomTrailing)
+                            RadialGradient(
+                                colors: [Color.slate.opacity(0.21), .clear],
+                                center: UnitPoint(x: 1.12, y: 0.54), startRadius: 0, endRadius: span * 0.83)
+                            RadialGradient(
+                                colors: [Color.white.opacity(0.62), .clear],
+                                center: UnitPoint(x: 0.03, y: 0.66), startRadius: 0, endRadius: span * 0.49)
+                        }
+                        if welcome || (scheme == .light && !reading) {
                             // A single broad reflection, clipped to the canvas even on an iPad.
                             RoundedRectangle(cornerRadius: span * 0.24, style: .continuous)
                                 .fill(
                                     LinearGradient(
-                                        colors: [.white.opacity(0.13), .clear],
+                                        colors: [.white.opacity(scheme == .dark ? 0.13 : 0.32), .clear],
                                         startPoint: .topLeading, endPoint: .bottomTrailing)
                                 )
                                 .overlay {
@@ -73,13 +92,49 @@ struct GlassCanvas: View {
                                 }
                                 .frame(width: span * 1.26, height: span * 1.26)
                                 .rotationEffect(.degrees(-30))
-                                .position(x: proxy.size.width * 0.8, y: proxy.size.height * 0.76)
+                                .position(x: proxy.size.width * 0.8, y: proxy.size.height * (welcome ? 0.76 : 0.63))
                         }
                     }
-                    .opacity(welcome ? 1 : reading ? 0.29 : 0.74)
+                    .opacity(reading ? (scheme == .light ? 0.39 : 0.29) : (welcome || scheme == .light ? 1 : 0.74))
                 }.clipped()
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+// The inner edge catches light on the opposite side to the outer rim.
+// Drawing this separately leaves labels, icons and hit testing untouched.
+struct LensRim: View {
+    let radius: CGFloat
+    var pressed = false
+    var focused = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let start: UnitPoint = pressed ? .topTrailing : .topLeading
+        let end: UnitPoint = pressed ? .bottomLeading : .bottomTrailing
+        let light = scheme == .light
+        let shade = Color.adaptive(0x586583, 0x030405)
+        ZStack {
+            shape.strokeBorder(
+                LinearGradient(
+                    stops: [
+                        .init(color: .white, location: 0.02),
+                        .init(color: .white.opacity(0.73), location: 0.27),
+                        .init(color: shade.opacity(0.24), location: 0.52),
+                        .init(color: .white.opacity(0.88), location: 0.75),
+                        .init(color: .white.opacity(0.50), location: 1),
+                    ], startPoint: start, endPoint: end), lineWidth: pressed || focused ? 1.6 : 1.1
+            )
+            .opacity(light ? 0.98 : focused || pressed ? 0.53 : 0.32)
+            if light {
+                shape.inset(by: 1).strokeBorder(
+                    LinearGradient(
+                        colors: [shade.opacity(0.07), .clear, .white.opacity(0.58), shade.opacity(0.16)],
+                        startPoint: start, endPoint: end), lineWidth: 1.25)
+            }
+        }.allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -90,6 +145,7 @@ private struct GlassPanel: ViewModifier {
     let tint: Color
     let pressed: Bool
     let clear: Bool
+    let focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
@@ -107,30 +163,38 @@ private struct GlassPanel: ViewModifier {
                     // Bound the system shadow to the lens. Nearby tiles in horizontal
                     // scroll views otherwise form a rectangular band around the row.
                     material(shape)
-                        .overlay { shape.fill(glaze) }
+                        .overlay {
+                            if scheme == .light {
+                                // Preserve a silver shoulder even over very bright system materials.
+                                shape.fill(
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: .white.opacity(0.47), location: 0),
+                                            .init(color: Color.silver.opacity(clear ? 0.17 : 0.09), location: 0.31),
+                                            .init(color: Color.slate.opacity(clear ? 0.105 : 0.06), location: 0.62),
+                                            .init(color: .white.opacity(0.34), location: 1),
+                                        ], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            }
+                            shape.fill(glaze)
+                        }
                         .clipShape(shape)
                         .shadow(
-                            color: Color.adaptive(0x232534, 0x000000).opacity(scheme == .dark ? 0.27 : 0.075),
-                            radius: pressed ? 2 : 6, y: pressed ? 1 : 2)
+                            color: Color.adaptive(0x343f60, 0x000000).opacity(
+                                scheme == .dark ? 0.27 : focused ? 0.23 : 0.15),
+                            radius: pressed ? 2 : focused ? 13 : 7, y: pressed ? 1 : 4)
                 }
             }
             .overlay {
                 if opaque {
                     shape.strokeBorder(Color.ink.opacity(0.38), lineWidth: 1).allowsHitTesting(false)
                 } else {
-                    shape.strokeBorder(
-                        LinearGradient(
-                            colors: [.white, .white.opacity(0.52), Color.ink.opacity(0.085), .white.opacity(0.78)],
-                            startPoint: pressed ? .topTrailing : .topLeading,
-                            endPoint: pressed ? .bottomLeading : .bottomTrailing
-                        ), lineWidth: pressed ? 1.65 : 1
-                    ).opacity(scheme == .dark && !pressed ? 0.31 : 0.95).allowsHitTesting(false)
+                    LensRim(radius: radius, pressed: pressed, focused: focused)
                 }
             }
     }
 
     private var glaze: LinearGradient {
-        let shine = scheme == .dark ? 0.10 : 0.62
+        let shine = scheme == .dark ? 0.10 : 0.28
         return LinearGradient(
             stops: [
                 .init(color: .white.opacity(pressed ? 0.35 : shine), location: 0),
@@ -147,13 +211,17 @@ private struct GlassPanel: ViewModifier {
             // Use clear glass only over our own background. Floating text controls
             // above scrolling content need the system's adaptive regular material.
             if clear {
-                let veil = Color.sheetSurface.opacity(scheme == .dark ? 0.62 : 0.53)
+                let veil = Color.sheetSurface.opacity(scheme == .dark ? 0.62 : 0.15)
                 shape.fill(veil).glassEffect(.clear.interactive(interactive && !reduced), in: shape)
             } else {
                 Color.clear.glassEffect(.regular.interactive(interactive && !reduced), in: shape)
             }
         } else {
-            shape.fill(.thinMaterial)
+            if clear && scheme == .light {
+                shape.fill(.ultraThinMaterial)
+            } else {
+                shape.fill(.thinMaterial)
+            }
         }
     }
 }
@@ -161,11 +229,13 @@ private struct GlassPanel: ViewModifier {
 extension View {
     func glassPanel(
         _ radius: CGFloat = 22, interactive: Bool = false, tint: Color = .clear, pressed: Bool = false,
-        clear: Bool = false
+        clear: Bool = false, focused: Bool = false
     )
         -> some View
     {
-        modifier(GlassPanel(radius: radius, interactive: interactive, tint: tint, pressed: pressed, clear: clear))
+        modifier(
+            GlassPanel(
+                radius: radius, interactive: interactive, tint: tint, pressed: pressed, clear: clear, focused: focused))
     }
 
     @ViewBuilder func glassButton(primary: Bool = false) -> some View {

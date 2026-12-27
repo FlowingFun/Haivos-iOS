@@ -6,6 +6,15 @@ import Foundation
 
 struct Draft: Codable {
     var text = ""
+    // Keep the quote out of the editable prompt until the request is encoded.
+    // Optional for drafts saved by earlier releases.
+    var quotation: String?
+    var outgoing: String {
+        guard let quotation, !quotation.trimmed.isEmpty else { return text.trimmed }
+        let lines = quotation.trimmed.replacingOccurrences(of: "\r\n", with: "\n")
+            .components(separatedBy: .newlines).map { "> " + $0 }
+        return (lines.joined(separator: "\n") + "\n\n" + text).trimmed
+    }
     var pending = ""
     var uploadID: String?
     var createID: String?
@@ -21,8 +30,7 @@ struct Draft: Codable {
     mutating func insert(_ source: String, quoting: Bool) {
         guard pending.isEmpty, !source.trimmed.isEmpty else { return }
         if quoting {
-            let quote = source.trimmed.components(separatedBy: .newlines).map { "> " + $0 }.joined(separator: "\n")
-            text = quote + "\n\n" + text
+            quotation = [quotation, source.trimmed].compactMap { $0 }.joined(separator: "\n\n")
         } else {
             text = text.isEmpty ? source : text + "\n\n" + source
         }
@@ -495,7 +503,7 @@ final class ChatModel {
 
     func send() {
         perform { [self] in
-            let input = draft.text.trimmed
+            let input = draft.outgoing
             guard !input.isEmpty || (room.channel.agent && (!files.isEmpty || !documents.isEmpty)) else {
                 throw Failure("请填写处理要求。")
             }
@@ -628,6 +636,7 @@ final class ChatModel {
     func accepted() {
         draft.pending = ""
         draft.text = ""
+        draft.quotation = nil
         draft.reply = ""
         files = []
         documents = []

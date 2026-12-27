@@ -33,13 +33,23 @@ import Foundation
         var draft = Draft()
         draft.text = "我想继续"
         draft.insert("第一行\n第二行", quoting: true)
-        precondition(draft.text == "> 第一行\n> 第二行\n\n我想继续")
+        precondition(draft.text == "我想继续" && draft.quotation == "第一行\n第二行")
+        precondition(draft.outgoing == "> 第一行\n> 第二行\n\n我想继续")
         draft.insert("补充", quoting: false)
         precondition(draft.text.hasSuffix("我想继续\n\n补充"))
+        let copy = try JSONDecoder().decode(Draft.self, from: JSONEncoder().encode(draft))
+        precondition(copy.quotation == draft.quotation && copy.outgoing == draft.outgoing)
+        var restoredDraft = try JSONDecoder().decode(Draft.self, from: JSONEncoder().encode(Draft()))
+        precondition(restoredDraft.quotation == nil)
+        restoredDraft.insert("标题\r\n内容", quoting: true)
+        restoredDraft.insert("补充", quoting: true)
+        precondition(restoredDraft.outgoing == "> 标题\n> 内容\n> \n> 补充")
+        restoredDraft.quotation = nil
+        precondition(restoredDraft.outgoing.isEmpty)
         let savedText = draft.text
         draft.pending = "in-flight"
         draft.insert("不要覆盖", quoting: true)
-        precondition(draft.text == savedText)
+        precondition(draft.text == savedText && draft.quotation == copy.quotation)
         var sample = Timeline()
         sample.replace([
             Line(id: "a", text: "Café 发布", mine: true),
