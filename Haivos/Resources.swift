@@ -14,6 +14,7 @@ struct ProfilePage: View {
     @State private var usage = JSON()
     @State private var usageError = ""
     var body: some View {
+        let fallbackName = session.account?.user ?? "我"
         Form {
             Section {
                 PhotosPicker(selection: $photo, matching: .images) {
@@ -22,7 +23,7 @@ struct ProfilePage: View {
                             Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(
                                 Circle())
                         } else {
-                            Monogram(user: session.account?.user ?? "我", size: 56)
+                            Monogram(user: fallbackName, size: 56)
                         }
                         Text("更换头像").font(.headline).foregroundStyle(Color.ocean)
                     }

@@ -6,16 +6,22 @@ device=$(xcrun simctl list devices available -j | python3 -c '
 import json,sys
 phones=[d for key,items in json.load(sys.stdin)["devices"].items() if "iOS" in key for d in items if d["name"].startswith("iPhone")]
 print(next((d for d in phones if d["name"]=="iPhone 16"),phones[0])["udid"])')
-xcodebuild -quiet -project Haivos.xcodeproj -scheme Haivos -configuration Debug \
-  -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/DerivedData build
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 xcrun simctl boot "$device" || true
+xcodebuild -quiet -project Haivos.xcodeproj -scheme Haivos -configuration Debug \
+  -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/DerivedData build
 xcrun simctl bootstatus "$device" -b
 xcrun simctl status_bar "$device" override --time "9:41" --batteryLevel 100 || true
 xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimulator/Haivos.app
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 rm -f "$container/Documents/motion-start"
-for page in login register home havi haviChat agent tools keyboard homeKeyboard office preferences projects desk directory reading devices models haviReduced dark loginDark long haviDark; do
+pages=(login register loginKeyboard home havi haviChat agent tools keyboard homeKeyboard office
+       preferences projects desk directory reading devices models haviReduced dark loginDark long haviDark)
+if [[ "${1:-}" = --essentials ]]; then
+    pages=(login register loginKeyboard home homeKeyboard havi tools agent dark loginDark)
+fi
+xcrun simctl ui "$device" appearance light
+for page in "${pages[@]}"; do
     if [[ "$page" = dark ]]; then xcrun simctl ui "$device" appearance dark; fi
     echo "Rendering $page"
     ready="$container/Documents/ready-$page"
@@ -27,7 +33,7 @@ for page in login register home havi haviChat agent tools keyboard homeKeyboard 
     done
     test -f "$ready" || exit 1
     xcrun simctl io "$device" screenshot "build/screens/$page.png"
-    if [[ "$page" = havi ]]; then
+    if [[ "$page" = havi && "${1:-}" != --essentials ]]; then
         xcrun simctl io "$device" recordVideo --codec=h264 build/screens/havi-motion.mp4 >build/movie.log 2>&1 &
         video=$!
         sleep 4

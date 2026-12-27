@@ -9,7 +9,7 @@
             ZStack {
                 if ready {
                     switch page {
-                    case "login", "loginDark": SignIn()
+                    case "login", "loginDark", "loginKeyboard": SignIn()
                     case "register": SignIn(register: true)
                     case "directory": NavigationStack { Directory() }
                     case "reading": NavigationStack { ReadingSettings() }
@@ -37,7 +37,7 @@
                 api.sample = Self.sample
                 session.demo = api
                 ready = true
-                try? await Task.sleep(for: .seconds(page == "keyboard" || page == "homeKeyboard" ? 7 : 3))
+                try? await Task.sleep(for: .seconds(page == "keyboard" || page.hasSuffix("Keyboard") ? 7 : 3))
                 let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                 try? Data().write(to: folder.appendingPathComponent("ready-" + page))
             }

@@ -43,7 +43,9 @@ final class Session {
     init() {
         let origin = Account.deployment(Bundle.main.object(forInfoDictionaryKey: "Server") as? String)
         deployment = origin
-        account = Vault.load().flatMap { $0.matches(origin) ? $0 : nil }
+        if let origin, let saved = Vault.load(), saved.matches(origin) {
+            account = Account(server: origin, user: saved.user, userID: saved.userID, token: saved.token)
+        }
         UserDefaults.standard.removeObject(forKey: "server")
     }
 
@@ -122,13 +124,6 @@ struct HaivosApp: App {
 
 extension Color {
     static let brand = Color.ocean
-}
-
-struct Emblem: View {
-    var size: CGFloat
-    var body: some View {
-        Image("Emblem").resizable().scaledToFit().frame(width: size, height: size).accessibilityHidden(true)
-    }
 }
 
 struct MainTabs: View {

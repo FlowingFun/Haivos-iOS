@@ -59,6 +59,14 @@ struct SignIn: View {
         .onChange(of: user) { error = "" }
         .onChange(of: password) { error = "" }
         .onChange(of: invitation) { error = "" }
+        #if DEBUG
+            .task {
+                guard ProcessInfo.processInfo.environment["GALLERY"] == "loginKeyboard" else { return }
+                do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+                user = "demo"
+                field = .password
+            }
+        #endif
         .sensoryFeedback(.error, trigger: error) { _, next in !next.isEmpty }
     }
 

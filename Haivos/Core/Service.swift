@@ -83,11 +83,11 @@ struct Account: Codable {
             parts.user == nil, parts.password == nil, parts.fragment == nil, parts.query == nil,
             !parts.path.contains("\\"), !parts.path.split(separator: "/").contains("..")
         else {
-            throw Failure("请输入有效的 HTTPS 服务地址，不含账号、查询参数或片段。")
+            throw Failure("此版本的登录配置无效。")
         }
         while parts.path.hasSuffix("/") { parts.path.removeLast() }
         if parts.path.hasSuffix("/api/v1") { parts.path.removeLast(7) }
-        guard let url = parts.url else { throw Failure("无法识别服务地址。") }
+        guard let url = parts.url else { throw Failure("此版本的登录配置无效。") }
         return url
     }
 }
