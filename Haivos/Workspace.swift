@@ -218,7 +218,7 @@ struct Home: View {
                     Text(today, format: .dateTime.month(.abbreviated).day())
                     Text(today, format: .dateTime.weekday(.wide))
                 }.environment(\.locale, Locale(identifier: "zh_CN"))
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.ink)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.subtext)
                     .accessibilityElement(children: .combine)
                 Spacer()
                 NavigationLink {
@@ -238,7 +238,7 @@ struct Home: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 Text(greeting).font(.largeTitle.bold()).tracking(-0.5).foregroundStyle(Color.ink)
-                Text("今天想做点什么？").font(.subheadline).foregroundStyle(Color.ink.opacity(0.9))
+                Text("今天想做点什么？").font(.subheadline).foregroundStyle(Color.subtext)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { quickActions }
@@ -248,7 +248,7 @@ struct Home: View {
         }.padding(.horizontal, 21).padding(.top, 3).frame(maxWidth: 790)
             .frame(maxWidth: .infinity)
             .background(alignment: .top) {
-                Horizon(dashboard: true).frame(height: 326).padding(.top, -65)
+                HeaderLight().padding(.top, -80).padding(.bottom, -48)
             }
     }
 

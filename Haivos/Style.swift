@@ -23,6 +23,18 @@ extension View {
     }
 }
 
+/// A soft wash behind the header that fades into the page before the controls.
+struct HeaderLight: View {
+    var body: some View {
+        LinearGradient(
+            colors: [Color.adaptive(0xdaf4ff, 0x112638), .sky, Color.adaptive(0xe8e6ff, 0x23203e)],
+            startPoint: .leading, endPoint: .trailing
+        )
+        .mask(LinearGradient(colors: [.black, .black.opacity(0.62), .clear], startPoint: .top, endPoint: .bottom))
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
 struct Glyph: View {
     let symbol: String
     var color: Color = .ocean

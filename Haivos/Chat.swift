@@ -213,8 +213,7 @@ struct Chat: View {
                 Text("处理工作簿").font(.title2.bold())
                 Text("点下方回形针选择表格，再告诉我如何处理。").font(.subheadline).foregroundStyle(Color.subtext)
             default:
-                Image(systemName: "paperplane.fill").font(.system(size: 33)).foregroundStyle(Color.apricot)
-                    .frame(width: 68, height: 68).background(Color.apricot.opacity(0.09), in: Circle())
+                ChannelMark(channel: model.room.channel, size: 68)
                 Text("从一个问题开始").font(.title2.bold())
                 Text(model.room.context.or("可以附上文件，或直接描述你的任务。"))
                     .font(.subheadline).foregroundStyle(Color.subtext)

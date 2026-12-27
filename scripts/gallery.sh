@@ -18,7 +18,7 @@ rm -f "$container/Documents/motion-start"
 pages=(login register loginKeyboard registerKeyboard home havi haviChat agent tools keyboard homeKeyboard office
        preferences projects desk directory reading devices models haviReduced dark loginDark long haviDark)
 if [[ "${1:-}" = --essentials ]]; then
-    pages=(login register loginKeyboard registerKeyboard home homeKeyboard havi tools agent dark loginDark)
+    pages=(login register loginKeyboard registerKeyboard home homeKeyboard havi tools agent keyboard dark loginDark)
 fi
 xcrun simctl ui "$device" appearance light
 for page in "${pages[@]}"; do

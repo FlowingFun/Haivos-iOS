@@ -4,6 +4,7 @@ struct HaviPortrait: View {
     var size: CGFloat = 76
     var listening = false
     var interactive = false
+    var eyesClosed = false
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     private var reduce: Bool {
         #if DEBUG
@@ -60,7 +61,7 @@ struct HaviPortrait: View {
             if reduce || !visible || phase != .active {
                 Image("HaviMascot").renderingMode(.original).resizable().scaledToFit()
             } else {
-                MotionCanvas(listening: isListening, touches: touches)
+                MotionCanvas(listening: isListening, touches: touches, eyesClosed: eyesClosed)
             }
         }.frame(width: size, height: size * 124 / 120)
     }
@@ -70,6 +71,7 @@ struct HaviPortrait: View {
 private struct MotionCanvas: UIViewRepresentable {
     let listening: Bool
     let touches: Int
+    let eyesClosed: Bool
     func makeUIView(context: Context) -> PortraitView {
         let view = PortraitView()
         view.lastTap = touches
@@ -77,6 +79,7 @@ private struct MotionCanvas: UIViewRepresentable {
     }
     func updateUIView(_ view: PortraitView, context: Context) {
         if view.listening != listening { view.play(listening) }
+        view.setEyesClosed(eyesClosed)
         if view.lastTap != touches {
             view.lastTap = touches
             view.greet()
@@ -90,6 +93,8 @@ private final class PortraitView: UIView {
     private let canvas = CALayer()
     private let character = CALayer()
     private let eyes = CALayer()
+    private let eyelids = CALayer()
+    private var eyesClosed = false
     private let shadow = CALayer()
     private let gleam = CAGradientLayer()
     private let art = CGRect(x: 0, y: 0, width: 120, height: 124)
@@ -101,8 +106,10 @@ private final class PortraitView: UIView {
         for (node, image) in [(shadow, "HaviShadow"), (character, "HaviBody"), (eyes, "HaviEyes")] {
             node.frame = art
             node.contents = UIImage(named: image)?.cgImage
-            (node === eyes ? character : canvas).addSublayer(node)
+            (node === eyes ? eyelids : canvas).addSublayer(node)
         }
+        eyelids.frame = art
+        character.addSublayer(eyelids)
         let glass = CALayer()
         glass.frame = art
         let shape = CALayer()
@@ -140,6 +147,15 @@ private final class PortraitView: UIView {
         motion.duration = seconds
         motion.repeatCount = once ? 0 : .infinity
         node.add(motion, forKey: (once ? "hello." : "idle.") + key)
+    }
+    // Keep password focus independent of the blink and greeting animations.
+    func setEyesClosed(_ closed: Bool) {
+        guard closed != eyesClosed else { return }
+        eyesClosed = closed
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.16)
+        eyelids.setAffineTransform(CGAffineTransform(scaleX: 1, y: closed ? 0.12 : 1))
+        CATransaction.commit()
     }
     func play(_ active: Bool) {
         listening = active

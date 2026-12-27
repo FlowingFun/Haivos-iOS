@@ -1,29 +1,10 @@
 import SwiftUI
 
-/// The catalog resolves day and night artwork without redrawing it on every key press.
-struct Horizon: View {
-    var dashboard = false
-    var body: some View {
-        GeometryReader { bounds in
-            Image("Horizon").resizable().scaledToFill()
-                .frame(width: bounds.size.width, height: bounds.size.height)
-                .clipped()
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: dashboard ? 0.57 : 0.72),
-                            .init(color: Color.paper, location: dashboard ? 0.92 : 1),
-                        ], startPoint: .top, endPoint: .bottom)
-                }
-        }.accessibilityHidden(true).allowsHitTesting(false)
-    }
-}
-
 struct SignIn: View {
     private enum Field: Hashable { case username, password, invitation }
     @Environment(Session.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.verticalSizeClass) private var heightClass
+    @ScaledMetric(relativeTo: .largeTitle) private var wordmark: CGFloat = 40
     @FocusState private var field: Field?
     @State private var user = ""
     @State private var password = ""
@@ -37,20 +18,27 @@ struct SignIn: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let compact = proxy.size.height < 560
             ScrollView {
-                VStack(spacing: 0) {
-                    Horizon().frame(height: artHeight(proxy.size))
-                    credentials(compact: proxy.size.height < 640)
-                        .frame(maxWidth: 420).padding(.horizontal, 28)
-                        .padding(.top, 10).padding(.bottom, proxy.size.height < 640 ? 14 : 40)
-                }.frame(maxWidth: .infinity)
+                VStack(spacing: compact ? 18 : 38) {
+                    heading(height: proxy.size.height, compact: compact)
+                    credentials(compact: compact)
+                }
+                .frame(maxWidth: 404)
+                .padding(.horizontal, 28)
+                .padding(.top, compact ? 8 : 20)
+                .padding(.bottom, compact ? 8 : 54)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             .scrollIndicators(.hidden)
         }
-        .ignoresSafeArea(.container, edges: .top)
-        .background(Color.paper.ignoresSafeArea())
+        .background {
+            Color.paper.overlay(alignment: .top) {
+                HeaderLight().frame(maxHeight: 460)
+            }.ignoresSafeArea()
+        }
         .onChange(of: register) {
             error = ""
             invitation = ""
@@ -72,20 +60,27 @@ struct SignIn: View {
         .sensoryFeedback(.error, trigger: error) { _, next in !next.isEmpty }
     }
 
-    private func artHeight(_ size: CGSize) -> CGFloat {
-        if heightClass == .compact { return 0 }
-        // Reserve room for the keyboard and registration field on compact phones.
-        return min(
-            size.width * 0.88,
-            max(74, min(size.height * (register ? 0.32 : 0.405), size.height - (register ? 414 : 350))), 490)
+    private func heading(height: CGFloat, compact: Bool) -> some View {
+        let inline = height < (register ? 485 : 410)
+        let stack = inline ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: compact ? 6 : 14))
+        let size: CGFloat = inline ? 48 : compact ? 76 : min(146, height * 0.192)
+        return stack {
+            HaviPortrait(size: size, interactive: true, eyesClosed: field == .password || reveal)
+            Text(register ? "创建 Haivos 账号" : "Haivos")
+                .font(
+                    register
+                        ? (compact ? .title3.bold() : .title.bold())
+                        : .system(size: compact ? wordmark * 0.76 : wordmark, weight: .bold, design: .rounded)
+                )
+                .tracking(register ? -0.6 : -1.2)
+                .foregroundStyle(Color.ink).multilineTextAlignment(.center)
+                .accessibilityLabel(register ? "创建 Haivos 账号" : "登录 Haivos")
+                .accessibilityAddTraits(.isHeader)
+        }
     }
 
     private func credentials(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(register ? "创建 Haivos 账号" : "登录 Haivos")
-                .font(compact ? .title.bold() : .largeTitle.bold()).tracking(-0.9).foregroundStyle(Color.ink)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, compact ? 14 : 26)
             VStack(spacing: compact ? 10 : 14) {
                 input(.username, "person") {
                     TextField("用户名", text: $user, prompt: Text("用户名").foregroundColor(.quiet)).textContentType(
@@ -126,7 +121,6 @@ struct SignIn: View {
                 HStack(spacing: 10) {
                     if busy { ProgressView().tint(Color.paper) }
                     Text(register ? "注册并登录" : "登录").font(.headline)
-                    if !busy { Image(systemName: "arrow.right").font(.body.weight(.semibold)) }
                 }.frame(maxWidth: .infinity, minHeight: 43).foregroundStyle(Color.paper)
             }.glassButton(primary: true).buttonBorderShape(.capsule)
                 .tint(Color.ink).controlSize(.regular).disabled(busy).padding(.top, compact ? 16 : 24)

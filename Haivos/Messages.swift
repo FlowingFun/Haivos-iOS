@@ -23,6 +23,24 @@ struct StreamingText: View {
     }
 }
 
+struct ChannelMark: View {
+    let channel: Channel
+    var size: CGFloat = 24
+
+    var body: some View {
+        Group {
+            switch channel {
+            case .havi: Image("HaviMascot").resizable().scaledToFit()
+            case .cloud: Image("Emblem").renderingMode(.original).resizable().scaledToFit()
+            case .computer: Image(systemName: "desktopcomputer").foregroundStyle(Color.ocean)
+            case .workbook: Image(systemName: "tablecells").foregroundStyle(Color.positive)
+            }
+        }
+        .font(.system(size: size * 0.64, weight: .medium))
+        .frame(width: size, height: size).accessibilityHidden(true)
+    }
+}
+
 struct MessageRow: View {
     let line: Line
     let model: ChatModel
@@ -78,11 +96,7 @@ struct MessageRow: View {
                                 .leading, 30)
                     } else {
                         HStack(spacing: 7) {
-                            if model.room.channel == .havi {
-                                Image("HaviMascot").resizable().scaledToFit().frame(width: 24, height: 24)
-                            } else {
-                                Image(systemName: "paperplane.fill").foregroundStyle(Color.apricot)
-                            }
+                            ChannelMark(channel: model.room.channel)
                             Text(model.room.channel.label).font(.subheadline.weight(.semibold)).foregroundStyle(
                                 Color.ink)
                         }.accessibilityHidden(true)
