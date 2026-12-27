@@ -40,12 +40,34 @@ private enum Vault {
 final class Session {
     let deployment: URL?
     var account: Account?
+    private(set) var pins = RoomPins()
+    private var pinsKey: String? {
+        guard let account else { return nil }
+        let identity = account.server.absoluteString + "\n" + account.userID.or(account.user)
+        return "cloudPins." + Data(identity.utf8).base64EncodedString()
+    }
+    private func restorePins() {
+        guard let pinsKey, let data = UserDefaults.standard.data(forKey: pinsKey),
+            let saved = try? JSONDecoder().decode(RoomPins.self, from: data)
+        else {
+            pins = RoomPins()
+            return
+        }
+        pins = saved
+    }
+    func togglePin(_ id: String) {
+        guard let pinsKey else { return }
+        pins.toggle(id)
+        if let data = try? JSONEncoder().encode(pins) { UserDefaults.standard.set(data, forKey: pinsKey) }
+    }
+
     init() {
         let origin = Account.deployment(Bundle.main.object(forInfoDictionaryKey: "Server") as? String)
         deployment = origin
         if let origin, let saved = Vault.load(), saved.matches(origin) {
             account = Account(server: origin, user: saved.user, userID: saved.userID, token: saved.token)
         }
+        restorePins()
         UserDefaults.standard.removeObject(forKey: "server")
     }
 
@@ -65,6 +87,7 @@ final class Session {
         try Vault.save(next)
         history.clear()
         account = next
+        restorePins()
     }
 }
 
@@ -123,7 +146,7 @@ struct HaivosApp: App {
 }
 
 extension Color {
-    static let brand = Color.ocean
+    static let brand = Color.graphite
 }
 
 struct MainTabs: View {
@@ -178,7 +201,7 @@ struct ActionButton: View {
     var body: some View {
         Button(action: action) {
             HStack {
-                if busy { ProgressView().tint(.white) }
+                if busy { ProgressView().tint(Palette.foreground(accent)) }
                 Text(title).font(.headline)
             }.frame(maxWidth: .infinity).padding(.vertical, 7)
         }.glassButton(primary: true).tint(Palette.color(accent)).buttonBorderShape(.roundedRectangle(radius: 17))
@@ -229,7 +252,7 @@ struct Preferences: View {
                 NavigationLink {
                     MemoryList()
                 } label: {
-                    FeatureRow(title: "记忆管理", icon: "brain", tint: .apricot)
+                    FeatureRow(title: "记忆管理", icon: "brain", tint: .slate)
                 }
                 NavigationLink {
                     ModelDirectory()

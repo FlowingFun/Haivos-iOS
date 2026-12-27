@@ -16,9 +16,9 @@ xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimu
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 rm -f "$container/Documents/motion-start"
 pages=(login register loginKeyboard registerKeyboard home havi haviChat agent tools keyboard homeKeyboard office
-       preferences projects desk directory reading devices models haviReduced dark loginDark long haviDark)
+       preferences projects desk directory reading devices models haviReduced search largeType dark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
 if [[ "${1:-}" = --essentials ]]; then
-    pages=(login register loginKeyboard registerKeyboard home homeKeyboard havi tools agent keyboard dark loginDark)
+    pages=(login register loginKeyboard registerKeyboard home homeKeyboard havi tools agent keyboard search dark loginDark agentDark toolsDark)
 fi
 xcrun simctl ui "$device" appearance light
 for page in "${pages[@]}"; do

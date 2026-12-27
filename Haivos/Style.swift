@@ -4,7 +4,7 @@ import SwiftUI
 extension View {
     fileprivate func workspacePage() -> some View {
         self.scrollContentBackground(.hidden)
-            .listSectionSpacing(17)
+            .listSectionSpacing(20)
             .listRowSeparatorTint(Color.line)
             .navigationBarTitleDisplayMode(.inline)
             .environment(\.defaultMinListRowHeight, 52)
@@ -36,8 +36,8 @@ private struct GroupSurface: View {
         } else {
             LinearGradient(
                 colors: [
-                    Color.sheetSurface.opacity(0.84), Color.sheetSurface.opacity(0.55),
-                    Color.sheetSurface.opacity(0.74),
+                    Color.sheetSurface.opacity(0.91), Color.sheetSurface.opacity(0.69),
+                    Color.sheetSurface.opacity(0.82),
                 ],
                 startPoint: .leading, endPoint: .trailing
             )
@@ -46,7 +46,7 @@ private struct GroupSurface: View {
         }
     }
     private var edge: some View {
-        Color.white.opacity(scheme == .dark ? 0.13 : 0.82).frame(width: 1)
+        Color.white.opacity(scheme == .dark ? 0.10 : 0.87).frame(width: 1)
     }
 }
 
@@ -66,13 +66,18 @@ struct GlassForm<Rows: View>: View {
 
 struct Glyph: View {
     let symbol: String
-    var color: Color = .ocean
+    var color: Color = .graphite
     var size: CGFloat = 38
     var body: some View {
-        Image(systemName: symbol).font(.system(size: size * 0.46, weight: .medium))
+        Image(systemName: symbol).font(.system(size: size * 0.47, weight: .medium))
             .symbolRenderingMode(.hierarchical)
             .foregroundStyle(color).frame(width: size, height: size)
-            .background(color.opacity(0.095), in: Circle()).accessibilityHidden(true)
+            .background(
+                LinearGradient(
+                    colors: [color.opacity(0.05), color.opacity(0.115)],
+                    startPoint: .topTrailing, endPoint: .bottomLeading),
+                in: RoundedRectangle(cornerRadius: size * 0.32, style: .continuous)
+            ).accessibilityHidden(true)
     }
 }
 
@@ -80,7 +85,7 @@ struct PageHeading: View {
     let title: String
     var detail = ""
     var symbol = ""
-    var color = Color.ocean
+    var color = Color.graphite
     var body: some View {
         HStack(spacing: 14) {
             if !symbol.isEmpty { Glyph(symbol: symbol, color: color, size: 50) }
@@ -97,7 +102,7 @@ struct FeatureRow: View {
     var title: String
     var detail = ""
     var icon: String
-    var tint: Color = .ocean
+    var tint: Color = .graphite
     var body: some View {
         HStack(spacing: 13) {
             Glyph(symbol: icon, color: tint)
@@ -108,7 +113,7 @@ struct FeatureRow: View {
                 }
             }
             Spacer(minLength: 0)
-        }.padding(.vertical, 5).contentShape(Rectangle()).accessibilityElement(children: .combine)
+        }.padding(.vertical, 7).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }
 
@@ -127,7 +132,7 @@ struct StatusPill: View {
     var tint: Color {
         switch status {
         case "enabled", "ready", "succeeded", "completed", "complete", "connected", "accepted": .positive
-        case "active", "running", "in_progress", "queued", "starting": .ocean
+        case "active", "running", "in_progress", "queued", "starting": .graphite
         case "needs_input", "waiting", "pending", "blocked", "awaiting_review", "needs_attention", "budget_limited":
             .caution
         case "failed", "error", "interrupted": .issue
@@ -154,7 +159,7 @@ struct StatePanel: View {
             if havi {
                 HaviPortrait(size: 82)
             } else {
-                Glyph(symbol: symbol, color: .ocean, size: 54).padding(.bottom, 6)
+                Glyph(symbol: symbol, color: .graphite, size: 54).padding(.bottom, 6)
             }
             Text(title).font(.headline).foregroundStyle(Color.ink)
             if !detail.isEmpty {

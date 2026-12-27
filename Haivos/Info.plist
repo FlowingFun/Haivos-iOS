@@ -12,7 +12,10 @@
 <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 <key>Server</key><string>$(HAIVOS_API_BASE_URL)</string>
 <key>NSCameraUsageDescription</key><string>拍照并将图片附在发送给智能助手的消息中。</string>
-<key>UILaunchScreen</key><dict></dict>
+<key>UILaunchScreen</key><dict>
+<key>UIColorName</key><string>LaunchCanvas</string>
+<key>UIImageName</key><string>LaunchMark</string>
+</dict>
 <key>UISupportedInterfaceOrientations</key><array>
 <string>UIInterfaceOrientationPortrait</string>
 <string>UIInterfaceOrientationPortraitUpsideDown</string>

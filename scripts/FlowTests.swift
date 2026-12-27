@@ -13,6 +13,42 @@ import Foundation
 @main struct FlowTests {
     @MainActor static func main() async throws {
         let origin = try Account.address("example.invalid")
+        var pins = RoomPins()
+        let rooms = (1...20).map { JSON(["id": String($0)]) }
+        pins.toggle("14")
+        pins.toggle("18")
+        pins.toggle("deleted")
+        let home = HomeIndex(rooms: rooms)
+        let pinned = home.recent(pins)
+        precondition(pinned.count == 12 && pinned.prefix(3).map(\.id) == ["18", "14", "1"])
+        pins.toggle("18")
+        precondition(pins.ordered(rooms).map(\.id) == ["14"] + rooms.filter { $0.id != "14" }.map(\.id))
+        let restoredPins = try JSONDecoder().decode(RoomPins.self, from: JSONEncoder().encode(pins))
+        precondition(restoredPins == pins)
+
+        var draft = Draft()
+        draft.text = "我想继续"
+        draft.insert("第一行\n第二行", quoting: true)
+        precondition(draft.text == "> 第一行\n> 第二行\n\n我想继续")
+        draft.insert("补充", quoting: false)
+        precondition(draft.text.hasSuffix("我想继续\n\n补充"))
+        let savedText = draft.text
+        draft.pending = "in-flight"
+        draft.insert("不要覆盖", quoting: true)
+        precondition(draft.text == savedText)
+        var sample = Timeline()
+        sample.replace([
+            Line(id: "a", text: "Café 发布", mine: true),
+            Line(id: "b", text: "cafe 发布", tool: "code"),
+            Line(id: "c", text: String(repeating: "👨‍👩‍👧‍👦", count: 50) + "CAFE 发布" + String(repeating: "好", count: 90)),
+        ])
+        let search = await MessageMatch.search(sample.searchableMessages, for: " cafe 发布 ")
+        precondition(search.map(\.id) == ["c", "a"] && search[1].mine)
+        precondition(
+            search[0].text.hasPrefix("…") && search[0].text.hasSuffix("…") && search[0].text.contains("CAFE 发布"))
+        let blank = await MessageMatch.search(sample.searchableMessages, for: " ")
+        precondition(blank.isEmpty)
+
         var auth = Service(origin)
         var authPaths = [String]()
         auth.sample = { path in

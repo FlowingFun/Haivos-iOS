@@ -18,7 +18,7 @@ struct WorkspaceNotes: View {
                     edit = note
                 } label: {
                     HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: "bookmark.fill").foregroundStyle(Color.apricot)
+                        Image(systemName: "bookmark.fill").foregroundStyle(Color.slate)
                         Text(note.text.string).reading()
                     }.padding(.vertical, 7)
                 }.buttonStyle(GlassPress()).swipeActions(allowsFullSwipe: false) {

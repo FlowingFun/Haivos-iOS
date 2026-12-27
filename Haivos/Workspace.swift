@@ -21,6 +21,7 @@ struct Home: View {
             .safeAreaInset(edge: .bottom, spacing: 0) { dock }
             .refreshable { await load() }
             .sensoryFeedback(.selection, trigger: filter)
+            .sensoryFeedback(.selection, trigger: session.pins)
             .task(id: phase) {
                 while phase == .active && !Task.isCancelled {
                     await load()
@@ -113,7 +114,7 @@ struct Home: View {
                 }.scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden)
                     .scrollClipDisabled()
             }
-        }.padding(.top, 17)
+        }.padding(.top, 14)
     }
 
     private func moreLabel(_ name: String) -> some View {
@@ -148,18 +149,24 @@ struct Home: View {
                 }
                 .accessibilityLabel("所有会话")
             }
-            if !loading && index.recent.isEmpty && error.isEmpty {
+            let visible = filter ? index.running : index.recent(session.pins)
+            if !loading && visible.isEmpty && error.isEmpty {
                 StatePanel(title: "开始第一段会话", detail: "在下方输入任务，或从上方选择一个示例。", symbol: "text.bubble")
             }
             LazyVStack(spacing: 0) {
-                ForEach(filter ? index.running : index.recent) { item in
+                ForEach(visible) { item in
                     Button {
                         typing = false
                         target = Room(
                             channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
                     } label: {
-                        RoomRow(item: item, detail: projectName(item)).padding(.vertical, 13)
+                        RoomRow(item: item, detail: projectName(item), pinned: session.pins.ids.contains(item.id))
+                            .padding(.vertical, 11)
                     }.buttonStyle(GlassPress())
+                        .contextMenu { PinRoomButton(id: item.id) }
+                        .accessibilityAction(named: session.pins.ids.contains(item.id) ? "取消置顶" : "置顶会话") {
+                            session.togglePin(item.id)
+                        }
                 }
             }
         }.padding(.top, 19)
@@ -213,6 +220,24 @@ struct Home: View {
     var hero: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
+                ChannelMark(channel: .cloud, size: 34)
+                Text("Haivos").font(.title3.weight(.semibold)).tracking(-0.55).foregroundStyle(Color.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                NavigationLink {
+                    Directory(focusSearch: true)
+                } label: {
+                    Image(systemName: "magnifyingglass").font(.body.weight(.medium)).frame(width: 44, height: 44)
+                }.buttonStyle(GlassTile(radius: 22)).accessibilityLabel("搜索会话")
+                NavigationLink {
+                    Preferences()
+                } label: {
+                    Monogram(user: session.account?.user ?? "我", size: 36).padding(4)
+                }.buttonStyle(GlassTile(radius: 22)).accessibilityLabel("设置")
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(greeting + (session.account.map { "，" + String($0.user.prefix(12)) } ?? ""))
+                    .font(.largeTitle.weight(.semibold)).tracking(-0.7).foregroundStyle(Color.ink).lineLimit(2)
                 let today = Date.now
                 HStack(spacing: 8) {
                     Text(today, format: .dateTime.month(.abbreviated).day())
@@ -220,31 +245,12 @@ struct Home: View {
                 }.environment(\.locale, Locale(identifier: "zh_CN"))
                     .font(.subheadline.weight(.medium)).foregroundStyle(Color.subtext)
                     .accessibilityElement(children: .combine)
-                Spacer()
-                NavigationLink {
-                    Directory()
-                } label: {
-                    Image(systemName: "magnifyingglass").font(.body.weight(.medium)).frame(width: 44, height: 44)
-                }.buttonStyle(GlassTile(radius: 22)).accessibilityLabel("搜索会话")
-                NavigationLink {
-                    Preferences()
-                } label: {
-                    if let user = session.account?.user {
-                        Monogram(user: user, size: 34).padding(5)
-                    } else {
-                        Image(systemName: "person.crop.circle").font(.title2)
-                    }
-                }.buttonStyle(GlassTile(radius: 22)).frame(width: 44, height: 44).accessibilityLabel("设置")
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                Text(greeting).font(.largeTitle.bold()).tracking(-0.5).foregroundStyle(Color.ink)
-                Text("今天想做点什么？").font(.subheadline).foregroundStyle(Color.subtext)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { quickActions }
                 VStack(spacing: 8) { quickActions }
-            }.font(.subheadline.weight(.medium)).buttonStyle(GlassTile(radius: 24))
-                .padding(.top, 5)
+            }.font(.subheadline.weight(.medium)).buttonStyle(GlassTile(radius: 23))
+                .disabled(compose.sending || !compose.draft.pending.isEmpty)
         }.padding(.horizontal, 21).padding(.top, 3).frame(maxWidth: 790)
             .frame(maxWidth: .infinity)
     }
@@ -294,10 +300,7 @@ struct Home: View {
 private struct ProjectCover: View {
     let item: JSON
     let count: Int
-    private var tint: Color {
-        let tones: [Color] = [.ocean, .apricot, .positive, .adaptive(0x6956b5, 0xc5adff)]
-        return tones[item.id.utf8.reduce(0) { ($0 + Int($1)) % tones.count }]
-    }
+    private var tint: Color { item.source.missing ? .slate : .graphite }
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
@@ -305,7 +308,7 @@ private struct ProjectCover: View {
                     .font(.system(size: 23)).foregroundStyle(tint)
                 Spacer()
                 if !item.source.missing { Image(systemName: "arrow.triangle.branch").foregroundStyle(tint) }
-            }.padding(.bottom, 7)
+            }.padding(.bottom, 4)
             Text(item.name.string).font(.headline).lineLimit(1)
             Text(
                 !item.source.missing && item.source.status.string != "ready"
@@ -315,16 +318,28 @@ private struct ProjectCover: View {
         }.padding(.horizontal, 16).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 LinearGradient(
-                    colors: [tint.opacity(0.14), tint.opacity(0.025)], startPoint: .topLeading,
+                    colors: [tint.opacity(0.065), Color.silver.opacity(0.045)], startPoint: .topLeading,
                     endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 21, style: .continuous)
             )
             .accessibilityElement(children: .combine)
     }
 }
 
+private struct PinRoomButton: View {
+    @Environment(Session.self) private var session
+    let id: String
+    var body: some View {
+        let pinned = session.pins.ids.contains(id)
+        Button(pinned ? "取消置顶" : "置顶会话", systemImage: pinned ? "pin.slash" : "pin") {
+            session.togglePin(id)
+        }
+    }
+}
+
 struct RoomRow: View {
     let item: JSON
     var detail = ""
+    var pinned = false
     var body: some View {
         HStack(spacing: 13) {
             if item.run_active.flag {
@@ -339,6 +354,9 @@ struct RoomRow: View {
                 if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(Color.subtext).lineLimit(1) }
             }
             Spacer(minLength: 0)
+            if pinned {
+                Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.slate).accessibilityLabel("已置顶")
+            }
             if !item.shortDate.isEmpty {
                 Text(item.shortDate).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
             }
@@ -351,6 +369,8 @@ struct Directory: View {
     var project = ""
     var title = "所有会话"
     var device = ""
+    var focusSearch = false
+    @State private var searchPresented = false
     @State private var rows = [JSON]()
     @State private var query = ""
     @State private var error = ""
@@ -398,19 +418,26 @@ struct Directory: View {
                     Text("没有匹配的标题").foregroundStyle(Color.subtext)
                 }
             }
-            ForEach(results) { row in
+            ForEach(device.isEmpty && query.isEmpty ? session.pins.ordered(results) : results) { row in
                 NavigationLink {
                     Chat(
                         room: Room(
                             channel: channel, id: row.id, title: row.title.string,
                             context: device.isEmpty ? row.project_name.string : title))
                 } label: {
-                    RoomRow(item: row, detail: project.isEmpty ? row.project_name.string : "").padding(.vertical, 4)
+                    RoomRow(
+                        item: row, detail: project.isEmpty ? row.project_name.string : "",
+                        pinned: device.isEmpty && session.pins.ids.contains(row.id)
+                    ).padding(.vertical, 4)
+                }.contextMenu {
+                    if device.isEmpty { PinRoomButton(id: row.id) }
+                }.swipeActions(edge: .leading, allowsFullSwipe: false) {
+                    if device.isEmpty { PinRoomButton(id: row.id).tint(.slate) }
                 }.swipeActions(allowsFullSwipe: false) {
                     if !row.run_active.flag {
                         Button("删除", role: .destructive) { remove = row }
                         if row.project_id.string.isEmpty {
-                            Button("加入项目") { move = row }.tint(.indigo)
+                            Button("加入项目") { move = row }.tint(.slate)
                         }
                         Button("改名") {
                             name = row.title.string
@@ -425,8 +452,10 @@ struct Directory: View {
                     allowed: project.isEmpty ? nil : Set(rows.filter { $0.project_id.string == project }.map(\.id)))
             }
         }.navigationTitle(projectTitle).searchable(
-            text: $query, prompt: device.isEmpty ? "搜索标题、项目或消息内容" : "搜索会话或项目"
+            text: $query, isPresented: $searchPresented, prompt: device.isEmpty ? "搜索标题、项目或消息内容" : "搜索会话或项目"
         )
+        .task { if focusSearch { searchPresented = true } }
+        .sensoryFeedback(.selection, trigger: session.pins)
         .toolbar {
             if !project.isEmpty && device.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -469,7 +498,10 @@ struct Directory: View {
                 } else {
                     try await session.api.call(path, method: "DELETE")
                 }
-                if name == nil { session.history.remove(Room(channel: channel, id: id)) }
+                if name == nil {
+                    session.history.remove(Room(channel: channel, id: id))
+                    if device.isEmpty && session.pins.ids.contains(id) { session.togglePin(id) }
+                }
                 await load()
             } catch { self.error = error.localizedDescription }
         }

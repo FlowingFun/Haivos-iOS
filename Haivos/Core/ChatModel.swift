@@ -16,6 +16,18 @@ struct Draft: Codable {
     var effort = ""
     var permission = "ask"
 
+    // Reuse always edits the local draft. Never replace a pending send or
+    // attach the old message's files / approval state to a new request.
+    mutating func insert(_ source: String, quoting: Bool) {
+        guard pending.isEmpty, !source.trimmed.isEmpty else { return }
+        if quoting {
+            let quote = source.trimmed.components(separatedBy: .newlines).map { "> " + $0 }.joined(separator: "\n")
+            text = quote + "\n\n" + text
+        } else {
+            text = text.isEmpty ? source : text + "\n\n" + source
+        }
+    }
+
     static func location(_ account: Account, _ room: Room) -> URL {
         let path = [
             account.server.absoluteString, account.userID, room.channel.label, room.channel.device ?? "",

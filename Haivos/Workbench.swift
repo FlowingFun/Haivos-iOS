@@ -6,11 +6,11 @@ struct ConversationDesk: View {
         GlassList {
             PageHeading(title: room.title.or("当前会话"), detail: room.context, symbol: "text.bubble")
             Section("执行") {
-                entry("执行目标", "target", .apricot) { Mission(path: room.desk + "/goal") }
-                entry("任务计划", "checklist", .ocean) { PlanList(path: room.desk + "/plans") }
+                entry("执行目标", "target", .slate) { Mission(path: room.desk + "/goal") }
+                entry("任务计划", "checklist", .graphite) { PlanList(path: room.desk + "/plans") }
             }
             Section("文件与版本") {
-                entry("浏览与搜索文件", "folder.fill", .ocean) { SourceTree(root: room.desk + "/files") }
+                entry("浏览与搜索文件", "folder.fill", .graphite) { SourceTree(root: room.desk + "/files") }
                 entry("Git 变更", "arrow.triangle.branch", .positive) { GitChanges(root: room.desk + "/git") }
                 entry("分支对比", "arrow.left.arrow.right", .subtext) { BranchComparison(root: room.desk + "/git") }
                 entry("工作目录", "externaldrive", .subtext) {

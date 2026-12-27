@@ -25,7 +25,7 @@ struct ProfilePage: View {
                         } else {
                             Monogram(user: fallbackName, size: 56)
                         }
-                        Text("更换头像").font(.headline).foregroundStyle(Color.ocean)
+                        Text("更换头像").font(.headline).foregroundStyle(Color.graphite)
                     }
                 }
                 TextField("显示名称", text: $name)
@@ -48,7 +48,7 @@ struct ProfilePage: View {
                         Text("\(usage.total_tokens.number.formatted()) Token").font(.title2.bold()).monospacedDigit()
                         Chart(usage.days.items, id: \.date.string) { row in
                             BarMark(x: .value("日期", row.date.string), y: .value("用量", row.total_tokens.number))
-                                .foregroundStyle(Color.ocean.gradient).cornerRadius(4)
+                                .foregroundStyle(Color.graphite.gradient).cornerRadius(4)
                         }.chartXAxis(.hidden).frame(height: 128)
                         HStack {
                             Text(usage.range_start.string)
@@ -247,7 +247,7 @@ struct ToolSelection: View {
                         }
                         Spacer()
                         Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(
-                            on ? Color.blue : Color.secondary)
+                            on ? Color.graphite : Color.quiet)
                     }
                 }.buttonStyle(GlassPress())
             }

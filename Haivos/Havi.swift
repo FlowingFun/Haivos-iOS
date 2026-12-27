@@ -178,9 +178,10 @@ struct HaviHub: View {
 
     private var shortcuts: some View {
         HStack(alignment: .top, spacing: 4) {
-            HaviShortcut(selection: $shortcut, mode: .activity, symbol: "waveform.path.ecg", color: .ocean)
-            HaviShortcut(selection: $shortcut, mode: .results, symbol: "tray.full", color: .ocean)
-            HaviShortcut(selection: $shortcut, mode: .commitments, symbol: "arrow.triangle.2.circlepath", color: .ocean)
+            HaviShortcut(selection: $shortcut, mode: .activity, symbol: "waveform.path.ecg", color: .graphite)
+            HaviShortcut(selection: $shortcut, mode: .results, symbol: "tray.full", color: .graphite)
+            HaviShortcut(
+                selection: $shortcut, mode: .commitments, symbol: "arrow.triangle.2.circlepath", color: .graphite)
         }.padding(.vertical, 10).coverRow()
     }
 
@@ -199,7 +200,7 @@ struct HaviHub: View {
             NavigationLink {
                 MemoryList(havi: true)
             } label: {
-                FeatureRow(title: "Havi 记忆", icon: "brain", tint: .apricot)
+                FeatureRow(title: "Havi 记忆", icon: "brain", tint: .slate)
             }
         }
     }
@@ -628,17 +629,17 @@ struct HaviStage: View {
             .background {
                 ZStack {
                     RadialGradient(
-                        colors: [Color.ocean.opacity(0.12), .clear],
+                        colors: [Color.graphite.opacity(0.12), .clear],
                         center: .center, startRadius: 0, endRadius: size)
                     ForEach(0..<3, id: \.self) { i in
-                        Ellipse().stroke(Color.ocean.opacity(0.16 - Double(i) * 0.04), lineWidth: 0.8)
+                        Ellipse().stroke(Color.graphite.opacity(0.16 - Double(i) * 0.04), lineWidth: 0.8)
                             .frame(
                                 width: size * (1.5 + CGFloat(i) * 0.56),
                                 height: size * (0.55 + CGFloat(i) * 0.19))
                     }
-                    Circle().fill(Color.ocean.opacity(0.55)).frame(width: 6, height: 6)
+                    Circle().fill(Color.graphite.opacity(0.55)).frame(width: 6, height: 6)
                         .offset(x: -size * 0.9, y: -size * 0.18)
-                    Circle().fill(Color.apricot.opacity(0.68)).frame(width: 5, height: 5)
+                    Circle().fill(Color.slate.opacity(0.68)).frame(width: 5, height: 5)
                         .offset(x: size * 0.78, y: size * 0.24)
                 }.rotationEffect(.degrees(-12)).frame(width: size * 2.9, height: size * 1.5)
                     .accessibilityHidden(true).allowsHitTesting(false)
@@ -657,7 +658,8 @@ private struct HaviShortcut: View {
         } label: {
             VStack(spacing: 9) {
                 Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(color)
-                    .frame(width: 52, height: 52).glassPanel(26, interactive: true, tint: color.opacity(0.09), clear: true)
+                    .frame(width: 52, height: 52).glassPanel(
+                        26, interactive: true, tint: color.opacity(0.09), clear: true)
                 Text(mode.rawValue).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
             }.frame(maxWidth: .infinity).padding(.vertical, 3)
         }.buttonStyle(GlassPress())

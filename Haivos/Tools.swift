@@ -23,9 +23,7 @@ struct Tools: View {
             if matches.isEmpty {
                 ContentUnavailableView.search(text: query).coverRow()
             } else if query.trimmed.isEmpty {
-                quickTools
-                toolGroup(groups[1])
-                toolGroup(groups[2])
+                tiles
             } else {
                 toolGroup(("搜索结果", matches))
             }
@@ -51,22 +49,39 @@ struct Tools: View {
             }
     }
 
-    private var quickTools: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 10), count: type.isAccessibilitySize ? 1 : 3)
-        return LazyVGrid(columns: columns, spacing: 10) {
-            ForEach(groups[0].1, id: \.self) { item in
-                Button {
-                    selectedTool = item
-                } label: {
-                    VStack(spacing: 12) {
-                        Image(systemName: item.symbol).symbolVariant(.fill)
-                            .font(.title2.weight(.medium)).foregroundStyle(item.tone)
-                        Text(item.rawValue).font(.subheadline.weight(.semibold))
-                    }.frame(maxWidth: .infinity, minHeight: 88).padding(.vertical, 5)
-                        .overlay(alignment: .topTrailing) { pin(item).padding(8) }
-                }.buttonStyle(GlassTile(radius: 22, tint: item.tone.opacity(0.13))).contextMenu { toggle(item) }
+    private var tiles: some View {
+        let columns =
+            type.isAccessibilitySize
+            ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 145, maximum: 290), spacing: 12)]
+        return VStack(alignment: .leading, spacing: 15) {
+            Label(
+                pinned == .none ? "长按工具，固定到底栏" : "已固定「" + pinned.rawValue + "」",
+                systemImage: pinned == .none ? "pin" : "pin.fill"
+            )
+            .font(.footnote).foregroundStyle(Color.subtext).padding(.leading, 4)
+            LazyVGrid(columns: columns, spacing: 12) {
+                ForEach(matches, id: \.self) { item in
+                    Button {
+                        selectedTool = item
+                    } label: {
+                        VStack(alignment: .leading, spacing: 13) {
+                            HStack {
+                                Image(systemName: item.symbol).symbolRenderingMode(.hierarchical)
+                                    .font(.title2.weight(.medium)).foregroundStyle(item.tone)
+                                    .frame(height: 28)
+                                Spacer(minLength: 4)
+                                pin(item)
+                            }
+                            Text(item.rawValue).font(.body.weight(.semibold))
+                        }.padding(16).frame(maxWidth: .infinity, minHeight: 99, alignment: .leading)
+                    }
+                    .buttonStyle(GlassTile(radius: 24, tint: item == pinned ? Color.slate.opacity(0.16) : .clear))
+                    .contextMenu { toggle(item) }
+                    .accessibilityHint(item.detail)
+                    .accessibilityActions { toggle(item) }
+                }
             }
-        }.padding(.vertical, 10).padding(.horizontal, 4).coverRow()
+        }.padding(.horizontal, 4).padding(.vertical, 10).coverRow()
     }
 
     private func toolGroup(_ group: (String, [Shortcut])) -> some View {
@@ -100,9 +115,9 @@ struct Tools: View {
 extension Shortcut {
     fileprivate var tone: Color {
         switch self {
-        case .projects, .office, .computers, .models: .ocean
-        case .library, .memories, .workbook: .positive
-        case .schedule, .results, .extensions: .apricot
+        case .projects, .office, .computers, .models: .graphite
+        case .library, .memories, .workbook: .slate
+        case .schedule, .results, .extensions: .graphite
         case .none: .subtext
         }
     }
@@ -319,7 +334,7 @@ struct Management: View {
                             title: item.name.string,
                             detail: (item.enabled.flag ? "已启用" : "已暂停") + "  " + item.next_fire_at.string,
                             icon: item.enabled.flag ? "calendar" : "pause.circle",
-                            tint: item.enabled.flag ? .ocean : .quiet)
+                            tint: item.enabled.flag ? .graphite : .quiet)
                     }
                 }
             }
@@ -687,18 +702,20 @@ struct DocumentPage: View {
             if !error.isEmpty { Notice(error) }
             if loading { ProgressView() }
             RichText(text).frame(maxWidth: 720, alignment: .leading).padding(22)
-        }.background { GlassCanvas(context: .reading) }.navigationBarTitleDisplayMode(.inline).navigationTitle(name).toolbar {
-            ShareLink(item: text)
-        }.task {
-            defer { loading = false }
-            do {
-                let end = path.isEmpty ? kind : (kind == "source" ? "raw-text" : "wiki/file") + "?path=" + path.escaped
-                var body: Fields = ["kind": kind]
-                if !path.isEmpty { body["path"] = path }
-                text = try await manager.request(
-                    "knowledge-document", "/knowledge-bases/" + base.escaped + "/" + end, id: base, params: body
-                ).content.string
-            } catch { self.error = error.localizedDescription }
-        }
+        }.background { GlassCanvas(context: .reading) }.navigationBarTitleDisplayMode(.inline).navigationTitle(name)
+            .toolbar {
+                ShareLink(item: text)
+            }.task {
+                defer { loading = false }
+                do {
+                    let end =
+                        path.isEmpty ? kind : (kind == "source" ? "raw-text" : "wiki/file") + "?path=" + path.escaped
+                    var body: Fields = ["kind": kind]
+                    if !path.isEmpty { body["path"] = path }
+                    text = try await manager.request(
+                        "knowledge-document", "/knowledge-bases/" + base.escaped + "/" + end, id: base, params: body
+                    ).content.string
+                } catch { self.error = error.localizedDescription }
+            }
     }
 }

@@ -34,7 +34,7 @@ struct ChannelMark: View {
             case .cloud:
                 Image("Emblem").renderingMode(.original).resizable().scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
-            case .computer: Image(systemName: "desktopcomputer").foregroundStyle(Color.ocean)
+            case .computer: Image(systemName: "desktopcomputer").foregroundStyle(Color.graphite)
             case .workbook: Image(systemName: "tablecells").foregroundStyle(Color.positive)
             }
         }
@@ -48,6 +48,12 @@ struct MessageRow: View {
     let model: ChatModel
     var streaming = false
     var canFork = true
+    var focus: (() -> Void)?
+    @State private var selecting = false
+    @State private var pendingQuote = ""
+    private var canInsert: Bool {
+        focus != nil && !model.selectedAgent && !model.sending && model.draft.pending.isEmpty && model.writable
+    }
     @AppStorage("accent") private var accent = "默认"
     @Environment(\.colorScheme) private var scheme
     @State private var expanded = false
@@ -75,7 +81,7 @@ struct MessageRow: View {
                     }
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "terminal").font(.callout).foregroundStyle(Color.ocean)
+                        Image(systemName: "terminal").font(.callout).foregroundStyle(Color.graphite)
                         Text(line.tool).font(.subheadline.weight(.medium)).foregroundStyle(Color.subtext)
                     }
                 }.padding(.horizontal, 14).padding(.vertical, 11).surface(15)
@@ -88,12 +94,11 @@ struct MessageRow: View {
                             .padding(
                                 .vertical, 12
                             )
+                            .foregroundStyle(Color.ink)
                             .background(
                                 accent == "默认"
                                     ? Color.inset : Palette.color(accent).opacity(scheme == .dark ? 0.20 : 0.10),
-                                in: UnevenRoundedRectangle(
-                                    topLeadingRadius: 22, bottomLeadingRadius: 22, bottomTrailingRadius: 7,
-                                    topTrailingRadius: 22)
+                                in: RoundedRectangle(cornerRadius: 22, style: .continuous)
                             ).padding(
                                 .leading, 30)
                     } else {
@@ -111,6 +116,9 @@ struct MessageRow: View {
                 References(summary: line.sources)
                 if !line.report.missing { ReportLink(item: line.report) }
                 ForEach(line.files, id: \.file.id) { item in FileLink(file: item.file) }
+                if !streaming && !line.mine && !line.text.isEmpty {
+                    replyActions
+                }
                 if !line.reply.isEmpty {
                     Button("补充信息", systemImage: "arrowshape.turn.up.left") {
                         model.sheet = nil
@@ -120,8 +128,19 @@ struct MessageRow: View {
             }
         }.padding(.vertical, 4).frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
             .contextMenu {
-                Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text + output }
-                if !line.text.isEmpty { ShareLink(item: line.text + output) }
+                if !line.text.isEmpty {
+                    Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text + output }
+                    if !streaming && line.tool.isEmpty {
+                        Button("选择文本", systemImage: "selection.pin.in.out") { selecting = true }
+                        if line.mine && canInsert {
+                            Button("放回输入框", systemImage: "pencil.line") {
+                                model.draft.insert(line.text + output, quoting: false)
+                                focus?()
+                            }
+                        }
+                    }
+                    ShareLink(item: line.text + output)
+                }
                 if canFork && !streaming && model.room.channel == .cloud && line.tool.isEmpty && model.run.isEmpty {
                     Button("从此处分支", systemImage: "arrow.triangle.branch") { fork = true }.disabled(
                         !model.writable || model.sending)
@@ -129,6 +148,34 @@ struct MessageRow: View {
             }.confirmationDialog("保留当前会话，另建一条会话分支？", isPresented: $fork, titleVisibility: .visible) {
                 Button("新建分支") { model.fork(line.id) }
             }
+            .sheet(
+                isPresented: $selecting,
+                onDismiss: {
+                    defer { pendingQuote = "" }
+                    guard canInsert, !pendingQuote.isEmpty else { return }
+                    model.draft.insert(pendingQuote, quoting: true)
+                    focus?()
+                }
+            ) {
+                TextSelectionSheet(source: line.text + output, canQuote: canInsert, quote: $pendingQuote)
+            }
+    }
+
+    private var replyActions: some View {
+        let value = line.text + output
+        return HStack(spacing: 1) {
+            CopyControl(value: value)
+            Button {
+                selecting = true
+            } label: {
+                Image(systemName: canInsert ? "quote.bubble" : "text.cursor")
+                    .frame(width: 44, height: 44)
+            }.accessibilityLabel(canInsert ? "选择文本并引用" : "选择文本")
+            ShareLink(item: value) {
+                Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
+            }.accessibilityLabel("分享回复")
+        }.font(.body).foregroundStyle(Color.subtext).buttonStyle(GlassPress(radius: 22))
+            .padding(.leading, -10)
     }
 
     func readContent() async {
@@ -438,4 +485,95 @@ struct ConversationDocument: View {
             } catch { self.error = error.localizedDescription }
         }
     }
+}
+
+struct CopyControl: View {
+    let value: String
+    var label = "复制回复"
+    @State private var copies = 0
+    @State private var copied = false
+    var body: some View {
+        Button {
+            UIPasteboard.general.string = value
+            copied = true
+            copies += 1
+            UIAccessibility.post(notification: .announcement, argument: "已复制")
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .foregroundStyle(copied ? Color.positive : Color.subtext)
+                .frame(width: 44, height: 44)
+        }.accessibilityLabel(copied ? "已复制" : label)
+            .sensoryFeedback(.success, trigger: copies)
+            .task(id: copies) {
+                guard copies > 0 else { return }
+                do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+                copied = false
+            }
+    }
+}
+
+private struct TextSelectionSheet: View {
+    let source: String
+    let canQuote: Bool
+    @Binding var quote: String
+    @State private var selection = ""
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            SelectableReply(text: source, selection: $selection)
+                .padding(.horizontal, 14)
+                .background { GlassCanvas(context: .reading) }
+                .navigationTitle("选择文本").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                }
+                .safeAreaInset(edge: .bottom) {
+                    HStack(spacing: 10) {
+                        CopyControl(value: selection.or(source), label: selection.isEmpty ? "复制全部" : "复制所选")
+                        Text(selection.isEmpty ? "长按选取部分文字" : "已选择 \(selection.count) 个字符")
+                            .font(.footnote).foregroundStyle(Color.subtext)
+                        Spacer(minLength: 2)
+                        if canQuote {
+                            Button(selection.isEmpty ? "引用全文" : "引用所选") {
+                                quote = selection.or(source)
+                                dismiss()
+                            }.glassButton(primary: true)
+                        }
+                    }.padding(.horizontal, 12).padding(.vertical, 7).glassPanel(30)
+                        .padding(.horizontal, 14).padding(.bottom, 5)
+                }
+        }
+    }
+}
+
+// Native selection can span multiple Markdown paragraphs, code and tables.
+private struct SelectableReply: UIViewRepresentable {
+    let text: String
+    @Binding var selection: String
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var selection: Binding<String>
+        init(_ selection: Binding<String>) { self.selection = selection }
+        func textViewDidChangeSelection(_ textView: UITextView) {
+            guard let range = textView.selectedTextRange else {
+                selection.wrappedValue = ""
+                return
+            }
+            selection.wrappedValue = textView.text(in: range) ?? ""
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator($selection) }
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.isEditable = false
+        view.isSelectable = true
+        view.font = .preferredFont(forTextStyle: .body)
+        view.adjustsFontForContentSizeCategory = true
+        view.backgroundColor = .clear
+        view.textColor = .label
+        view.text = text
+        view.delegate = context.coordinator
+        return view
+    }
+    func updateUIView(_ view: UITextView, context: Context) {}
 }

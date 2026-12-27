@@ -10,25 +10,28 @@ extension Color {
                     blue: CGFloat(code & 255) / 255, alpha: 1)
             })
     }
-    static let ink = adaptive(0x17191f, 0xf6f7fa)
-    static let subtext = adaptive(0x555f70, 0xb9c2d0)
-    static let quiet = adaptive(0x626c7d, 0xa6afbf)
-    static let ocean = adaptive(0x2259bc, 0x96baff)
-    static let positive = adaptive(0x107461, 0x70d6b7)
-    static let caution = adaptive(0x995316, 0xffbb80)
-    static let issue = adaptive(0xb63446, 0xff949f)
-    static let paper = adaptive(0xffffff, 0x101114)
-    static let panel = adaptive(0xf5f6f9, 0x1e2026)
-    static let mist = adaptive(0xf1f4f8, 0x21232a)
-    static let inset = adaptive(0xebf1fb, 0x242e3f)
-    static let line = adaptive(0xdfe4ec, 0x353943)
-    static let canvas = adaptive(0xf2f4f8, 0x101114)
-    static let sheetSurface = adaptive(0xffffff, 0x1b1d22)
-    static let apricot = adaptive(0xb74917, 0xffa073)
+    // E1: charcoal under a frosted silver pane. Keep chroma for meaning.
+    static let ink = adaptive(0x1c1d23, 0xf4f4f7)
+    static let subtext = adaptive(0x50525d, 0xc5c6cf)
+    static let quiet = adaptive(0x5f606c, 0xb0b1bd)
+    static let graphite = adaptive(0x30313c, 0xe5e6ef)
+    static let slate = adaptive(0x54576c, 0xbfc2d8)
+    static let positive = adaptive(0x206853, 0x91d7bb)
+    static let caution = adaptive(0x864c1b, 0xeec294)
+    static let issue = adaptive(0xad3046, 0xffa2af)
+    static let paper = adaptive(0xfefefe, 0x131418)
+    static let panel = adaptive(0xf6f6f8, 0x212228)
+    static let mist = adaptive(0xf1f1f5, 0x24252b)
+    static let inset = adaptive(0xececf2, 0x303139)
+    static let line = adaptive(0xdedee5, 0x414249)
+    static let canvas = adaptive(0xf2f2f6, 0x141519)
+    static let sheetSurface = adaptive(0xffffff, 0x282930)
+    static let silver = adaptive(0xc4c7d6, 0x414451)
+    static let pearl = adaptive(0xede4e9, 0x302b34)
 }
 
-/// A fixed light source gives the controls something to refract as the content scrolls.
-/// Text-heavy screens keep a neutral reading area between the top and bottom bars.
+/// Light from the upper right picks up the two planes of the app icon.
+/// The reading surface keeps both highlights outside the column of text.
 struct GlassCanvas: View {
     enum Context { case workspace, welcome, reading }
     var context: Context = .workspace
@@ -40,42 +43,41 @@ struct GlassCanvas: View {
             if context == .reading { Color.paper } else { Color.canvas }
             if !solid && contrast != .increased {
                 GeometryReader { proxy in
-                    let span = min(proxy.size.width, 720)
-                    let top: CGFloat = context == .reading ? 0.18 : context == .welcome ? 0.65 : 0.45
-                    let height = min(proxy.size.height * top, 620)
+                    let span = min(max(proxy.size.width, 390), 860)
+                    let reading = context == .reading
+                    let welcome = context == .welcome
                     ZStack {
-                        LinearGradient(
-                            colors: [
-                                .adaptive(0xbce8fe, 0x113648), .adaptive(0xc7dafe, 0x182e50),
-                                .adaptive(0xddd6ff, 0x302650),
-                            ],
-                            startPoint: .topLeading, endPoint: .bottomTrailing)
                         RadialGradient(
-                            stops: [
-                                .init(color: Color.paper.opacity(0.08), location: 0.4),
-                                .init(color: Color.paper.opacity(0.34), location: 0.82),
-                                .init(color: Color.paper.opacity(0.04), location: 0.86),
-                                .init(color: Color.paper.opacity(0.25), location: 1),
-                            ], center: UnitPoint(x: 0.94, y: -0.2), startRadius: 0, endRadius: span * 1.08)
+                            colors: [.silver, .silver.opacity(0)], center: UnitPoint(x: 0.92, y: -0.08),
+                            startRadius: 0, endRadius: span * (reading ? 0.73 : 1.29))
+                        RadialGradient(
+                            colors: [.pearl, .pearl.opacity(0)], center: UnitPoint(x: -0.08, y: welcome ? 0.35 : 0.19),
+                            startRadius: 0, endRadius: span * 0.89)
+                        RadialGradient(
+                            colors: [.silver.opacity(0.84), .silver.opacity(0)], center: UnitPoint(x: 0.14, y: 1.16),
+                            startRadius: 0, endRadius: span * (reading ? 0.72 : 1.1))
+                        if welcome {
+                            // A single broad reflection, clipped to the canvas even on an iPad.
+                            RoundedRectangle(cornerRadius: span * 0.24, style: .continuous)
+                                .fill(
+                                    LinearGradient(
+                                        colors: [.white.opacity(0.13), .clear],
+                                        startPoint: .topLeading, endPoint: .bottomTrailing)
+                                )
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: span * 0.24, style: .continuous)
+                                        .strokeBorder(
+                                            LinearGradient(
+                                                colors: [.white.opacity(0.26), .clear, .clear],
+                                                startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
+                                }
+                                .frame(width: span * 1.26, height: span * 1.26)
+                                .rotationEffect(.degrees(-30))
+                                .position(x: proxy.size.width * 0.8, y: proxy.size.height * 0.76)
+                        }
                     }
-                    .frame(height: height)
-                    .mask(
-                        LinearGradient(
-                            colors: [.black, .black.opacity(0.77), .clear], startPoint: .top, endPoint: .bottom)
-                    )
-                    .opacity(context == .welcome ? 1 : context == .reading ? 0.45 : 0.78)
-
-                    LinearGradient(
-                        colors: [
-                            .adaptive(0xc8dcff, 0x132843), .adaptive(0xd1f0fc, 0x143443), .adaptive(0xe3dfff, 0x252341),
-                        ],
-                        startPoint: .leading, endPoint: .trailing
-                    )
-                    .frame(height: min(350, proxy.size.height * 0.35))
-                    .mask(LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom))
-                    .opacity(context == .reading ? 0.62 : 0.87)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                }
+                    .opacity(welcome ? 1 : reading ? 0.29 : 0.74)
+                }.clipped()
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
@@ -108,8 +110,8 @@ private struct GlassPanel: ViewModifier {
                         .overlay { shape.fill(glaze) }
                         .clipShape(shape)
                         .shadow(
-                            color: Color.adaptive(0x193764, 0x000000).opacity(scheme == .dark ? 0.2 : 0.085),
-                            radius: pressed ? 1 : 4, y: pressed ? 1 : 2)
+                            color: Color.adaptive(0x232534, 0x000000).opacity(scheme == .dark ? 0.27 : 0.075),
+                            radius: pressed ? 2 : 6, y: pressed ? 1 : 2)
                 }
             }
             .overlay {
@@ -122,13 +124,13 @@ private struct GlassPanel: ViewModifier {
                             startPoint: pressed ? .topTrailing : .topLeading,
                             endPoint: pressed ? .bottomLeading : .bottomTrailing
                         ), lineWidth: pressed ? 1.65 : 1
-                    ).opacity(scheme == .dark && !pressed ? 0.46 : 0.94).allowsHitTesting(false)
+                    ).opacity(scheme == .dark && !pressed ? 0.31 : 0.95).allowsHitTesting(false)
                 }
             }
     }
 
     private var glaze: LinearGradient {
-        let shine = scheme == .dark ? 0.095 : 0.56
+        let shine = scheme == .dark ? 0.10 : 0.62
         return LinearGradient(
             stops: [
                 .init(color: .white.opacity(pressed ? 0.35 : shine), location: 0),
@@ -145,7 +147,7 @@ private struct GlassPanel: ViewModifier {
             // Use clear glass only over our own background. Floating text controls
             // above scrolling content need the system's adaptive regular material.
             if clear {
-                let veil = Color.sheetSurface.opacity(scheme == .dark ? 0.38 : 0.44)
+                let veil = Color.sheetSurface.opacity(scheme == .dark ? 0.62 : 0.53)
                 shape.fill(veil).glassEffect(.clear.interactive(interactive && !reduced), in: shape)
             } else {
                 Color.clear.glassEffect(.regular.interactive(interactive && !reduced), in: shape)
@@ -182,7 +184,7 @@ struct GlassPress: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && enabled
-        let color = configuration.role == .destructive ? Color.issue : Color.ocean
+        let color = configuration.role == .destructive ? Color.issue : Color.graphite
         return configuration.label
             .foregroundStyle(configuration.role == .destructive ? Color.issue : Color.ink)
             .contentShape(Rectangle())
@@ -216,7 +218,7 @@ struct GlassTile: ButtonStyle {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let color = configuration.role == .destructive ? Color.issue : Color.ink
         return configuration.label
-            .foregroundStyle(prominent ? Color.white : color)
+            .foregroundStyle(prominent ? Palette.foreground(accent) : color)
             .padding(.horizontal, padded ? 13 : 0)
             .padding(.vertical, padded ? 8 : 0)
             .contentShape(shape)
@@ -224,16 +226,16 @@ struct GlassTile: ButtonStyle {
                 if prominent {
                     let dye = Palette.fill(accent)
                     if solid || contrast == .increased {
-                        shape.fill(Color(red: 0.09, green: 0.24, blue: 0.53))
+                        shape.fill(dye)
                     } else {
                         shape.fill(
                             LinearGradient(
-                                colors: [dye.opacity(0.78), dye, dye.opacity(0.87)],
+                                colors: [dye.opacity(0.94), dye, dye.opacity(0.97)],
                                 startPoint: .topLeading, endPoint: .bottomTrailing))
                         shape.fill(
                             LinearGradient(
                                 colors: [
-                                    .white.opacity(pressed ? 0.3 : 0.14), .black.opacity(0.08), .black.opacity(0.13),
+                                    .white.opacity(pressed ? 0.24 : 0.115), .black.opacity(0.08), .black.opacity(0.055),
                                     .white.opacity(0.08),
                                 ],
                                 startPoint: .top, endPoint: .bottom))
@@ -241,7 +243,7 @@ struct GlassTile: ButtonStyle {
                 }
             }
             .glassPanel(
-                radius, interactive: enabled, tint: pressed ? Color.ocean.opacity(0.20) : tint, pressed: pressed,
+                radius, interactive: enabled, tint: pressed ? Color.graphite.opacity(0.20) : tint, pressed: pressed,
                 clear: true
             )
             .opacity(enabled ? 1 : 0.48)

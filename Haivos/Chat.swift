@@ -15,6 +15,10 @@ struct Chat: View {
 
     @State private var target: String
     @State private var locating = false
+    @State private var searching = false
+    @State private var matchID = ""
+    @State private var highlight = ""
+    @Environment(\.accessibilityReduceMotion) private var reduced
     init(room: Room, initial: String = "", anchor: String = "") {
         _model = State(initialValue: ChatModel(room: room, initial: initial))
         _target = State(initialValue: anchor)
@@ -66,7 +70,16 @@ struct Chat: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("刷新", systemImage: "arrow.clockwise") { model.reload += 1 }
+                    Menu {
+                        Button("搜索此会话", systemImage: "magnifyingglass") {
+                            typing = false
+                            searching = true
+                        }.disabled(model.timeline.rows.isEmpty || locating)
+                            .keyboardShortcut("f", modifiers: .command)
+                        Button("刷新", systemImage: "arrow.clockwise") { model.reload += 1 }
+                    } label: {
+                        Label("会话操作", systemImage: "ellipsis")
+                    }
                 }
             }
             .task(id: "\(phase)-\(model.reload)") {
@@ -86,6 +99,14 @@ struct Chat: View {
                 if !model.sending { model.save() }
             }
             .onChange(of: phase) { if phase == .background { model.save() } }
+            #if DEBUG
+                .task {
+                    if ProcessInfo.processInfo.environment["GALLERY"] == "search" {
+                        try? await Task.sleep(for: .milliseconds(500))
+                        searching = true
+                    }
+                }
+            #endif
             .sheet(isPresented: $options) { ModelOptions(model: model) }
             .navigationDestination(item: $model.forked) { Chat(room: $0) }
     }
@@ -124,8 +145,9 @@ struct Chat: View {
                     Text((model.live?.requests.isEmpty ?? true) && model.requests.isEmpty ? "执行中" : "等待你确认").font(
                         .callout)
                     Spacer()
-                    Button("停止", systemImage: "stop.circle") { model.stop() }.disabled(model.sending)
-                }.padding(.horizontal, 22).padding(.vertical, 6)
+                    Button("停止", systemImage: "stop.circle.fill") { model.stop() }
+                        .frame(minHeight: 44).disabled(model.sending)
+                }.padding(.horizontal, 15).glassPanel(22).frame(maxWidth: 760).padding(.horizontal, 16)
             }
             if model.selectedAgent {
                 Text("此会话使用指定 Agent，请在电脑上继续。").font(.callout).padding()
@@ -158,7 +180,9 @@ struct Chat: View {
                     if model.timeline.rows.isEmpty && model.haviDelta.isEmpty && model.live == nil && !model.loading {
                         emptyRoom
                     }
-                    HistoryRows(model: model, revision: model.timeline.revision).equatable()
+                    HistoryRows(model: model, revision: model.timeline.revision, highlight: highlight) {
+                        typing = true
+                    }.equatable()
                     ForEach(model.live?.lines ?? []) { line in MessageRow(line: line, model: model, streaming: true) }
                     if !model.haviDelta.isEmpty { StreamingText(text: model.haviDelta) }
                     queue
@@ -176,6 +200,23 @@ struct Chat: View {
                         .onAppear { if target.isEmpty { follow = true } }
                 }.frame(maxWidth: wide ? .infinity : 760).padding(18).frame(maxWidth: .infinity)
             }.scrollDismissesKeyboard(.interactively)
+                .sheet(
+                    isPresented: $searching,
+                    onDismiss: {
+                        guard !matchID.isEmpty else { return }
+                        follow = false
+                        highlight = matchID
+                        reader.scrollTo(matchID, anchor: .center)
+                        matchID = ""
+                    }
+                ) {
+                    ConversationSearch(model: model, matchID: $matchID)
+                }
+                .task(id: highlight) {
+                    guard !highlight.isEmpty else { return }
+                    do { try await Task.sleep(for: .seconds(1.8)) } catch { return }
+                    withAnimation(reduced ? nil : .easeOut(duration: 0.3)) { highlight = "" }
+                }
                 .simultaneousGesture(DragGesture().onChanged { if $0.translation.height > 10 { follow = false } })
                 .task(id: model.writable) {
                     guard model.writable, !target.isEmpty else { return }
@@ -236,6 +277,7 @@ struct Chat: View {
         if model.timeline.rows.contains(where: { $0.id == anchor }) {
             do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
             follow = false
+            highlight = anchor
             reader.scrollTo(anchor, anchor: .center)
         } else {
             model.warning = "在最近加载的记录中未定位到该消息，可以继续读取更早的记录。"
@@ -270,7 +312,7 @@ private struct HaviSuggestions: View {
                     choose(item.0)
                 } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: item.1).foregroundStyle(Color.ocean).frame(width: 22)
+                        Image(systemName: item.1).foregroundStyle(Color.graphite).frame(width: 22)
                         Text(item.0).font(.subheadline.weight(.medium))
                         Spacer(minLength: 4)
                         Image(systemName: "arrow.up.left").font(.footnote).foregroundStyle(Color.quiet)
@@ -285,15 +327,94 @@ private struct HaviSuggestions: View {
 private struct HistoryRows: View, Equatable {
     let model: ChatModel
     let revision: Int
+    let highlight: String
+    let focus: () -> Void
     @AppStorage("showTools") private var showTools = true
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.model === rhs.model && lhs.revision == rhs.revision
+        lhs.model === rhs.model && lhs.revision == rhs.revision && lhs.highlight == rhs.highlight
     }
     var body: some View {
         ForEach(model.timeline.rows) { line in
             if showTools || line.tool.isEmpty || !line.changes.missing || !line.photos.isEmpty {
-                MessageRow(line: line, model: model)
+                MessageRow(line: line, model: model, focus: focus)
+                    .background {
+                        if highlight == line.id {
+                            RoundedRectangle(cornerRadius: 19, style: .continuous)
+                                .fill(Color.slate.opacity(0.14)).padding(-6)
+                        }
+                    }.id(line.id)
             }
+        }
+    }
+}
+
+private struct ConversationSearch: View {
+    let model: ChatModel
+    @Binding var matchID: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var results: [MessageMatch] = []
+    @State private var presented = true
+    @State private var busy = false
+    private struct SearchKey: Hashable {
+        let term: String
+        let revision: Int
+    }
+
+    var body: some View {
+        NavigationStack {
+            GlassList {
+                if busy || model.fetching {
+                    ProgressView().frame(maxWidth: .infinity).coverRow()
+                } else if query.trimmed.isEmpty {
+                    StatePanel(title: "搜索此会话", detail: "查找已加载的消息，点按结果回到原文。", symbol: "text.magnifyingglass")
+                } else if results.isEmpty {
+                    StatePanel(title: "没有找到匹配的消息", detail: "换个关键词试试。", symbol: "magnifyingglass")
+                } else {
+                    Section("已加载的消息中有 \(results.count) 条匹配") {
+                        ForEach(results) { result in
+                            Button {
+                                matchID = result.id
+                                dismiss()
+                            } label: {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(result.mine ? "我" : model.room.channel.label)
+                                        .font(.footnote.weight(.semibold)).foregroundStyle(Color.subtext)
+                                    Text(verbatim: result.text).lineLimit(4)
+                                }.padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                }
+                if !model.before.isEmpty {
+                    Button("加载更早的消息", systemImage: "clock.arrow.circlepath") {
+                        Task { await model.more() }
+                    }.disabled(model.fetching || busy)
+                }
+                if !model.warning.isEmpty { Notice(model.warning) }
+            }.navigationTitle("搜索此会话")
+                .searchable(text: $query, isPresented: $presented, prompt: "搜索消息内容")
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                }
+                .task(id: SearchKey(term: query, revision: model.timeline.revision)) {
+                    let term = query.trimmed
+                    busy = !term.isEmpty
+                    guard busy else {
+                        results = []
+                        return
+                    }
+                    do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+                    let matches = await MessageMatch.search(model.timeline.searchableMessages, for: term)
+                    guard !Task.isCancelled else { return }
+                    results = matches
+                    busy = false
+                }
+                #if DEBUG
+                    .onAppear {
+                        if ProcessInfo.processInfo.environment["GALLERY"] == "search" { query = "发布" }
+                    }
+                #endif
         }
     }
 }
@@ -352,8 +473,13 @@ struct Composer: View {
                 options = true
             } label: {
                 HStack(spacing: 6) {
-                    Image(systemName: "slider.horizontal.3")
-                    if !compact { Text(model.draft.model.or("默认模型")).lineLimit(1).font(.subheadline) }
+                    if compact {
+                        Image(systemName: "slider.horizontal.3")
+                    } else {
+                        Text(model.draft.model.or("默认模型")).font(.subheadline.weight(.medium)).lineLimit(1)
+                            .truncationMode(.middle)
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.quiet)
+                    }
                 }.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }.accessibilityLabel("执行选项，" + model.draft.model.or("默认模型")).disabled(locked)
         }
@@ -402,8 +528,10 @@ struct Composer: View {
                 if compact { attachments }
                 TextField(
                     "消息", text: $model.draft.text,
-                    prompt: Text(model.run.isEmpty ? (model.room.channel == .havi ? "给 Havi 发消息" : "输入任务或消息") : "补充说明…")
-                        .foregroundColor(.quiet), axis: .vertical
+                    prompt: Text(
+                        model.run.isEmpty ? (model.room.channel == .havi ? "给 Havi 发消息" : "交给 Haivos…") : "补充说明…"
+                    )
+                    .foregroundColor(.quiet), axis: .vertical
                 )
                 .foregroundStyle(Color.ink).lineLimit(1...(heightClass == .compact ? 2 : 5)).focused(typing).padding(
                     .horizontal, 8
@@ -432,7 +560,12 @@ struct Composer: View {
             }
         }.padding(.horizontal, compact ? 6 : 10).padding(.vertical, compact ? 4 : 9)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: compact)
-            .glassPanel(compact ? 30 : 26, tint: Color.ocean.opacity(typing.wrappedValue ? 0.085 : 0.05))
+            .glassPanel(compact ? 30 : 28, tint: Color.graphite.opacity(typing.wrappedValue ? 0.045 : 0.016))
+            .overlay {
+                RoundedRectangle(cornerRadius: compact ? 30 : 28, style: .continuous)
+                    .strokeBorder(Color.graphite.opacity(typing.wrappedValue ? 0.18 : 0.05), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
             .buttonStyle(GlassPress(radius: 22))
             .frame(maxWidth: 760).padding(.horizontal, 16).padding(.vertical, 7)
             .sensoryFeedback(.selection, trigger: model.files.count)

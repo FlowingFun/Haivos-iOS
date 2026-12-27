@@ -254,14 +254,77 @@ struct Timeline {
     }
 }
 
+/// A Sendable snapshot keeps JSON payloads, attachments and the observable
+/// timeline off the search worker. Results are excerpts, newest first.
+struct MessageMatch: Identifiable, Sendable {
+    let id: String
+    let mine: Bool
+    let text: String
+
+    static func search(_ entries: [MessageMatch], for query: String) async -> [MessageMatch] {
+        let term = query.trimmed
+        guard !term.isEmpty else { return [] }
+        var results = [MessageMatch]()
+        for entry in entries.reversed() {
+            if Task.isCancelled { return [] }
+            let text = entry.text
+            guard
+                let match = text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive])
+            else { continue }
+            let start = text.index(match.lowerBound, offsetBy: -24, limitedBy: text.startIndex) ?? text.startIndex
+            let end = text.index(match.upperBound, offsetBy: 56, limitedBy: text.endIndex) ?? text.endIndex
+            let excerpt = (start == text.startIndex ? "" : "…") + text[start..<end] + (end == text.endIndex ? "" : "…")
+            results.append(MessageMatch(id: entry.id, mine: entry.mine, text: String(excerpt)))
+        }
+        return results
+    }
+}
+
+extension Timeline {
+    var searchableMessages: [MessageMatch] {
+        rows.compactMap { line in
+            guard line.tool.isEmpty, !line.text.isEmpty else { return nil }
+            return MessageMatch(id: line.id, mine: line.mine, text: line.text)
+        }
+    }
+}
+
+struct RoomPins: Codable, Equatable {
+    private(set) var ids: [String] = []
+
+    mutating func toggle(_ id: String) {
+        guard !id.isEmpty else { return }
+        if let index = ids.firstIndex(of: id) {
+            ids.remove(at: index)
+        } else {
+            ids.insert(id, at: 0)
+        }
+    }
+
+    func ordered(_ rooms: [JSON]) -> [JSON] {
+        guard !ids.isEmpty else { return rooms }
+        let wanted = Set(ids)
+        var pinned = [String: JSON]()
+        var rest = [JSON]()
+        for room in rooms {
+            if wanted.contains(room.id) { pinned[room.id] = room } else { rest.append(room) }
+        }
+        return ids.compactMap { pinned[$0] } + rest
+    }
+}
+
 struct HomeIndex {
-    var recent = [JSON]()
+    private var rooms = [JSON]()
+    func recent(_ pins: RoomPins) -> [JSON] {
+        if pins.ids.isEmpty { return Array(rooms.prefix(12)) }
+        return Array(pins.ordered(rooms).prefix(max(12, pins.ids.count)))
+    }
     var running = [JSON]()
     var countByProject = [String: Int]()
     var nameByProject = [String: String]()
     init(rooms: [JSON] = [], projects: [JSON] = []) {
         for project in projects { nameByProject[project.id] = project.name.string }
-        recent = Array(rooms.prefix(12))
+        self.rooms = rooms
         for room in rooms {
             if room.run_active.flag { running.append(room) }
             let project = room.project_id.string

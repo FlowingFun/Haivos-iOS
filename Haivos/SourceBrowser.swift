@@ -80,7 +80,7 @@ private struct SourceNodes: View {
                 }
             } label: {
                 HStack(spacing: 12) {
-                    Glyph(symbol: folder ? "folder.fill" : "doc.text", color: folder ? .ocean : .subtext, size: 34)
+                    Glyph(symbol: folder ? "folder.fill" : "doc.text", color: folder ? .graphite : .subtext, size: 34)
                     Text(entry.name.string).lineLimit(2).truncationMode(.middle)
                 }
             }
@@ -216,7 +216,9 @@ private struct SourceText: View {
                             .background(i + 1 == line ? Color.yellow.opacity(0.18) : Color.clear)
                     }
                 }.padding(.trailing)
-            }.background { GlassCanvas(context: .reading) }.onAppear { if line > 0 && line <= lines.count { proxy.scrollTo(line - 1, anchor: .center) } }
+            }.background { GlassCanvas(context: .reading) }.onAppear {
+                if line > 0 && line <= lines.count { proxy.scrollTo(line - 1, anchor: .center) }
+            }
         }
     }
 }

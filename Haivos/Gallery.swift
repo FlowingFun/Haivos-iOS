@@ -17,7 +17,7 @@
                     case "models": NavigationStack { ModelDirectory() }
                     case "keyboard":
                         NavigationStack { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
-                    case "agent", "long":
+                    case "agent", "agentDark", "long", "search":
                         NavigationStack {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
@@ -25,23 +25,25 @@
                     case "haviChat": NavigationStack { Chat(room: Room(channel: .havi, id: "main", title: "Havi")) }
                     case "desk":
                         NavigationStack { ConversationDesk(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划")) }
-                    case "office": NavigationStack { OfficeHub() }
-                    case "preferences": NavigationStack { Preferences() }
+                    case "office", "officeDark": NavigationStack { OfficeHub() }
+                    case "preferences", "preferencesDark": NavigationStack { Preferences() }
                     case "projects": NavigationStack { Projects() }
-                    case "tools": MainTabs(selected: 2)
+                    case "tools", "toolsDark": MainTabs(selected: 2)
                     default: MainTabs()
                     }
                 }
-            }.task {
-                var api = Service(URL(string: "https://example.invalid")!)
-                api.sample = Self.sample
-                session.demo = api
-                session.account = Account(server: api.server, user: "小林", userID: "demo", token: "preview")
-                ready = true
-                try? await Task.sleep(for: .seconds(page == "keyboard" || page.hasSuffix("Keyboard") ? 7 : 3))
-                let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                try? Data().write(to: folder.appendingPathComponent("ready-" + page))
-            }
+            }.dynamicTypeSize(page == "largeType" ? .accessibility1 : .large)
+                .task {
+                    var api = Service(URL(string: "https://example.invalid")!)
+                    api.sample = Self.sample
+                    session.demo = api
+                    session.account = Account(server: api.server, user: "小林", userID: "demo", token: "preview")
+                    ready = true
+                    try? await Task.sleep(
+                        for: .seconds(page == "keyboard" || page == "search" || page.hasSuffix("Keyboard") ? 7 : 3))
+                    let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                    try? Data().write(to: folder.appendingPathComponent("ready-" + page))
+                }
         }
 
         static func sample(_ path: String) throws -> JSON {
@@ -81,7 +83,7 @@
                         ],
                     ],
                 ]
-                if ProcessInfo.processInfo.environment["GALLERY"] == "long" {
+                if ["long", "search"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                     let earlier: [Fields] = (0..<96).map { i in
                         [
                             "message_id": "history-\(i)", "display_type": i % 2 == 0 ? "user" : "assistant",

@@ -66,7 +66,7 @@ struct OfficeHub: View {
         }.navigationTitle("办公与交付")
     }
     private func document(_ kind: String) -> some View {
-        let tint: Color = kind == "docx" ? .ocean : (kind == "pptx" ? .apricot : .positive)
+        let tint: Color = kind == "docx" ? .graphite : (kind == "pptx" ? .slate : .positive)
         return ZStack {
             RoundedRectangle(cornerRadius: 9).fill(tint.opacity(0.18)).rotationEffect(.degrees(-10))
             RoundedRectangle(cornerRadius: 9).fill(tint.gradient)
