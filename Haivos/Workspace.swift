@@ -40,6 +40,10 @@ struct Home: View {
                     if ProcessInfo.processInfo.environment["GALLERY"] == "homeKeyboard" {
                         do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
                         suggest("帮我调研以下主题，列出对比和参考来源：")
+                        Gallery.settled = true
+                    } else if ProcessInfo.processInfo.environment["GALLERY"] == "composeDark" {
+                        compose.draft.text = "帮我调研以下主题，列出对比和参考来源："
+                        Gallery.settled = true
                     }
                 }
             #endif

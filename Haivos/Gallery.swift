@@ -41,15 +41,24 @@
                     var api = Service(URL(string: "https://example.invalid")!)
                     api.sample = Self.sample
                     session.demo = api
-                    session.account = Account(server: api.server, user: "小林", userID: "demo", token: "preview")
+                    session.account = Account(server: api.server, user: "小林", userID: "demo-" + page, token: "preview")
                     if page == "directory" { session.togglePin("2") }
                     ready = true
-                    try? await Task.sleep(
-                        for: .seconds(page == "keyboard" || page == "search" || page.hasSuffix("Keyboard") ? 7 : 3))
+                    // Slow simulators may still be starting up when a timer fires.
+                    // Let the search results and keyboard scenes signal readiness.
+                    if ["keyboard", "search", "homeKeyboard", "composeDark"].contains(page) {
+                        for _ in 0..<160 {
+                            if Self.settled { break }
+                            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                        }
+                    }
+                    try? await Task.sleep(for: .seconds(page.hasSuffix("Keyboard") || page == "keyboard" ? 7 : 4))
                     let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                     try? Data().write(to: folder.appendingPathComponent("ready-" + page))
                 }
         }
+
+        @MainActor static var settled = false
 
         static func sample(_ path: String) throws -> JSON {
             switch path {

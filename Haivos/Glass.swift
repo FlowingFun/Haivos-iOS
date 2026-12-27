@@ -169,10 +169,14 @@ extension View {
     }
 
     @ViewBuilder func glassButton(primary: Bool = false) -> some View {
-        if #available(iOS 26.0, *) {
-            if primary { self.buttonStyle(.glassProminent) } else { self.buttonStyle(.glass) }
+        // System prominent glass can pick a white label on a pale dynamic tint.
+        // Use the same explicit foreground and surface pair as sign-in and Havi.
+        if primary {
+            self.buttonStyle(GlassTile(radius: 23, padded: true, prominent: true))
+        } else if #available(iOS 26.0, *) {
+            self.buttonStyle(.glass)
         } else {
-            self.buttonStyle(GlassTile(radius: 100, padded: true, prominent: primary))
+            self.buttonStyle(GlassTile(radius: 100, padded: true))
         }
     }
 }
@@ -255,13 +259,12 @@ struct GlassTile: ButtonStyle {
 struct GlassSend: View {
     let enabled: Bool
     let send: () -> Void
-    @AppStorage("accent") private var accent = "默认"
     var body: some View {
         Button(action: send) {
-            Image(systemName: "arrow.up").font(.headline.bold()).frame(width: 24, height: 28)
-        }.glassButton(primary: enabled)
-            .buttonBorderShape(.circle).tint(Palette.color(accent))
-            .frame(minWidth: 44, minHeight: 44)
+            Image(systemName: "arrow.up")
+                .font(.system(size: 19, weight: .semibold))
+                .frame(width: 44, height: 44).contentShape(Circle())
+        }.buttonStyle(GlassTile(radius: 22, prominent: enabled))
             .accessibilityLabel("发送").disabled(!enabled)
             .keyboardShortcut(.return, modifiers: .command)
     }

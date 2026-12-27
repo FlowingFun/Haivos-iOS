@@ -100,10 +100,12 @@ struct Chat: View {
             }
             .onChange(of: phase) { if phase == .background { model.save() } }
             #if DEBUG
-                .task {
-                    if ProcessInfo.processInfo.environment["GALLERY"] == "search" {
-                        try? await Task.sleep(for: .milliseconds(500))
-                        searching = true
+                .task(id: model.loading) {
+                    guard !model.loading else { return }
+                    switch ProcessInfo.processInfo.environment["GALLERY"] {
+                    case "search": searching = true
+                    case "keyboard": Gallery.settled = true
+                    default: break
                     }
                 }
             #endif
@@ -409,10 +411,15 @@ private struct ConversationSearch: View {
                     guard !Task.isCancelled else { return }
                     results = matches
                     busy = false
+                    #if DEBUG
+                        if !matches.isEmpty && ProcessInfo.processInfo.environment["GALLERY"] == "search" {
+                            Gallery.settled = true
+                        }
+                    #endif
                 }
                 #if DEBUG
                     .onAppear {
-                        if ProcessInfo.processInfo.environment["GALLERY"] == "search" { query = "发布" }
+                        if ProcessInfo.processInfo.environment["GALLERY"] == "search" { query = "草稿" }
                     }
                 #endif
         }
