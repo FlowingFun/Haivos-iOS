@@ -25,10 +25,10 @@ SwiftUI 智能工作台，支持 iOS 17 及以上版本的 iPhone 和 iPad。分
 ```sh
 scripts/test.sh
 scripts/benchmark.sh
-HAIVOS_API_BASE_URL=https://example.org scripts/build-ipa.sh 1.1.1 1
+HAIVOS_API_BASE_URL=https://example.org scripts/build-ipa.sh 1.1.2 1
 ```
 
-将示例替换为已启用统一账号和移动端接口的 HTTPS 根地址。若部署在子路径上，请保留前缀。客户端会补上 `/api/v1`。Xcode 调试时在本机设置 `HAIVOS_API_BASE_URL`。构建脚本生成 `build/Haivos.ipa` 并打印 SHA-256。
+将示例替换为已启用统一账号和移动端接口的 HTTPS 根地址。若部署在子路径上，请保留前缀。客户端会补上 `/api/v1`。Xcode 调试时在本机设置 `HAIVOS_API_BASE_URL`。构建脚本生成 `build/Haivos.ipa` 并打印 SHA-256，同时将应用图标导出到 `build/icon.png`，供订阅源使用。
 
 GitHub Actions 在推送 main 或手动触发时运行。工作流使用运行序号作为构建号，公开的 `Haivos-iOS-序号` 产物保留 14 天。它是未指定服务的未签名中间包，无法直接登录。发布时先解压产物，在受信任的分发环境中注入服务地址，再计算分发源校验值并签名安装。不要将部署配置或已配置的包提交到公开仓库。
 

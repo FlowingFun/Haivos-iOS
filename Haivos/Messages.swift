@@ -31,7 +31,9 @@ struct ChannelMark: View {
         Group {
             switch channel {
             case .havi: Image("HaviMascot").resizable().scaledToFit()
-            case .cloud: Image("Emblem").renderingMode(.original).resizable().scaledToFit()
+            case .cloud:
+                Image("Emblem").renderingMode(.original).resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
             case .computer: Image(systemName: "desktopcomputer").foregroundStyle(Color.ocean)
             case .workbook: Image(systemName: "tablecells").foregroundStyle(Color.positive)
             }
