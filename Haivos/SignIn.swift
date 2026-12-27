@@ -142,7 +142,7 @@ struct SignIn: View {
             content()
         }.foregroundStyle(Color.ink).padding(.leading, 17).padding(.trailing, key == .password ? 7 : 17)
             .frame(minHeight: 58)
-            .glassPanel(21, tint: selected ? Color.ocean.opacity(0.08) : .clear)
+            .glassPanel(21, tint: selected ? Color.ocean.opacity(0.08) : .clear, clear: true)
             .overlay(shape.strokeBorder(selected ? Color.ocean : .clear, lineWidth: 1.5).allowsHitTesting(false))
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
             .contentShape(shape).onTapGesture { field = key }

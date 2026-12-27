@@ -657,7 +657,7 @@ private struct HaviShortcut: View {
         } label: {
             VStack(spacing: 9) {
                 Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(color)
-                    .frame(width: 52, height: 52).glassPanel(26, interactive: true, tint: color.opacity(0.09))
+                    .frame(width: 52, height: 52).glassPanel(26, interactive: true, tint: color.opacity(0.09), clear: true)
                 Text(mode.rawValue).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
             }.frame(maxWidth: .infinity).padding(.vertical, 3)
         }.buttonStyle(GlassPress())

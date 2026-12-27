@@ -66,7 +66,7 @@ struct Tools: View {
                         .overlay(alignment: .topTrailing) { pin(item).padding(8) }
                 }.buttonStyle(GlassTile(radius: 22, tint: item.tone.opacity(0.13))).contextMenu { toggle(item) }
             }
-        }.padding(.vertical, 10).coverRow()
+        }.padding(.vertical, 10).padding(.horizontal, 4).coverRow()
     }
 
     private func toolGroup(_ group: (String, [Shortcut])) -> some View {

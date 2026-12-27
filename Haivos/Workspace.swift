@@ -111,7 +111,7 @@ struct Home: View {
                         }
                     }.scrollTargetLayout()
                 }.scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden)
-                    .contentMargins(.vertical, 9, for: .scrollContent).padding(.vertical, -9)
+                    .scrollClipDisabled()
             }
         }.padding(.top, 17)
     }

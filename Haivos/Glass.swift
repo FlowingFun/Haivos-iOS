@@ -87,6 +87,7 @@ private struct GlassPanel: ViewModifier {
     let interactive: Bool
     let tint: Color
     let pressed: Bool
+    let clear: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
@@ -101,19 +102,14 @@ private struct GlassPanel: ViewModifier {
                 if opaque {
                     shape.fill(Color.sheetSurface)
                 } else {
+                    // Bound the system shadow to the lens. Nearby tiles in horizontal
+                    // scroll views otherwise form a rectangular band around the row.
                     material(shape)
-                        .overlay {
-                            shape.fill(
-                                LinearGradient(
-                                    colors: [
-                                        .white.opacity(pressed ? 0.34 : scheme == .dark ? 0.10 : 0.27),
-                                        tint, .clear, tint.opacity(0.55),
-                                    ],
-                                    startPoint: .topLeading, endPoint: .bottomTrailing))
-                        }
+                        .overlay { shape.fill(glaze) }
+                        .clipShape(shape)
                         .shadow(
-                            color: Color.adaptive(0x173467, 0x000000).opacity(scheme == .dark ? 0.24 : 0.105),
-                            radius: pressed ? 3 : 9, y: pressed ? 1 : 4)
+                            color: Color.adaptive(0x193764, 0x000000).opacity(scheme == .dark ? 0.2 : 0.085),
+                            radius: pressed ? 1 : 4, y: pressed ? 1 : 2)
                 }
             }
             .overlay {
@@ -131,12 +127,28 @@ private struct GlassPanel: ViewModifier {
             }
     }
 
+    private var glaze: LinearGradient {
+        let shine = scheme == .dark ? 0.095 : 0.56
+        return LinearGradient(
+            stops: [
+                .init(color: .white.opacity(pressed ? 0.35 : shine), location: 0),
+                .init(color: tint, location: 0.38),
+                .init(color: .clear, location: 0.75),
+                .init(color: Color.white.opacity(shine * 0.55), location: 1),
+            ],
+            startPoint: pressed ? .topTrailing : .topLeading,
+            endPoint: pressed ? .bottomLeading : .bottomTrailing)
+    }
+
     @ViewBuilder private func material(_ shape: RoundedRectangle) -> some View {
         if #available(iOS 26.0, *) {
-            if interactive && !reduced {
-                Color.clear.glassEffect(.regular.interactive(), in: shape)
+            // Use clear glass only over our own background. Floating text controls
+            // above scrolling content need the system's adaptive regular material.
+            if clear {
+                let veil = Color.sheetSurface.opacity(scheme == .dark ? 0.38 : 0.44)
+                shape.fill(veil).glassEffect(.clear.interactive(interactive && !reduced), in: shape)
             } else {
-                Color.clear.glassEffect(.regular, in: shape)
+                Color.clear.glassEffect(.regular.interactive(interactive && !reduced), in: shape)
             }
         } else {
             shape.fill(.thinMaterial)
@@ -145,10 +157,13 @@ private struct GlassPanel: ViewModifier {
 }
 
 extension View {
-    func glassPanel(_ radius: CGFloat = 22, interactive: Bool = false, tint: Color = .clear, pressed: Bool = false)
+    func glassPanel(
+        _ radius: CGFloat = 22, interactive: Bool = false, tint: Color = .clear, pressed: Bool = false,
+        clear: Bool = false
+    )
         -> some View
     {
-        modifier(GlassPanel(radius: radius, interactive: interactive, tint: tint, pressed: pressed))
+        modifier(GlassPanel(radius: radius, interactive: interactive, tint: tint, pressed: pressed, clear: clear))
     }
 
     @ViewBuilder func glassButton(primary: Bool = false) -> some View {
@@ -226,7 +241,8 @@ struct GlassTile: ButtonStyle {
                 }
             }
             .glassPanel(
-                radius, interactive: enabled, tint: pressed ? Color.ocean.opacity(0.20) : tint, pressed: pressed
+                radius, interactive: enabled, tint: pressed ? Color.ocean.opacity(0.20) : tint, pressed: pressed,
+                clear: true
             )
             .opacity(enabled ? 1 : 0.48)
             .scaleEffect(reduced || !pressed ? 1 : 0.966)
