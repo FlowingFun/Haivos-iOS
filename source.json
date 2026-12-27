@@ -1,0 +1,39 @@
+{
+  "name": "Haivos",
+  "identifier": "app.haivos.ios.source",
+  "sourceURL": "https://raw.githubusercontent.com/FlowingFun/Haivos-iOS/ios-source/source.json",
+  "iconURL": "https://raw.githubusercontent.com/FlowingFun/Haivos-iOS/ios-source/icon.png",
+  "apps": [
+    {
+      "name": "Haivos",
+      "bundleIdentifier": "app.haivos.ios",
+      "developerName": "FlowingFun",
+      "localizedDescription": "智能工作台，支持会话、项目、知识库、定时任务与 Havi 办公。",
+      "iconURL": "https://raw.githubusercontent.com/FlowingFun/Haivos-iOS/ios-source/icon.png",
+      "versionDate": "2026-12-26",
+      "versionDescription": "底部输入栏、Havi 动效和 iOS 26 液态玻璃。",
+      "versions": [
+        {
+          "version": "1.0.0",
+          "buildVersion": "16",
+          "date": "2026-12-26",
+          "localizedDescription": "底部输入栏、Havi 动效和 iOS 26 液态玻璃。",
+          "downloadURL": "https://raw.githubusercontent.com/FlowingFun/Haivos-iOS/ios-source/Haivos-16.ipa",
+          "size": 4588814,
+          "minOSVersion": "17.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSCameraUsageDescription": "拍照并将图片附在发送给智能助手的消息中。"
+        }
+      },
+      "version": "1.0.0",
+      "downloadURL": "https://raw.githubusercontent.com/FlowingFun/Haivos-iOS/ios-source/Haivos-16.ipa",
+      "size": 4588814,
+      "buildVersion": "16"
+    }
+  ],
+  "news": []
+}
