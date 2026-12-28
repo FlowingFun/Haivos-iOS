@@ -10,7 +10,7 @@ struct Chat: View {
     @State private var options = false
     @AppStorage("wideChat") private var wide = false
     @State private var follow = true
-    @State private var visibleRow: String?
+    @State private var readingPosition = ReadingPosition()
     @State private var viewport: TranscriptViewport?
     @State private var lookingBack = false
     @State private var requestedPage = true
@@ -203,7 +203,7 @@ struct Chat: View {
                     if !model.before.isEmpty {
                         Button {
                             follow = false
-                            Task { await model.more() }
+                            Task { await loadHistory() }
                         } label: {
                             HStack(spacing: 6) {
                                 if model.fetching { ProgressView().controlSize(.small) }
@@ -215,7 +215,7 @@ struct Chat: View {
                     if model.timeline.rows.isEmpty && model.haviDelta.isEmpty && model.live == nil && !model.loading {
                         emptyRoom
                     }
-                    HistoryRows(model: model, revision: model.timeline.revision, highlight: highlight) {
+                    HistoryRows(model: model, position: readingPosition, revision: model.timeline.revision, highlight: highlight) {
                         typing = true
                     }.equatable()
                     if let live = model.live {
@@ -234,7 +234,7 @@ struct Chat: View {
                         }
                     }
                     Color.clear.frame(height: 1).id("bottom")
-                }.scrollTargetLayout().frame(maxWidth: wide ? .infinity : 740).padding(.horizontal, 20).padding(.top, 17).padding(.bottom, 5)
+                }.frame(maxWidth: wide ? .infinity : 740).padding(.horizontal, 20).padding(.top, 17).padding(.bottom, 5)
                     .frame(maxWidth: .infinity)
                     .onGeometryChange(for: TranscriptViewport?.self) { proxy in
                         guard let rect = proxy.bounds(of: .scrollView(axis: .vertical)), rect.height > 0 else { return nil }
@@ -253,8 +253,12 @@ struct Chat: View {
                         if next.nearStart && !next.atEnd && !follow { prefetchHistory() }
                     }
             }
-                // Preserve the upper visible message by ID when older rows arrive.
-                .scrollPosition(id: $visibleRow)
+                .onChange(of: model.timeline.revision) {
+                    guard let anchor = readingPosition.pending else { return }
+                    readingPosition.pending = nil
+                    guard !follow, !locating, target.isEmpty else { return }
+                    reader.scrollTo(scrollTarget(anchor.id), anchor: anchor.point)
+                }
                 .scrollDismissesKeyboard(.interactively)
                 .appSheet(
                     isPresented: $searching,
@@ -286,7 +290,7 @@ struct Chat: View {
                         follow = false
                         reader.scrollTo("history-1", anchor: .top)
                         try? await Task.sleep(for: .milliseconds(700))
-                        if page == "historyAdded" { await model.more() }
+                        if page == "historyAdded" { await loadHistory() }
                         Gallery.settled = true
                     }
                 }
@@ -356,11 +360,15 @@ struct Chat: View {
             .top, model.room.channel == .cloud ? (typing ? 64 : 108) : (typing ? 5 : 48))
     }
 
+    private func loadHistory() async {
+        await model.more { readingPosition.capture() }
+    }
+
     private func prefetchHistory() {
         guard !requestedPage, model.writable, !model.fetching, !model.loading, !model.before.isEmpty,
             !searching, !locating, target.isEmpty else { return }
         requestedPage = true
-        Task { await model.more() }
+        Task { await loadHistory() }
     }
 
     private func scrollTarget(_ id: String) -> String {
@@ -430,8 +438,54 @@ private struct HaviSuggestions: View {
     }
 }
 
+// SwiftUI can recycle the original first row during a prepend. Measure visible
+// rows once, when the response arrives, even if the reader moved during the request.
+@MainActor
+final class ReadingPosition {
+    final class Marker: UIView { var messageID = "" }
+    let markers = NSHashTable<Marker>.weakObjects()
+    var pending: (id: String, point: UnitPoint)?
+
+    func capture() {
+        var closest = CGFloat.infinity
+        pending = nil
+        for marker in markers.allObjects {
+            guard marker.window != nil, !marker.messageID.isEmpty else { continue }
+            var parent = marker.superview
+            while let view = parent, !(view is UIScrollView) { parent = view.superview }
+            guard let scroll = parent as? UIScrollView else { continue }
+            let frame = marker.convert(marker.bounds, to: scroll)
+            let visible = scroll.bounds.inset(by: scroll.adjustedContentInset)
+            guard frame.intersects(visible) else { continue }
+            let top = frame.minY - visible.minY
+            let distance = abs(top) + (top < -1 && frame.height < visible.height ? visible.height : 0)
+            guard distance < closest else { continue }
+            closest = distance
+            let fraction = TranscriptViewport.anchor(top: top, row: frame.height, height: visible.height)
+            pending = (marker.messageID, UnitPoint(x: 0.5, y: fraction))
+        }
+    }
+}
+
+private struct ReadingMarker: UIViewRepresentable {
+    let position: ReadingPosition
+    let id: String
+
+    func makeUIView(context: Context) -> ReadingPosition.Marker {
+        let view = ReadingPosition.Marker()
+        view.isUserInteractionEnabled = false
+        view.accessibilityElementsHidden = true
+        position.markers.add(view)
+        return view
+    }
+    func updateUIView(_ view: ReadingPosition.Marker, context: Context) {
+        view.messageID = id
+    }
+}
+
 private struct HistoryRows: View, Equatable {
     let model: ChatModel
+    let position: ReadingPosition
     let revision: Int
     let highlight: String
     let focus: () -> Void
@@ -439,7 +493,7 @@ private struct HistoryRows: View, Equatable {
         lhs.model === rhs.model && lhs.revision == rhs.revision && lhs.highlight == rhs.highlight
     }
     var body: some View {
-        TranscriptRows(lines: model.timeline.rows, model: model, highlight: highlight, focus: focus)
+        TranscriptRows(lines: model.timeline.rows, model: model, highlight: highlight, focus: focus, position: position)
     }
 }
 
@@ -450,6 +504,7 @@ struct TranscriptRows: View {
     var inspection = false
     var highlight = ""
     var focus: (() -> Void)?
+    var position: ReadingPosition? = nil
     @AppStorage("showTools") private var showTools = true
 
     var body: some View {
@@ -457,7 +512,9 @@ struct TranscriptRows: View {
             if block.activity {
                 if inspection || showTools || block.lines.contains(where: { $0.id == highlight || $0.commentary }) {
                     ActivitySummary(block: block, model: model, streaming: streaming, highlight: highlight,
-                                    showTools: inspection || showTools).id(block.id)
+                                    showTools: inspection || showTools)
+                        .background { if let position { ReadingMarker(position: position, id: block.id) } }
+                        .id(block.id)
                 }
             } else if let line = block.lines.first {
                 MessageRow(line: line, model: model, streaming: streaming, canFork: !inspection, focus: focus)
@@ -466,7 +523,8 @@ struct TranscriptRows: View {
                             RoundedRectangle(cornerRadius: 19, style: .continuous)
                                 .fill(Color.slate.opacity(0.14)).padding(-6)
                         }
-                    }.id(line.id)
+                    }.background { if let position { ReadingMarker(position: position, id: line.id) } }
+                    .id(line.id)
             }
         }
     }

@@ -140,6 +140,9 @@ import Foundation
         let foreign = JSON(["id": "one", "opts": ["targetAgentId": "agent"]] as Fields)
         precondition((try? Service.dispatchBody(room, item: foreign)) == nil)
         print("Office operations, batch limits, document history and tool selection passed")
+        precondition(TranscriptViewport.anchor(top: 125, row: 100, height: 600) == 0.25)
+        precondition(TranscriptViewport.anchor(top: -300, row: 1200, height: 600) == 0.5)
+        precondition(TranscriptViewport.anchor(top: 1, row: 600, height: 600) == 0)
         let near = TranscriptViewport(top: 199, height: 600, content: 1300)
         precondition(near.nearStart && !near.atEnd)
         precondition(near == TranscriptViewport(top: 107, height: 600, content: 1300))
@@ -244,7 +247,12 @@ import Foundation
         model.configure(api, account: nil)
         try await model.agent()
         precondition(model.writable && model.before == "older")
-        await model.more()
+        var captured = false
+        await model.more {
+            precondition(model.timeline.rows.isEmpty && model.fetching)
+            captured = true
+        }
+        precondition(captured)
         precondition(model.timeline.rows.first?.text == "旧消息" && model.before.isEmpty)
         var stalled = api
         stalled.sample = { _ in JSON(["messages": [Fields](), "history": ["next_before": "same"]] as Fields) }

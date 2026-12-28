@@ -490,6 +490,13 @@ struct TranscriptViewport: Equatable, Sendable {
     let atEnd: Bool
     let extent: Int
 
+    // ScrollViewProxy aligns the same fraction of the row and the viewport.
+    static func anchor(top: CGFloat, row: CGFloat, height: CGFloat) -> CGFloat {
+        let span = height - row
+        guard abs(span) > 1 else { return 0 }
+        return min(1, max(0, top / span))
+    }
+
     init(top: CGFloat, height: CGFloat, content: CGFloat) {
         nearStart = top <= min(240, height * 0.4)
         atEnd = content - (top + height) <= 24

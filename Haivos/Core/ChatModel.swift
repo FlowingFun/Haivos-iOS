@@ -446,7 +446,7 @@ final class ChatModel {
         }
     }
 
-    func more() async {
+    func more(willPrepend: () -> Void = {}) async {
         let cursor = before
         guard !fetching, !cursor.isEmpty, api != nil else { return }
         fetching = true
@@ -469,6 +469,7 @@ final class ChatModel {
                 next = Self.cursor(rows, limit: book ? 30 : 50)
             }
             guard !Task.isCancelled, before == cursor else { return }
+            if !lines.isEmpty { willPrepend() }
             before = next == cursor ? "" : next
             timeline.prepend(lines)
         } catch is CancellationError {
