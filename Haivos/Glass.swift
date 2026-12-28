@@ -108,42 +108,6 @@ struct GlassCanvas: View {
     }
 }
 
-// The inner edge catches light on the opposite side to the outer rim.
-// Drawing this separately leaves labels, icons and hit testing untouched.
-struct LensRim: View {
-    let radius: CGFloat
-    var pressed = false
-    var focused = false
-    @Environment(\.colorScheme) private var scheme
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let start: UnitPoint = pressed ? .topTrailing : .topLeading
-        let end: UnitPoint = pressed ? .bottomLeading : .bottomTrailing
-        let light = scheme == .light
-        let shade = Color.adaptive(0x586583, 0x030405)
-        ZStack {
-            shape.strokeBorder(
-                LinearGradient(
-                    stops: [
-                        .init(color: .white, location: 0.02),
-                        .init(color: .white.opacity(0.73), location: 0.27),
-                        .init(color: shade.opacity(0.24), location: 0.52),
-                        .init(color: .white.opacity(0.88), location: 0.75),
-                        .init(color: .white.opacity(0.50), location: 1),
-                    ], startPoint: start, endPoint: end), lineWidth: pressed || focused ? 1.6 : 1.1
-            )
-            .opacity(light ? 0.98 : focused || pressed ? 0.53 : 0.32)
-            if light {
-                shape.inset(by: 1).strokeBorder(
-                    LinearGradient(
-                        colors: [shade.opacity(0.07), .clear, .white.opacity(0.58), shade.opacity(0.16)],
-                        startPoint: start, endPoint: end), lineWidth: 1.25)
-            }
-        }.allowsHitTesting(false).accessibilityHidden(true)
-    }
-}
-
 // Keep a constant hit area. Only the optical surface follows the press.
 private struct GlassPanel: ViewModifier {
     let radius: CGFloat
@@ -175,10 +139,10 @@ private struct GlassPanel: ViewModifier {
                                 shape.fill(
                                     LinearGradient(
                                         stops: [
-                                            .init(color: .white.opacity(0.47), location: 0),
+                                            .init(color: .white.opacity(0.26), location: 0),
                                             .init(color: Color.silver.opacity(clear ? 0.17 : 0.09), location: 0.31),
                                             .init(color: Color.slate.opacity(clear ? 0.105 : 0.06), location: 0.62),
-                                            .init(color: .white.opacity(0.34), location: 1),
+                                            .init(color: .clear, location: 1),
                                         ], startPoint: .topLeading, endPoint: .bottomTrailing))
                             }
                             shape.fill(glaze)
@@ -193,20 +157,18 @@ private struct GlassPanel: ViewModifier {
             .overlay {
                 if opaque {
                     shape.strokeBorder(Color.ink.opacity(0.38), lineWidth: 1).allowsHitTesting(false)
-                } else {
-                    LensRim(radius: radius, pressed: pressed, focused: focused)
                 }
             }
     }
 
     private var glaze: LinearGradient {
-        let shine = scheme == .dark ? 0.10 : 0.28
+        // Native glass already provides an edge. Keep extra light off the lower lip.
+        let shine = scheme == .dark ? 0.08 : 0.18
         return LinearGradient(
             stops: [
                 .init(color: .white.opacity(pressed ? 0.35 : shine), location: 0),
                 .init(color: tint, location: 0.38),
                 .init(color: .clear, location: 0.75),
-                .init(color: Color.white.opacity(shine * 0.55), location: 1),
             ],
             startPoint: pressed ? .topTrailing : .topLeading,
             endPoint: pressed ? .bottomLeading : .bottomTrailing)
@@ -315,8 +277,7 @@ struct GlassTile: ButtonStyle {
                         shape.fill(
                             LinearGradient(
                                 colors: [
-                                    .white.opacity(pressed ? 0.24 : 0.115), .black.opacity(0.08), .black.opacity(0.055),
-                                    .white.opacity(0.08),
+                                    .white.opacity(pressed ? 0.24 : 0.115), .clear, .black.opacity(0.055),
                                 ],
                                 startPoint: .top, endPoint: .bottom))
                     }

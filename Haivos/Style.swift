@@ -15,7 +15,6 @@ extension View {
     func surface(_ radius: CGFloat = 20) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         return self.background { GroupSurface().clipShape(shape) }
-            .overlay { LensRim(radius: radius) }
     }
 
     func coverRow() -> some View {
@@ -44,8 +43,6 @@ private struct GroupSurface: View {
                     .init(color: .white.opacity(0.53), location: 1),
                 ], startPoint: .leading, endPoint: .trailing
             )
-            .overlay(alignment: .leading) { edge }
-            .overlay(alignment: .trailing) { edge }
         } else {
             LinearGradient(
                 stops: [
@@ -57,12 +54,7 @@ private struct GroupSurface: View {
                 ],
                 startPoint: .leading, endPoint: .trailing
             )
-            .overlay(alignment: .leading) { edge }
-            .overlay(alignment: .trailing) { edge }
         }
-    }
-    private var edge: some View {
-        Color.white.opacity(scheme == .dark ? 0.10 : 0.87).frame(width: 1)
     }
 }
 
