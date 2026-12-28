@@ -26,8 +26,8 @@ extension Color {
     static let line = adaptive(0xdedee5, 0x414249)
     static let canvas = adaptive(0xe5e7ef, 0x141519)
     static let sheetSurface = adaptive(0xffffff, 0x282930)
-    static let silver = adaptive(0xaebad2, 0x536481)
-    static let pearl = adaptive(0xf6e8eb, 0x473c48)
+    static let silver = adaptive(0x98abce, 0x536481)
+    static let pearl = adaptive(0xf5dfe4, 0x473c48)
 }
 
 /// Light from the upper right picks up the two planes of the app icon.
@@ -62,7 +62,12 @@ struct GlassCanvas: View {
                                 colors: [.silver.opacity(0.84), .silver.opacity(0)],
                                 center: UnitPoint(x: 0.14, y: 1.16),
                                 startRadius: 0, endRadius: span * (reading ? 0.72 : 1.1))
-                            if !reading {
+                            if reading && !dark {
+                                // Anchor the reflection to the keyboard safe area, away from the transcript.
+                                RadialGradient(
+                                    colors: [Color.silver.opacity(0.48), .clear],
+                                    center: UnitPoint(x: 0.78, y: 1.04), startRadius: 0, endRadius: span * 0.48)
+                            } else if !reading {
                                 // A stationary reflection crosses the scrolling surfaces. The
                                 // system lens refracts it independently at each card edge.
                                 LinearGradient(
@@ -101,7 +106,7 @@ struct GlassCanvas: View {
                                 .position(x: proxy.size.width * 0.8, y: proxy.size.height * (welcome ? 0.76 : 0.63))
                         }
                     }
-                    .opacity(reading ? 0.39 : 1)
+                    .opacity(reading ? (dark ? 0.39 : 0.62) : 1)
                 }.clipped()
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
@@ -135,22 +140,14 @@ private struct GlassPanel: ViewModifier {
                     material(shape)
                         .overlay {
                             if scheme == .light {
-                                // Preserve a silver shoulder even over very bright system materials.
-                                shape.fill(
-                                    LinearGradient(
-                                        stops: [
-                                            .init(color: .white.opacity(0.26), location: 0),
-                                            .init(color: Color.silver.opacity(clear ? 0.17 : 0.09), location: 0.31),
-                                            .init(color: Color.slate.opacity(clear ? 0.105 : 0.06), location: 0.62),
-                                            .init(color: .clear, location: 1),
-                                        ], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                shape.fill(reflection)
                             }
                             shape.fill(glaze)
                         }
                         .clipShape(shape)
                         .shadow(
                             color: Color.adaptive(0x343f60, 0x000000).opacity(
-                                scheme == .dark ? 0.27 : focused ? 0.23 : 0.15),
+                                scheme == .dark ? 0.27 : focused ? 0.25 : 0.18),
                             radius: pressed ? 2 : focused ? 13 : 7, y: pressed ? 1 : 4)
                 }
             }
@@ -159,6 +156,22 @@ private struct GlassPanel: ViewModifier {
                     shape.strokeBorder(Color.ink.opacity(0.38), lineWidth: 1).allowsHitTesting(false)
                 }
             }
+    }
+
+    // A broad diagonal highlight and a cool transmitted shadow, both inside
+    // the lens. Leave the perimeter to the system glass, even while editing.
+    private var reflection: LinearGradient {
+        let shift: CGFloat = reduced ? 0 : pressed ? 0.18 : focused ? 0.07 : 0
+        return LinearGradient(
+            stops: [
+                .init(color: .white.opacity(0.50), location: 0),
+                .init(color: Color.silver.opacity(0.24), location: 0.17),
+                .init(color: .white.opacity(0.46), location: 0.32 + shift),
+                .init(color: .white.opacity(0.07), location: 0.39 + shift),
+                .init(color: Color.silver.opacity(clear ? 0.32 : 0.25), location: 0.63),
+                .init(color: Color.slate.opacity(clear ? 0.18 : 0.13), location: 0.78),
+                .init(color: Color.pearl.opacity(0.21), location: 1),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     private var glaze: LinearGradient {
@@ -179,7 +192,7 @@ private struct GlassPanel: ViewModifier {
             // Use clear glass only over our own background. Floating text controls
             // above scrolling content need the system's adaptive regular material.
             if clear {
-                let veil = Color.sheetSurface.opacity(scheme == .dark ? 0.38 : 0.15)
+                let veil = Color.sheetSurface.opacity(scheme == .dark ? 0.38 : 0.055)
                 shape.fill(veil).glassEffect(.clear.interactive(interactive && !reduced), in: shape)
             } else {
                 Color.clear.glassEffect(.regular.interactive(interactive && !reduced), in: shape)

@@ -36,10 +36,10 @@ private struct GroupSurface: View {
             // Across rows, match stops horizontally so the section reads as one pane.
             LinearGradient(
                 stops: [
-                    .init(color: .white.opacity(0.74), location: 0),
-                    .init(color: .white.opacity(0.38), location: 0.08),
-                    .init(color: .white.opacity(0.28), location: 0.44),
-                    .init(color: .white.opacity(0.16), location: 0.79),
+                    .init(color: .white.opacity(0.53), location: 0),
+                    .init(color: Color.silver.opacity(0.18), location: 0.13),
+                    .init(color: .white.opacity(0.50), location: 0.32),
+                    .init(color: Color.silver.opacity(0.17), location: 0.79),
                     .init(color: .white.opacity(0.53), location: 1),
                 ], startPoint: .leading, endPoint: .trailing
             )
