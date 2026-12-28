@@ -47,9 +47,10 @@ private struct GroupSurface: View {
             LinearGradient(
                 stops: [
                     .init(color: Color.slate.opacity(0.17), location: 0),
-                    .init(color: Color.sheetSurface.opacity(0.64), location: 0.09),
-                    .init(color: Color.sheetSurface.opacity(0.46), location: 0.44),
-                    .init(color: Color.sheetSurface.opacity(0.34), location: 0.79),
+                    .init(color: Color.sheetSurface.opacity(0.54), location: 0.13),
+                    .init(color: Color.slate.opacity(0.115), location: 0.32),
+                    .init(color: Color.silver.opacity(0.21), location: 0.52),
+                    .init(color: Color.sheetSurface.opacity(0.57), location: 0.79),
                     .init(color: Color.slate.opacity(0.10), location: 1),
                 ],
                 startPoint: .leading, endPoint: .trailing
