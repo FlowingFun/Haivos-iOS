@@ -44,6 +44,7 @@ struct ChannelMark: View {
 }
 
 struct MessageRow: View {
+    @Environment(Session.self) private var session
     let line: Line
     let model: ChatModel
     var streaming = false
@@ -135,6 +136,7 @@ struct MessageRow: View {
                     Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text + output }
                     if !streaming && line.tool.isEmpty {
                         Button("选择文本", systemImage: "text.cursor") { selecting = true }
+                        if !line.mine { readAloud }
                         if !line.mine && canInsert {
                             Button("引用追问", systemImage: "quote.bubble") {
                                 model.draft.insert(line.text + output, quoting: true)
@@ -170,10 +172,20 @@ struct MessageRow: View {
             }
     }
 
+    private var readAloud: some View {
+        let active = session.reader.current == line.id
+        return Button {
+            session.reader.toggle(id: line.id, text: line.text + output)
+        } label: {
+            Label(active ? "停止朗读" : "朗读", systemImage: active ? "stop.fill" : "speaker.wave.2")
+        }
+    }
+
     private var replyActions: some View {
         let value = line.text + output
         return HStack(spacing: 1) {
             CopyControl(value: value)
+            readAloud.labelStyle(.iconOnly).frame(width: 44, height: 44)
             Button {
                 selecting = true
             } label: {

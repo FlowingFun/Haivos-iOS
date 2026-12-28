@@ -26,8 +26,8 @@ extension Color {
     static let line = adaptive(0xdedee5, 0x414249)
     static let canvas = adaptive(0xe5e7ef, 0x141519)
     static let sheetSurface = adaptive(0xffffff, 0x282930)
-    static let silver = adaptive(0xaebad2, 0x414451)
-    static let pearl = adaptive(0xf6e8eb, 0x302b34)
+    static let silver = adaptive(0xaebad2, 0x536481)
+    static let pearl = adaptive(0xf6e8eb, 0x473c48)
 }
 
 /// Light from the upper right picks up the two planes of the app icon.
@@ -45,6 +45,7 @@ struct GlassCanvas: View {
             if !solid && contrast != .increased {
                 GeometryReader { proxy in
                     let span = min(max(proxy.size.width, 390), 860)
+                    let dark = scheme == .dark
                     let reading = context == .reading
                     let welcome = context == .welcome
                     ZStack {
@@ -61,38 +62,38 @@ struct GlassCanvas: View {
                                 colors: [.silver.opacity(0.84), .silver.opacity(0)],
                                 center: UnitPoint(x: 0.14, y: 1.16),
                                 startRadius: 0, endRadius: span * (reading ? 0.72 : 1.1))
-                            if scheme == .light && !reading {
+                            if !reading {
                                 // A stationary reflection crosses the scrolling surfaces. The
                                 // system lens refracts it independently at each card edge.
                                 LinearGradient(
                                     stops: [
                                         .init(color: .clear, location: 0.22),
-                                        .init(color: Color.white.opacity(0.37), location: 0.39),
+                                        .init(color: Color.white.opacity(dark ? 0.075 : 0.37), location: 0.39),
                                         .init(color: Color.silver.opacity(0.25), location: 0.54),
                                         .init(color: Color.silver.opacity(0.06), location: 0.67),
                                         .init(color: Color.pearl.opacity(0.65), location: 0.90),
                                     ], startPoint: .topLeading, endPoint: .bottomTrailing)
                                 RadialGradient(
-                                    colors: [Color.slate.opacity(0.21), .clear],
+                                    colors: [Color.slate.opacity(dark ? 0.14 : 0.21), .clear],
                                     center: UnitPoint(x: 1.12, y: 0.54), startRadius: 0, endRadius: span * 0.83)
                                 RadialGradient(
-                                    colors: [Color.white.opacity(0.62), .clear],
+                                    colors: [Color.white.opacity(dark ? 0.086 : 0.62), .clear],
                                     center: UnitPoint(x: 0.03, y: 0.66), startRadius: 0, endRadius: span * 0.49)
                             }
                         }
-                        if welcome || (scheme == .light && !reading) {
+                        if !reading {
                             // A single broad reflection, clipped to the canvas even on an iPad.
                             RoundedRectangle(cornerRadius: span * 0.24, style: .continuous)
                                 .fill(
                                     LinearGradient(
-                                        colors: [.white.opacity(scheme == .dark ? 0.13 : 0.32), .clear],
+                                        colors: [.white.opacity(dark ? (welcome ? 0.13 : 0.10) : 0.32), .clear],
                                         startPoint: .topLeading, endPoint: .bottomTrailing)
                                 )
                                 .overlay {
                                     RoundedRectangle(cornerRadius: span * 0.24, style: .continuous)
                                         .strokeBorder(
                                             LinearGradient(
-                                                colors: [.white.opacity(0.26), .clear, .clear],
+                                                colors: [.white.opacity(dark ? 0.16 : 0.26), .clear, .clear],
                                                 startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
                                 }
                                 .frame(width: span * 1.26, height: span * 1.26)
@@ -100,7 +101,7 @@ struct GlassCanvas: View {
                                 .position(x: proxy.size.width * 0.8, y: proxy.size.height * (welcome ? 0.76 : 0.63))
                         }
                     }
-                    .opacity(reading ? (scheme == .light ? 0.39 : 0.29) : (welcome || scheme == .light ? 1 : 0.74))
+                    .opacity(reading ? 0.39 : 1)
                 }.clipped()
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
@@ -216,7 +217,7 @@ private struct GlassPanel: ViewModifier {
             // Use clear glass only over our own background. Floating text controls
             // above scrolling content need the system's adaptive regular material.
             if clear {
-                let veil = Color.sheetSurface.opacity(scheme == .dark ? 0.62 : 0.15)
+                let veil = Color.sheetSurface.opacity(scheme == .dark ? 0.38 : 0.15)
                 shape.fill(veil).glassEffect(.clear.interactive(interactive && !reduced), in: shape)
             } else {
                 Color.clear.glassEffect(.regular.interactive(interactive && !reduced), in: shape)

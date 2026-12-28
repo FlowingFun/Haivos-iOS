@@ -171,7 +171,10 @@ struct Home: View {
                         RoomRow(item: item, detail: projectName(item), pinned: session.pins.ids.contains(item.id))
                             .padding(.vertical, 11)
                     }.buttonStyle(GlassPress())
-                        .contextMenu { PinRoomButton(id: item.id) }
+                        .contextMenu {
+                            PinRoomButton(id: item.id)
+                            Button("复制标题", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.title.string }
+                        }
                         .accessibilityAction(named: session.pins.ids.contains(item.id) ? "取消置顶" : "置顶会话") {
                             session.togglePin(item.id)
                         }
@@ -373,7 +376,6 @@ struct Directory: View {
     var title = "所有会话"
     var device = ""
     var focusSearch = false
-    @State private var searchPresented = false
     @State private var rows = [JSON]()
     @State private var query = ""
     @State private var error = ""
@@ -390,9 +392,12 @@ struct Directory: View {
     var channel: Channel { device.isEmpty ? .cloud : .computer(device) }
     var body: some View {
         GlassList {
-            if !error.isEmpty { Notice(error) }
+            if !error.isEmpty {
+                Notice(error)
+                Button("重新加载", systemImage: "arrow.clockwise") { Task { await load() } }
+            }
             if !device.isEmpty && !project.isEmpty { BranchPicker(device: device, project: project) }
-            if device.isEmpty {
+            if device.isEmpty && query.trimmed.isEmpty {
                 NavigationLink {
                     Chat(room: Room(channel: .cloud, project: project, context: project.isEmpty ? "" : projectTitle))
                 } label: {
@@ -421,32 +426,9 @@ struct Directory: View {
                     Text("没有匹配的标题").foregroundStyle(Color.subtext)
                 }
             }
-            ForEach(device.isEmpty && query.isEmpty ? session.pins.ordered(results) : results) { row in
-                NavigationLink {
-                    Chat(
-                        room: Room(
-                            channel: channel, id: row.id, title: row.title.string,
-                            context: device.isEmpty ? row.project_name.string : title))
-                } label: {
-                    RoomRow(
-                        item: row, detail: project.isEmpty ? row.project_name.string : "",
-                        pinned: device.isEmpty && session.pins.ids.contains(row.id)
-                    ).padding(.vertical, 4)
-                }.contextMenu {
-                    if device.isEmpty { PinRoomButton(id: row.id) }
-                }.swipeActions(edge: .leading, allowsFullSwipe: false) {
-                    if device.isEmpty { PinRoomButton(id: row.id).tint(.slate) }
-                }.swipeActions(allowsFullSwipe: false) {
-                    if !row.run_active.flag {
-                        Button("删除", role: .destructive) { remove = row }
-                        if row.project_id.string.isEmpty {
-                            Button("加入项目") { move = row }.tint(.slate)
-                        }
-                        Button("改名") {
-                            name = row.title.string
-                            rename = row
-                        }.tint(.brand)
-                    }
+            ForEach(HistorySection.group(results, pinned: device.isEmpty ? session.pins : RoomPins(), searching: !query.trimmed.isEmpty)) { section in
+                Section(section.title) {
+                    ForEach(section.rows) { row in roomLink(row) }
                 }
             }
             if device.isEmpty && query.trimmed.unicodeScalars.count >= 2 {
@@ -454,10 +436,10 @@ struct Directory: View {
                     query: query.trimmed,
                     allowed: project.isEmpty ? nil : Set(rows.filter { $0.project_id.string == project }.map(\.id)))
             }
-        }.navigationTitle(projectTitle).searchable(
-            text: $query, isPresented: $searchPresented, prompt: device.isEmpty ? "搜索标题、项目或消息内容" : "搜索会话或项目"
-        )
-        .task { if focusSearch { searchPresented = true } }
+        }.navigationTitle(projectTitle)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            GlassSearchField(text: $query, prompt: device.isEmpty ? "搜索标题、项目或消息内容" : "搜索会话或项目", autofocus: focusSearch)
+        }
         .sensoryFeedback(.selection, trigger: session.pins)
         .toolbar {
             if !project.isEmpty && device.isEmpty {
@@ -484,6 +466,44 @@ struct Directory: View {
             presenting: remove
         ) { item in
             Button("删除", role: .destructive) { change(item.id, nil) }
+        }
+    }
+
+    private func roomLink(_ row: JSON) -> some View {
+        NavigationLink {
+            Chat(
+                room: Room(
+                    channel: channel, id: row.id, title: row.title.string,
+                    context: device.isEmpty ? row.project_name.string : title))
+        } label: {
+            RoomRow(
+                item: row, detail: project.isEmpty ? row.project_name.string : "",
+                pinned: device.isEmpty && session.pins.ids.contains(row.id)
+            ).padding(.vertical, 4)
+        }.contextMenu {
+            if device.isEmpty { PinRoomButton(id: row.id) }
+            Button("复制标题", systemImage: "doc.on.doc") { UIPasteboard.general.string = row.title.string }
+            if !row.run_active.flag {
+                Button("重命名", systemImage: "pencil") { name = row.title.string; rename = row }
+                if row.project_id.string.isEmpty {
+                    Button("加入项目", systemImage: "folder.badge.plus") { move = row }
+                }
+                Divider()
+                Button("删除会话", systemImage: "trash", role: .destructive) { remove = row }
+            }
+        }.swipeActions(edge: .leading, allowsFullSwipe: false) {
+            if device.isEmpty { PinRoomButton(id: row.id).tint(.slate) }
+        }.swipeActions(allowsFullSwipe: false) {
+            if !row.run_active.flag {
+                Button("删除", role: .destructive) { remove = row }
+                if row.project_id.string.isEmpty {
+                    Button("加入项目") { move = row }.tint(.slate)
+                }
+                Button("改名") {
+                    name = row.title.string
+                    rename = row
+                }.tint(.brand)
+            }
         }
     }
 

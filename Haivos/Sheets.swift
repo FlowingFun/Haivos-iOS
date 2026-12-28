@@ -31,7 +31,7 @@ struct SheetClose: View {
     }
 }
 
-struct SheetSearch: View {
+struct GlassSearchField: View {
     @Binding var text: String
     let prompt: String
     var autofocus = false

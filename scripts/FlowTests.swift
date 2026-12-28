@@ -35,6 +35,18 @@ import Foundation
         profileAPI.sample = { _ in JSON(["display_name": "阿林"]) }
         try await profile.refresh(api: profileAPI) { _ in fatalError("No avatar expected") }
         precondition(profile.avatar == nil)
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        let now = try Date("2026-12-28T06:00:00Z", strategy: .iso8601)
+        var favorites = RoomPins()
+        favorites.toggle("p")
+        let records = [JSON(["id": "p"]), JSON(["id": "a", "updated_at": "2026-12-28T01:12:00Z"]),
+                       JSON(["id": "b", "created_at": "2026-12-27T13:20:00.123Z"]),
+                       JSON(["id": "c", "updated_at": "2026-12-22T20:12:00Z"]), JSON(["id": "d"])]
+        let grouped = HistorySection.group(records, pinned: favorites, searching: false, now: now, calendar: utc)
+        precondition(grouped.map(\.title) == ["已置顶", "今天", "昨天", "过去 7 天", "其他会话"])
+        precondition(grouped.flatMap(\.rows).map(\.id) == records.map(\.id))
+        precondition(HistorySection.group(records, pinned: favorites, searching: true).count == 1)
         var pins = RoomPins()
         let rooms = (1...20).map { JSON(["id": String($0)]) }
         pins.toggle("14")

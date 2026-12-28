@@ -82,6 +82,7 @@ final class Session {
         UserDefaults.standard.removeObject(forKey: "server")
     }
 
+    let reader = ReplyReader()
     let history = HistoryCache()
     var api: Service {
         #if DEBUG
@@ -96,6 +97,7 @@ final class Session {
     func set(_ next: Account?) throws {
         if let next, !next.matches(deployment) { throw Failure("请使用当前版本重新登录。") }
         try Vault.save(next)
+        reader.stop()
         history.clear()
         profile = AccountProfile<UIImage>()
         account = next
@@ -223,6 +225,15 @@ struct ActionButton: View {
     }
 }
 
+private enum SettingsGroup: String, CaseIterable {
+    case profile = "账号 个人资料与用量 头像 显示名称 昵称 模型用量"
+    case appearance = "外观与布局 浅色模式 深色模式 跟随系统 主题 底栏快捷入口 强调色 颜色 阅读与排版 字体 字号 字重 行距"
+    case workspace = "工作台 记忆管理 可用模型"
+    case browser = "Havi 网页接管 清除云端网页登录状态"
+    case security = "账号安全 更改密码"
+    case logout = "退出登录"
+}
+
 struct Preferences: View {
     @Environment(Session.self) var session
     @AppStorage("appearance") var appearance = 0
@@ -234,89 +245,125 @@ struct Preferences: View {
     @State private var clearPage = false
     @State private var cleared = false
     @State private var error = ""
+    @State private var searching = false
+    @State private var query = ""
+    private func matches(_ group: SettingsGroup) -> Bool {
+        let term = query.trimmed
+        return term.isEmpty || group.rawValue.localizedCaseInsensitiveContains(term) ||
+            (group == .profile && session.displayName.localizedCaseInsensitiveContains(term))
+    }
+
     var body: some View {
         GlassForm {
-            Section {
-                NavigationLink {
-                    ProfilePage()
-                } label: {
-                    HStack(spacing: 16) {
-                        AccountAvatar(size: 58)
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(session.displayName).font(.title3.bold())
-                            Text("个人资料与用量").foregroundStyle(Color.subtext).font(.subheadline)
-                        }
-                    }.padding(.vertical, 14)
+            if !SettingsGroup.allCases.contains(where: matches) {
+                StatePanel(title: "没有匹配的设置", detail: "可以搜索头像、深色模式或密码。", symbol: "magnifyingglass").coverRow()
+            }
+            if matches(.profile) {
+                Section {
+                    NavigationLink {
+                        ProfilePage()
+                    } label: {
+                        HStack(spacing: 16) {
+                            AccountAvatar(size: 58)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(session.displayName).font(.title3.bold())
+                                Text("个人资料与用量").foregroundStyle(Color.subtext).font(.subheadline)
+                            }
+                        }.padding(.vertical, 14)
+                    }
                 }
             }
-            Section("外观与布局") {
-                Picker("外观", selection: $appearance) {
-                    Text("跟随系统").tag(0)
-                    Text("浅色").tag(1)
-                    Text("深色").tag(2)
-                }.pickerStyle(.segmented).padding(.vertical, 5)
-                Customization()
-                NavigationLink {
-                    ReadingSettings()
-                } label: {
-                    Label("阅读与排版", systemImage: "text.alignleft")
+            if matches(.appearance) {
+                Section("外观与布局") {
+                    Picker("外观", selection: $appearance) {
+                        Text("跟随系统").tag(0)
+                        Text("浅色").tag(1)
+                        Text("深色").tag(2)
+                    }.pickerStyle(.segmented).padding(.vertical, 5)
+                    Customization()
+                    NavigationLink {
+                        ReadingSettings()
+                    } label: {
+                        Label("阅读与排版", systemImage: "text.alignleft")
+                    }
                 }
             }
-            Section("工作台") {
-                NavigationLink {
-                    MemoryList()
-                } label: {
-                    FeatureRow(title: "记忆管理", icon: "brain", tint: .slate)
-                }
-                NavigationLink {
-                    ModelDirectory()
-                } label: {
-                    FeatureRow(title: "可用模型", icon: "cpu")
+            if matches(.workspace) {
+                Section("工作台") {
+                    NavigationLink {
+                        MemoryList()
+                    } label: {
+                        FeatureRow(title: "记忆管理", icon: "brain", tint: .slate)
+                    }
+                    NavigationLink {
+                        ModelDirectory()
+                    } label: {
+                        FeatureRow(title: "可用模型", icon: "cpu")
+                    }
                 }
             }
-            Section {
-                Button("清除云端网页登录状态", role: .destructive) { clearPage = true }
-                    .disabled(busy)
-                    .confirmationDialog(
-                        "确定清除 Havi 保存的网页登录状态？后续任务可能需要重新登录。", isPresented: $clearPage, titleVisibility: .visible
-                    ) {
-                        Button("确定清除", role: .destructive) {
-                            busy = true
-                            cleared = false
-                            error = ""
-                            Task {
-                                defer { busy = false }
-                                do {
-                                    try await session.api.call("/havi/browser/state", method: "DELETE")
-                                    cleared = true
-                                } catch { self.error = error.localizedDescription }
+            if matches(.browser) {
+                Section {
+                    Button("清除云端网页登录状态", role: .destructive) { clearPage = true }
+                        .disabled(busy)
+                        .confirmationDialog(
+                            "确定清除 Havi 保存的网页登录状态？后续任务可能需要重新登录。", isPresented: $clearPage, titleVisibility: .visible
+                        ) {
+                            Button("确定清除", role: .destructive) {
+                                busy = true
+                                cleared = false
+                                error = ""
+                                Task {
+                                    defer { busy = false }
+                                    do {
+                                        try await session.api.call("/havi/browser/state", method: "DELETE")
+                                        cleared = true
+                                    } catch { self.error = error.localizedDescription }
+                                }
                             }
                         }
-                    }
-                if cleared { Label("已清除", systemImage: "checkmark").foregroundStyle(Color.subtext) }
-            } header: {
-                Text("Havi 网页接管")
+                    if cleared { Label("已清除", systemImage: "checkmark").foregroundStyle(Color.subtext) }
+                } header: {
+                    Text("Havi 网页接管")
+                }
             }
-            Section("账号安全") {
-                DisclosureGroup("更改密码") {
-                    SecureField("当前密码", text: $original).textContentType(.password)
-                    SecureField("新密码", text: $next).textContentType(.newPassword)
-                    SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword)
-                    if !repeatPassword.isEmpty && next != repeatPassword { Notice("两次密码不一致") }
-                    Button("保存并重新登录") { finish(change: true) }.disabled(
-                        original.isEmpty || next.isEmpty || next != repeatPassword || busy)
+            if matches(.security) {
+                Section("账号安全") {
+                    DisclosureGroup("更改密码") {
+                        SecureField("当前密码", text: $original).textContentType(.password)
+                        SecureField("新密码", text: $next).textContentType(.newPassword)
+                        SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword)
+                        if !repeatPassword.isEmpty && next != repeatPassword { Notice("两次密码不一致") }
+                        Button("保存并重新登录") { finish(change: true) }.disabled(
+                            original.isEmpty || next.isEmpty || next != repeatPassword || busy)
+                    }
                 }
             }
             if !error.isEmpty { Notice(error) }
-            Button(role: .destructive) {
-                confirm = true
-            } label: {
-                Text("退出登录").font(.body.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
-            }.disabled(busy)
-                .confirmationDialog("退出当前账号？", isPresented: $confirm) {
-                    Button("退出登录", role: .destructive) { finish(change: false) }
-                }
+            if matches(.logout) {
+                Button(role: .destructive) {
+                    confirm = true
+                } label: {
+                    Text("退出登录").font(.body.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
+                }.disabled(busy)
+                    .confirmationDialog("退出当前账号？", isPresented: $confirm) {
+                        Button("退出登录", role: .destructive) { finish(change: false) }
+                    }
+            }
         }.navigationTitle("设置").scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        searching.toggle()
+                        if !searching { query = "" }
+                    } label: {
+                        Image(systemName: searching ? "xmark" : "magnifyingglass")
+                    }.accessibilityLabel(searching ? "退出搜索" : "搜索设置")
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if searching { GlassSearchField(text: $query, prompt: "搜索设置", autofocus: true) }
+            }
     }
 
     func finish(change: Bool) {

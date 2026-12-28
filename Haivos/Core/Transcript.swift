@@ -384,3 +384,32 @@ final class HistoryCache {
     func forget(_ device: String) { entries.removeAll { $0.channel.device == device } }
     func clear() { entries.removeAll() }
 }
+
+struct HistorySection: Identifiable {
+    let title: String
+    let rows: [JSON]
+    var id: String { title }
+
+    static func group(_ rows: [JSON], pinned: RoomPins, searching: Bool,
+                      now: Date = Date(), calendar: Calendar = .current) -> [HistorySection] {
+        guard !rows.isEmpty else { return [] }
+        if searching { return [HistorySection(title: "匹配的会话", rows: rows)] }
+        let pinnedIDs = Set(pinned.ids)
+        let today = calendar.startOfDay(for: now)
+        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
+        let week = calendar.date(byAdding: .day, value: -7, to: today) ?? yesterday
+        var buckets = [[JSON]](repeating: [], count: 6)
+        for item in pinned.ordered(rows) {
+            if pinnedIDs.contains(item.id) { buckets[0].append(item); continue }
+            let raw = item.updated_at.string.or(item.created_at.string)
+            guard let date = (try? Date(raw, strategy: .iso8601)) ??
+                (try? Date(raw, strategy: .iso8601.time(includingFractionalSeconds: true)))
+            else { buckets[5].append(item); continue }
+            let index = date >= today ? 1 : date >= yesterday ? 2 : date >= week ? 3 : 4
+            buckets[index].append(item)
+        }
+        return zip(["已置顶", "今天", "昨天", "过去 7 天", "更早", "其他会话"], buckets).compactMap { title, entries in
+            entries.isEmpty ? nil : HistorySection(title: title, rows: entries)
+        }
+    }
+}

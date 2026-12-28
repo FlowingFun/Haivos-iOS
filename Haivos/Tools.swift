@@ -21,14 +21,17 @@ struct Tools: View {
     var body: some View {
         GlassList {
             if matches.isEmpty {
-                ContentUnavailableView.search(text: query).coverRow()
+                VStack {
+                    StatePanel(title: "没有找到工具", detail: "试试工具名称或用途，例如「表格」。", symbol: "magnifyingglass")
+                    Button("查看全部工具") { query = "" }.glassButton()
+                }.frame(maxWidth: .infinity).coverRow()
             } else if query.trimmed.isEmpty {
                 tiles
             } else {
                 toolGroup(("搜索结果", matches))
             }
         }.navigationTitle("工具").contentMargins(.top, 12, for: .scrollContent)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "搜索工具或用途")
+            .safeAreaInset(edge: .top, spacing: 0) { GlassSearchField(text: $query, prompt: "搜索工具或用途") }
             .navigationDestination(item: $selectedTool) { $0.screen }
             .sensoryFeedback(.selection, trigger: pinned)
             .confirmationDialog(

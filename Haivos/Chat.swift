@@ -89,6 +89,7 @@ struct Chat: View {
                 await model.watch()
             }
             .onDisappear {
+                session.reader.stop()
                 model.save()
                 if let account = model.account, session.account?.token == account.token && model.writable {
                     session.history.remember(model.room, timeline: model.timeline, before: model.before)
@@ -98,7 +99,12 @@ struct Chat: View {
                 do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
                 if !model.sending { model.save() }
             }
-            .onChange(of: phase) { if phase == .background { model.save() } }
+            .onChange(of: phase) {
+                if phase == .background {
+                    session.reader.stop()
+                    model.save()
+                }
+            }
             .onChange(of: model.draft.quotation) { if !model.sending { model.save() } }
             #if DEBUG
                 .task(id: model.loading) {
@@ -427,7 +433,7 @@ private struct ConversationSearch: View {
                 }
                 if !model.warning.isEmpty { Notice(model.warning) }
             }.navigationTitle("搜索此会话")
-                .safeAreaInset(edge: .top, spacing: 0) { SheetSearch(text: $query, prompt: "搜索消息内容", autofocus: true) }
+                .safeAreaInset(edge: .top, spacing: 0) { GlassSearchField(text: $query, prompt: "搜索消息内容", autofocus: true) }
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) { SheetClose() }
                 }
@@ -840,7 +846,7 @@ struct ModelOptions: View {
                 }
             }
             .navigationTitle("选择模型").navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .top, spacing: 0) { SheetSearch(text: $search, prompt: "查找模型或提供商") }
+            .safeAreaInset(edge: .top, spacing: 0) { GlassSearchField(text: $search, prompt: "查找模型或提供商") }
             .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose() } }
             .task { do { try await model.catalog() } catch { self.error = error.localizedDescription } }
         }.presentationDetents([.medium, .large])
