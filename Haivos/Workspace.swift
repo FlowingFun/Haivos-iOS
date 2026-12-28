@@ -13,6 +13,7 @@ struct Home: View {
     }
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var sidebar = false
+    @State private var expandedRecent = false
     @State private var place: Place?
     @State private var target: Room?
     @State private var compose = ChatModel(room: Room(channel: .cloud), initial: "")
@@ -42,7 +43,9 @@ struct Home: View {
             .onAppear { prepare() }
             #if DEBUG
                 .task {
-                    if ["sidebar", "sidebarDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                    if ["homeOpen", "homeOpenDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                        expandedRecent = true
+                    } else if ["sidebar", "sidebarDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         sidebar = true
                     } else if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("flow") {
                         do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
@@ -107,13 +110,17 @@ struct Home: View {
             GeometryReader { proxy in
                 ScrollView {
                     VStack(spacing: 14) {
-                        if !typing && compose.draft.text.isEmpty {
-                            Text("今天想做点什么？")
-                                .font(.title2.weight(.semibold)).foregroundStyle(Color.ink)
-                                .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                        if !typing && compose.draft.text.isEmpty && compose.files.isEmpty && compose.documents.isEmpty {
+                            if !index.latest.isEmpty {
+                                recentCard
+                            } else if !loading && error.isEmpty {
+                                Text("今天想做点什么？")
+                                    .font(.title2.weight(.semibold)).foregroundStyle(Color.ink)
+                                    .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                            }
                         }
                         if !error.isEmpty { Notice(error) }
-                    }.frame(maxWidth: 390).padding(.horizontal, 20)
+                    }.frame(maxWidth: 368).padding(.horizontal, 26)
                         .frame(maxWidth: .infinity, minHeight: proxy.size.height)
                 }.scrollDismissesKeyboard(.interactively)
                     .refreshable { await load() }
@@ -139,6 +146,45 @@ struct Home: View {
             }
         }
         .toolbar(sidebar ? .hidden : .automatic, for: .tabBar)
+    }
+
+    private var recentCard: some View {
+        let items = index.latest
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(reduced ? nil : .easeInOut(duration: 0.22)) { expandedRecent.toggle() }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "clock.arrow.circlepath")
+                    Text("最近会话")
+                    if items.count > 1 {
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                            .rotationEffect(.degrees(expandedRecent ? 180 : 0))
+                    }
+                    Spacer(minLength: 0)
+                }.font(.footnote.weight(.medium)).foregroundStyle(Color.subtext)
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }.disabled(items.count < 2)
+                .accessibilityValue(items.count < 2 ? "" : (expandedRecent ? "已展开" : "已折叠"))
+            ForEach(items.prefix(expandedRecent ? 4 : 1)) { item in
+                Button {
+                    target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
+                } label: {
+                    HStack(spacing: 10) {
+                        Text(item.title.string.or("新会话")).font(.callout.weight(.medium))
+                            .foregroundStyle(Color.ink).multilineTextAlignment(.leading).lineLimit(2)
+                        Spacer(minLength: 0)
+                        if item.run_active.flag {
+                            ProgressView().controlSize(.small).accessibilityLabel("执行中")
+                        } else if !item.shortDate.isEmpty {
+                            Text(item.shortDate).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
+                        }
+                    }.frame(minHeight: 46).contentShape(Rectangle())
+                }.contextMenu { PinRoomButton(id: item.id) }
+            }
+        }.buttonStyle(GlassPress(radius: 14))
+            .padding(.horizontal, 19).padding(.top, 5).padding(.bottom, 11)
+            .glassPanel(24)
     }
 
     private var topBar: some View {

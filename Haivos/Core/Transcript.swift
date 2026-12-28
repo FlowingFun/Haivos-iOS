@@ -389,6 +389,8 @@ struct HomeIndex {
     // changes need at most the pinned IDs plus the first twelve rooms.
     private var byID = [String: JSON]()
     private var firstPage = [JSON]()
+    // The compact home card follows server recency, independent of sidebar pins.
+    var latest: ArraySlice<JSON> { firstPage.prefix(4) }
     func recent(_ pins: RoomPins) -> [JSON] {
         guard !pins.ids.isEmpty else { return firstPage }
         let pinned = pins.ids.compactMap { byID[$0] }

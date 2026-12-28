@@ -126,6 +126,12 @@ import Foundation
             ], projects: [JSON(["id": "P", "name": "示例"])])
         precondition(
             index.running.map(\.id) == ["A"] && index.countByProject["P"] == 2 && index.nameByProject["P"] == "示例")
+        var pinsForHome = RoomPins()
+        pinsForHome.toggle("B")
+        precondition(index.recent(pinsForHome).first?.id == "B" && index.latest.first?.id == "A")
+        precondition(HomeIndex().latest.isEmpty)
+        let many = HomeIndex(rooms: (0..<10).map { JSON(["id": String($0)]) })
+        precondition(many.latest.map(\.id) == ["0", "1", "2", "3"])
         var frame: Fields = [
             "handoff": ["id": "sample", "url": "https://example.org/auth?private=hidden"], "version": 3,
             "mode": "waiting", "controlled": false, "width": 390, "height": 844, "frame_id": "f",

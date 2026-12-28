@@ -343,17 +343,17 @@ struct DeviceSpace: View {
                     ProgressView().controlSize(.small).accessibilityLabel("有会话执行中")
                 }
             }.foregroundStyle(Color.ink).frame(minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(GlassPress()).coverRow().accessibilityValue(open ? "已展开" : "已收起")
+        }.buttonStyle(GlassPress()).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)).accessibilityValue(open ? "已展开" : "已收起")
             .swipeActions { Button("新建会话") { Task { await load(conversation: project.id) } }.tint(.brand) }
             .contextMenu {
                 Button("在项目中新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: project.id) } }
             }
         if open {
-            BranchPicker(device: device.id, project: project.id).padding(.leading, 36).coverRow()
+            BranchPicker(device: device.id, project: project.id).padding(.leading, 36).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             conversationRows(items, project: project.id)
             Button("新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: project.id) } }
                 .font(.subheadline).foregroundStyle(Color.subtext).disabled(busy)
-                .frame(minHeight: 44).padding(.leading, 36).coverRow()
+                .frame(minHeight: 44).padding(.leading, 36).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         }
     }
 
@@ -373,12 +373,12 @@ struct DeviceSpace: View {
                         Text(item.shortDate).font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
                     }
                 }.frame(minHeight: 44).padding(.leading, project.isEmpty ? 0 : 36).contentShape(Rectangle())
-            }.buttonStyle(GlassPress()).coverRow()
+            }.buttonStyle(GlassPress()).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         }
         if items.count > limit {
             Button("显示更多") { limits[project] = limit + 24 }
                 .font(.subheadline).foregroundStyle(Color.subtext)
-                .padding(.leading, project.isEmpty ? 0 : 36).frame(minHeight: 44).coverRow()
+                .padding(.leading, project.isEmpty ? 0 : 36).frame(minHeight: 44).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         }
     }
 
