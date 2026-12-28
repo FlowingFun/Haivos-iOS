@@ -331,16 +331,19 @@ struct GlassTile: ButtonStyle {
     }
 }
 
-struct GlassSend: View {
-    let enabled: Bool
+struct SendButton: View {
     let send: () -> Void
+    @AppStorage("accent") private var accent = "默认"
+
     var body: some View {
         Button(action: send) {
-            Image(systemName: "arrow.up")
-                .font(.system(size: 19, weight: .semibold))
+            Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 36, height: 36)
+                .background(accent == "默认" ? Color.blue : Palette.fill(accent), in: Circle())
                 .frame(width: 44, height: 44).contentShape(Circle())
-        }.buttonStyle(GlassTile(radius: 22, prominent: enabled))
-            .accessibilityLabel("发送").disabled(!enabled)
+        }.buttonStyle(.plain)
+            .accessibilityLabel("发送")
             .keyboardShortcut(.return, modifiers: .command)
     }
 }

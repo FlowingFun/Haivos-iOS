@@ -106,6 +106,15 @@ struct Chat: View {
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
                     case "search": searching = true
                     case "agent", "agentDark", "keyboard", "long": Gallery.settled = true
+                    case "send", "sendDark", "access":
+                        model.draft.text = "帮我整理一下本周的工作安排"
+                        if ProcessInfo.processInfo.environment["GALLERY"] == "sendDark" {
+                            model.draft.permission = "auto"
+                        } else if ProcessInfo.processInfo.environment["GALLERY"] == "access" {
+                            model.draft.permission = "bypass"
+                        }
+                        typing = true
+                        Gallery.settled = true
                     case "quote":
                         model.draft.insert("周四用实际文档检查预览效果，补齐深色模式截图。", quoting: true)
                         model.draft.text = "把这一项展开成验收清单"
@@ -454,6 +463,7 @@ struct Composer: View {
     @State private var picker = false
     @State private var expandedEditor = false
     @State private var readingQuote = false
+    @State private var approval = false
     private var longDraft: Bool { model.draft.text.utf8.count > 112 || model.draft.text.contains("\n") }
     private var formats: [String] {
         switch model.room.channel {
@@ -502,6 +512,27 @@ struct Composer: View {
             }.disabled(!model.draft.reply.isEmpty || locked || model.documents.count >= 4).accessibilityLabel("选择文件")
         }
     }
+    @ViewBuilder private var permissionButton: some View {
+        if model.room.channel.agent {
+            let mode = ApprovalMode(rawValue: model.draft.permission) ?? .ask
+            Button { approval = true } label: {
+                mode.icon.font(.system(size: 21, weight: .medium))
+                    .frame(width: 44, height: 44).contentShape(Circle())
+            }.accessibilityLabel("审批模式").accessibilityValue(mode.title).disabled(locked)
+        }
+    }
+
+    private var modelTitle: String {
+        model.models.first { $0.id == model.draft.model }?.display.string.or(model.draft.model)
+            ?? model.draft.model.or("默认模型")
+    }
+
+    private var effortTitle: String {
+        let options = model.models.first { $0.id == model.draft.model }?.supported_reasoning_efforts.items ?? []
+        return options.first { $0.effort.string == model.draft.effort }?.name.string.or(model.draft.effort)
+            ?? model.draft.effort
+    }
+
     @ViewBuilder private var settings: some View {
         if model.room.channel != .workbook {
             Button {
@@ -511,12 +542,14 @@ struct Composer: View {
                     if compact {
                         Image(systemName: "slider.horizontal.3")
                     } else {
-                        Text(model.draft.model.or("默认模型")).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(modelTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
                             .truncationMode(.middle)
-                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.quiet)
+                        if !model.draft.effort.isEmpty {
+                            Text(effortTitle).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
+                        }
                     }
                 }.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-            }.accessibilityLabel("选择模型，" + model.draft.model.or("默认模型")).disabled(locked)
+            }.accessibilityLabel("选择模型，" + modelTitle).disabled(locked)
         }
     }
     private var canSend: Bool {
@@ -558,6 +591,7 @@ struct Composer: View {
                 .contentShape(Rectangle()).onTapGesture { if !locked { typing.wrappedValue = true } }
                 .disabled(locked)
             if compact {
+                permissionButton
                 settings
             } else if longDraft {
                 Button {
@@ -575,6 +609,7 @@ struct Composer: View {
             attachments
             settings
             Spacer(minLength: 2)
+            permissionButton
             if model.sending || processing {
                 ProgressView().frame(width: 44, height: 44)
             } else {
@@ -587,7 +622,7 @@ struct Composer: View {
                     }.accessibilityLabel("收起键盘")
                 }
                 if canSend {
-                    GlassSend(enabled: true, send: send)
+                    SendButton(send: send)
                         .transition(
                             reduceMotion
                                 ? AnyTransition.identity : AnyTransition.scale(scale: 0.84).combined(with: .opacity))
@@ -641,6 +676,15 @@ struct Composer: View {
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: compact)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: canSend)
             .frame(maxWidth: 760).padding(.horizontal, 14).padding(.vertical, 6)
+            .appSheet(isPresented: $approval) { ApprovalPicker(model: model) }
+            #if DEBUG
+                .task {
+                    if ProcessInfo.processInfo.environment["GALLERY"] == "approval" {
+                        try? await Task.sleep(for: .milliseconds(850))
+                        approval = true
+                    }
+                }
+            #endif
             .appSheet(isPresented: $expandedEditor, onDismiss: { typing.wrappedValue = true }) {
                 DraftEditor(text: $model.draft.text)
             }
@@ -718,7 +762,6 @@ struct Composer: View {
 
 struct ModelOptions: View {
     @Bindable var model: ChatModel
-    @Environment(\.dismiss) var dismiss
     @State private var error = ""
     @State private var search = ""
     private var matches: [JSON] {
@@ -783,26 +826,6 @@ struct ModelOptions: View {
                                     ForEach(efforts, id: \.effort.string) { Text($0.name.string).tag($0.effort.string) }
                                 }
                             }
-                        }
-                    }
-                    if model.room.channel.agent {
-                        Section("后续消息") {
-                            Picker("审批策略", selection: $model.draft.permission) {
-                                Text("每次询问").tag("ask")
-                                Text("自动判断").tag("auto")
-                                Text("跳过审批").tag("bypass")
-                            }
-                            if !model.run.isEmpty && model.room.channel == .cloud {
-                                Button("应用到当前任务") {
-                                    Task {
-                                        do {
-                                            try await model.changePermission(model.draft.permission)
-                                            dismiss()
-                                        } catch { self.error = error.localizedDescription }
-                                    }
-                                }
-                            }
-                            if model.draft.permission == "bypass" { Notice("工具可以直接执行操作。只在可信环境中使用。") }
                         }
                     }
                 }
