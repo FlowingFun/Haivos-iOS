@@ -13,7 +13,7 @@ struct FormattedReply: View, Equatable {
     }
     private var formatted: some View {
         let blocks = ReplyBlock.split(source)
-        VStack(alignment: .leading, spacing: 13) {
+        return VStack(alignment: .leading, spacing: 13) {
             ForEach(blocks.indices, id: \.self) { index in
                 render(blocks[index])
             }
