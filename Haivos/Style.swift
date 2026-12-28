@@ -6,7 +6,7 @@ extension View {
         self.scrollContentBackground(.hidden)
             .listSectionSpacing(14)
             .contentMargins(.top, 10, for: .scrollContent)
-            .listRowSeparatorTint(Color.line)
+            .listRowSeparatorTint(Color.ink.opacity(0.13))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .scrollDismissesKeyboard(.interactively)
@@ -23,8 +23,7 @@ extension View {
     }
 }
 
-// Translucent grouped rows share a single backdrop. Native List and Form still
-// own swipe actions, section corner masks, VoiceOver and text entry.
+// Standalone previews and queued messages only. List sections use the page canvas.
 private struct GroupSurface: View {
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
@@ -34,7 +33,6 @@ private struct GroupSurface: View {
         if solid || contrast == .increased {
             Color.sheetSurface
         } else {
-            // Keep reading surfaces quiet. Reserve the directional lens for controls.
             Color.sheetSurface.opacity(scheme == .light ? 0.53 : 0.66)
         }
     }
@@ -43,14 +41,21 @@ private struct GroupSurface: View {
 struct GlassList<Rows: View>: View {
     @ViewBuilder var rows: () -> Rows
     var body: some View {
-        List { rows().listRowBackground(GroupSurface()) }.workspacePage()
+        List {
+            rows().listRowBackground(Color.clear).listSectionSeparator(.hidden)
+        }
+        .listStyle(.grouped)
+        .workspacePage()
     }
 }
 
 struct GlassForm<Rows: View>: View {
     @ViewBuilder var rows: () -> Rows
     var body: some View {
-        Form { rows().listRowBackground(GroupSurface()) }.workspacePage()
+        Form {
+            rows().listRowBackground(Color.clear).listSectionSeparator(.hidden)
+        }
+        .workspacePage()
     }
 }
 

@@ -61,7 +61,7 @@
                     case "devices": PushedPreview(page: page) { Devices() }
                     case "extensions", "extensionsDark", "extensionsLarge":
                         PushedPreview(page: page) { ExtensionCatalog() }
-                    case "memories": PushedPreview(page: page) { MemoryList() }
+                    case "memories", "memoriesDark": PushedPreview(page: page) { MemoryList() }
                     case "models", "modelsOpen": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
