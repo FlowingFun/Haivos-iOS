@@ -260,56 +260,76 @@ struct DeviceSpace: View {
     @State private var limits = [String: Int]()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var management: Area?
+    @ScaledMetric(relativeTo: .callout) private var lineHeight: CGFloat = 24
+
     var body: some View {
         let groups = ComputerRooms(projects: projects, rooms: rooms)
-        return GlassList(loading: loadingRooms && rooms.isEmpty && projects.isEmpty) {
-            if !error.isEmpty { Notice(error) }
-            if !roomError.isEmpty {
-                Notice(roomError)
-                Button("重新加载会话") { Task { await loadRooms() } }
-            }
-            Section {
-                ForEach(projects) { project in
-                    projectRows(project, items: groups.byProject[project.id] ?? [])
-                }
-                if projects.isEmpty && !busy {
-                    Button("新建项目", systemImage: "plus") { create = true }.font(.callout)
-                }
-            } header: {
-                HStack {
-                    sectionTitle("项目")
-                    Spacer()
-                    if !projects.isEmpty {
+        let waiting = loadingRooms && rooms.isEmpty && projects.isEmpty && error.isEmpty
+        return ScrollView {
+            if !waiting {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if !error.isEmpty { Notice(error) }
+                    if !roomError.isEmpty {
+                        Notice(roomError)
+                        Button("重新加载会话") { Task { await loadRooms() } }.frame(minHeight: 44)
+                    }
+                    HStack(spacing: 0) {
+                        sectionTitle("项目")
+                        Spacer()
                         Button { create = true } label: {
-                            Image(systemName: "folder.badge.plus").font(.body).frame(width: 44, height: 44)
-                        }.disabled(busy).accessibilityLabel("新建项目")
+                            Image(systemName: "plus").font(.body.weight(.medium))
+                                .foregroundStyle(Color.subtext).frame(width: 44, height: 44)
+                        }.accessibilityLabel("新建项目").disabled(busy).padding(.trailing, -10)
+                    }.padding(.bottom, 2)
+                    ForEach(projects) { project in
+                        projectRows(project, items: groups.byProject[project.id] ?? [])
                     }
-                }.textCase(nil)
+                    if projects.isEmpty && !busy && error.isEmpty {
+                        Button { create = true } label: {
+                            Label("新建项目", systemImage: "folder.badge.plus")
+                                .font(.callout).foregroundStyle(Color.subtext).frame(minHeight: 44)
+                        }
+                    }
+                    if !groups.recent.isEmpty || (!loadingRooms && roomError.isEmpty && rooms.isEmpty) {
+                        sectionTitle("最近会话").padding(.top, 18).padding(.bottom, 2)
+                        if groups.recent.isEmpty {
+                            Text("还没有会话，点右上角新建。").font(.callout).foregroundStyle(Color.subtext)
+                        }
+                        conversationRows(groups.recent, project: "")
+                    }
+                }.buttonStyle(GlassPress(radius: 14))
+                    .padding(.horizontal, 22).padding(.top, 10).padding(.bottom, 32)
+                    .frame(maxWidth: 740).frame(maxWidth: .infinity)
             }
-            if !groups.recent.isEmpty || (!loadingRooms && roomError.isEmpty && rooms.isEmpty) {
-                Section {
-                    if groups.recent.isEmpty {
-                        Text("还没有会话，点右上角新建。").font(.callout).foregroundStyle(Color.subtext)
-                    }
-                    conversationRows(groups.recent, project: "")
-                } header: { sectionTitle("最近会话") }
+        }
+        .background { GlassCanvas(context: .reading) }
+        .overlay { if waiting { PageLoading() } }
+        .navigationTitle(device.name.string)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Menu {
+                    Button("知识库", systemImage: "books.vertical") { management = .library }
+                    Button("定时任务", systemImage: "clock") { management = .schedule }
+                } label: {
+                    HStack(spacing: 5) {
+                        Text(device.name.string).font(.headline).foregroundStyle(Color.ink).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.subtext)
+                    }.frame(minHeight: 44)
+                }.accessibilityLabel(device.name.string + "，更多操作")
             }
-            Section {
-                NavigationLink("知识库") { Management(kind: .library, device: device.id) }
-                NavigationLink("定时任务") { Management(kind: .schedule, device: device.id) }
-            }.font(.callout)
-        }.navigationTitle(device.name.string)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink { Directory(title: device.name.string, device: device.id, focusSearch: true) } label: {
-                        Label("搜索电脑会话", systemImage: "magnifyingglass")
-                    }
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { Directory(title: device.name.string, device: device.id, focusSearch: true) } label: {
+                    Label("搜索电脑会话", systemImage: "magnifyingglass")
                 }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: "") } }
-                        .disabled(busy)
-                }
             }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: "") } }.disabled(busy)
+            }
+        }
+            .navigationDestination(item: $management) { Management(kind: $0, device: device.id) }
             .task(id: phase) { if phase == .active { await refresh() } }
             .refreshable { await refresh() }
             .navigationDestination(item: $target) { Chat(room: $0) }
@@ -321,40 +341,55 @@ struct DeviceSpace: View {
     }
 
     private func sectionTitle(_ title: String) -> some View {
-        Text(title).font(.footnote.weight(.medium)).foregroundStyle(Color.subtext).textCase(nil)
+        Text(title).font(.callout.weight(.semibold)).foregroundStyle(Color.ink)
+            .frame(minHeight: max(44, lineHeight)).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private func projectRows(_ project: JSON, items: [JSON]) -> some View {
         let open = expanded.contains(project.id)
-        Button {
-            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                if open { expanded.remove(project.id) } else { expanded.insert(project.id) }
-            }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: open ? "folder.fill" : "folder").font(.body).frame(width: 24)
-                HStack(spacing: 6) {
-                    Text(project.name.string).font(.callout.weight(.medium)).lineLimit(2)
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                        .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(Color.subtext)
+        HStack(spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                    if open { expanded.remove(project.id) } else { expanded.insert(project.id) }
                 }
-                Spacer(minLength: 0)
-                if !open && items.contains(where: { $0.run_active.flag }) {
-                    ProgressView().controlSize(.small).accessibilityLabel("有会话执行中")
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "folder").font(.title3).foregroundStyle(Color.graphite).frame(width: 24)
+                    HStack(spacing: 6) {
+                        Text(project.name.string).font(.callout).foregroundStyle(Color.ink)
+                            .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                            .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(Color.subtext)
+                        if !open && items.contains(where: { $0.run_active.flag }) { runningMark }
+                    }
+                    Spacer(minLength: 0)
+                }.frame(minHeight: 48).contentShape(Rectangle())
+            }.accessibilityValue(open ? "已展开" : "已收起")
+                .contextMenu {
+                    Button("在项目中新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: project.id) } }
                 }
-            }.foregroundStyle(Color.ink).frame(minHeight: 44).contentShape(Rectangle())
-        }.buttonStyle(GlassPress()).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16)).accessibilityValue(open ? "已展开" : "已收起")
-            .swipeActions { Button("新建会话") { Task { await load(conversation: project.id) } }.tint(.brand) }
-            .contextMenu {
-                Button("在项目中新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: project.id) } }
+            if open {
+                Button { Task { await load(conversation: project.id) } } label: {
+                    Image(systemName: "square.and.pencil").font(.body).foregroundStyle(Color.subtext)
+                        .frame(width: 44, height: 44)
+                }.accessibilityLabel("在" + project.name.string + "中新建会话").disabled(busy).padding(.trailing, -10)
             }
-        if open {
-            BranchPicker(device: device.id, project: project.id).padding(.leading, 36).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-            conversationRows(items, project: project.id)
-            Button("新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: project.id) } }
-                .font(.subheadline).foregroundStyle(Color.subtext).disabled(busy)
-                .frame(minHeight: 44).padding(.leading, 36).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
         }
+        if open {
+            VStack(alignment: .leading, spacing: 0) {
+                BranchPicker(device: device.id, project: project.id)
+            }.font(.subheadline).padding(.leading, 36)
+            conversationRows(items, project: project.id)
+            if items.isEmpty && !loadingRooms {
+                Text("暂无会话").font(.subheadline).foregroundStyle(Color.quiet)
+                    .padding(.leading, 36).frame(minHeight: 40)
+            }
+        }
+    }
+
+    private var runningMark: some View {
+        ProgressView().controlSize(.small).tint(Color.subtext).frame(width: 18, height: 18)
+            .accessibilityLabel("执行中")
     }
 
     @ViewBuilder private func conversationRows(_ items: [JSON], project: String) -> some View {
@@ -365,20 +400,21 @@ struct DeviceSpace: View {
                               project: project, context: device.name.string)
             } label: {
                 HStack(spacing: 8) {
-                    Text(item.title.string.or("新会话")).font(.callout).foregroundStyle(Color.ink).lineLimit(2)
+                    Text(item.title.string.or("新会话")).font(.callout).foregroundStyle(Color.ink)
+                        .multilineTextAlignment(.leading).lineLimit(2).frame(minHeight: lineHeight)
+                    if item.run_active.flag { runningMark }
                     Spacer(minLength: 0)
-                    if item.run_active.flag {
-                        ProgressView().controlSize(.small).accessibilityLabel("执行中")
-                    } else if !item.shortDate.isEmpty {
-                        Text(item.shortDate).font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
+                    if !item.shortDate.isEmpty {
+                        Text(item.shortDate).font(.footnote).foregroundStyle(Color.quiet).lineLimit(1)
                     }
-                }.frame(minHeight: 44).padding(.leading, project.isEmpty ? 0 : 36).contentShape(Rectangle())
-            }.buttonStyle(GlassPress()).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                }.padding(.vertical, 6).frame(minHeight: 46)
+                    .padding(.leading, project.isEmpty ? 0 : 36).contentShape(Rectangle())
+            }
         }
         if items.count > limit {
             Button("显示更多") { limits[project] = limit + 24 }
                 .font(.subheadline).foregroundStyle(Color.subtext)
-                .padding(.leading, project.isEmpty ? 0 : 36).frame(minHeight: 44).listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                .padding(.leading, project.isEmpty ? 0 : 36).frame(minHeight: 44)
         }
     }
 

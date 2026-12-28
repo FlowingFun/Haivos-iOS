@@ -278,7 +278,7 @@ struct Home: View {
     private func sectionHeading(_ name: String, page: Place) -> some View {
         Button { visit(page) } label: {
             HStack(spacing: 6) {
-                Text(name).font(.footnote.weight(.medium))
+                Text(name).font(.callout.weight(.semibold))
                 Image(systemName: "chevron.forward").font(.caption2.weight(.semibold))
             }.foregroundStyle(Color.subtext).frame(minHeight: 44).contentShape(Rectangle())
         }.padding(.top, 10).accessibilityLabel("查看全部" + name)
