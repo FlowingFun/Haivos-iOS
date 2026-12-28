@@ -433,7 +433,8 @@ private struct ActivitySummary: View {
                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                         .rotationEffect(.degrees(expanded ? 90 : 0))
                 }.font(.subheadline).foregroundStyle(Color.subtext)
-                    .frame(minHeight: 44).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityValue(expanded ? "已展开" : "已收起")
             if expanded {
                 VStack(alignment: .leading, spacing: 6) {
@@ -444,7 +445,9 @@ private struct ActivitySummary: View {
                 }.padding(.leading, 14)
                     .overlay(alignment: .leading) { Capsule().fill(Color.slate.opacity(0.23)).frame(width: 2) }
             }
-        }.onChange(of: selected, initial: true) { _, reveal in
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onChange(of: selected, initial: true) { _, reveal in
             if reveal { expanded = true }
             #if DEBUG
                 if ProcessInfo.processInfo.environment["GALLERY"] == "activityOpen" { expanded = true }
