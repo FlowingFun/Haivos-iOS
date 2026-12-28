@@ -29,7 +29,7 @@
                     case "models": NavigationStack { ModelDirectory() }
                     case "keyboard":
                         NavigationStack { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
-                    case "agent", "agentDark", "long", "search", "quote", "send", "sendDark", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
+                    case "agent", "agentDark", "long", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
                         NavigationStack {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
@@ -59,7 +59,7 @@
                     ready = true
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.
-                    if ["agent", "agentDark", "long", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
+                    if ["agent", "agentDark", "long", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {
                         for _ in 0..<160 {

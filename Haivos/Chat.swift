@@ -122,7 +122,7 @@ struct Chat: View {
                         typing = false
                         model.draft.text = "整理一下这份清单"
                         Gallery.settled = true
-                    case "send", "sendDark", "access":
+                    case "send", "sendDark", "sendAccent", "access":
                         model.draft.text = "帮我整理一下本周的工作安排"
                         if ProcessInfo.processInfo.environment["GALLERY"] == "sendDark" {
                             model.draft.permission = "auto"

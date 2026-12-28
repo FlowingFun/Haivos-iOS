@@ -58,6 +58,7 @@ struct GlassSearchField: View {
 
 // Keep user and server text literal, including Markdown punctuation.
 struct SearchMatchText: View {
+    @AppStorage("accent") private var accent = "默认"
     let text: String
     let query: String
 
@@ -74,8 +75,9 @@ struct SearchMatchText: View {
               !range.isEmpty {
             result += AttributedString(String(rest[..<range.lowerBound]))
             var match = AttributedString(String(rest[range]))
-            match.backgroundColor = Color.adaptive(0xacc9ff, 0x435d87).opacity(0.64)
+            match.backgroundColor = Palette.color(accent).opacity(0.20)
             match.foregroundColor = Color.ink
+            match.inlinePresentationIntent = .stronglyEmphasized
             result += match
             rest = rest[range.upperBound...]
         }

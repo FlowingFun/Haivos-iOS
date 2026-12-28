@@ -307,6 +307,20 @@ struct GlassTile: ButtonStyle {
     }
 }
 
+// The composer is already a lens. Compress the glyph and its single disk
+// together on press, keeping the outer 44 pt target stationary.
+private struct ComposerActionStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduced ? 0.91 : 1)
+            .opacity(configuration.isPressed ? 0.80 : 1)
+            .animation(reduced ? nil : .snappy(duration: 0.18), value: configuration.isPressed)
+            .frame(width: 44, height: 44).contentShape(Circle())
+    }
+}
+
 struct StopButton: View {
     let model: ChatModel
 
@@ -315,8 +329,7 @@ struct StopButton: View {
             RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .fill(Color.paper).frame(width: 14, height: 14)
                 .frame(width: 36, height: 36).background(Color.ink, in: Circle())
-                .frame(width: 44, height: 44).contentShape(Circle())
-        }.buttonStyle(.plain).accessibilityLabel("停止执行")
+        }.buttonStyle(ComposerActionStyle()).accessibilityLabel("停止执行")
             .disabled(model.sending || model.run.isEmpty)
     }
 }
@@ -329,11 +342,10 @@ struct SendButton: View {
     var body: some View {
         Button(action: send) {
             Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold))
-                .foregroundStyle(enabled ? Color.white : Color.quiet)
+                .foregroundStyle(enabled ? Palette.foreground(accent) : Color.quiet)
                 .frame(width: 36, height: 36)
-                .background(enabled ? (accent == "默认" ? Color.blue : Palette.fill(accent)) : Color.ink.opacity(0.08), in: Circle())
-                .frame(width: 44, height: 44).contentShape(Circle())
-        }.buttonStyle(.plain)
+                .background(enabled ? Palette.fill(accent) : Color.ink.opacity(0.08), in: Circle())
+        }.buttonStyle(ComposerActionStyle())
             .accessibilityLabel("发送")
             .keyboardShortcut(.return, modifiers: .command)
     }

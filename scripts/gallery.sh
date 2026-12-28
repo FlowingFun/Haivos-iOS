@@ -18,7 +18,7 @@ rm -f "$container/Documents/motion-start"
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
        preferences projects desk directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
 if [[ "${1:-}" = --glass ]]; then
-    pages=(home stopping compactDraft stopExpanded send approval picker tools preferences directory search dark sendDark pickerDark toolsDark preferencesDark)
+    pages=(home stopping compactDraft stopExpanded send sendAccent approval picker tools preferences directory search dark sendDark pickerDark toolsDark preferencesDark)
 elif [[ "${1:-}" = --sheets ]]; then
     pages=(avatar home tools directory preferences picker approval agent compactDraft stopping emptyExpanded stopExpanded send access search selection dark toolsDark preferencesDark pickerDark sendDark agentDark)
 elif [[ "${1:-}" = --essentials ]]; then
@@ -30,7 +30,9 @@ for page in "${pages[@]}"; do
     echo "Rendering $page"
     ready="$container/Documents/ready-$page"
     rm -f "$ready"
-    SIMCTL_CHILD_GALLERY="$page" xcrun simctl launch --terminate-running-process "$device" app.haivos.ios -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
+    accent=默认
+    if [[ "$page" = sendAccent ]]; then accent=松石青; fi
+    SIMCTL_CHILD_GALLERY="$page" xcrun simctl launch --terminate-running-process "$device" app.haivos.ios -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN -accent "$accent"
     for n in {1..180}; do
         if test -f "$ready"; then break; fi
         sleep 1
