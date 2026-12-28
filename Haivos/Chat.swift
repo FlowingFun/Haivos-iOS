@@ -107,7 +107,7 @@ struct Chat: View {
                     guard !model.loading else { return }
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
                     case "search": searching = true
-                    case "activity", "activityOpen", "activityDark", "agent", "agentDark", "keyboard", "long": Gallery.settled = true
+                    case "activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "keyboard", "long": Gallery.settled = true
                     case "stopping", "stopExpanded":
                         typing = ProcessInfo.processInfo.environment["GALLERY"] == "stopExpanded"
                         Gallery.settled = true
@@ -423,11 +423,11 @@ private struct ActivitySummary: View {
         let steps = showTools ? block.lines : block.lines.filter { $0.commentary || $0.id == highlight }
         let selected = !highlight.isEmpty && steps.contains { $0.id == highlight }
         let count = steps.filter { !$0.tool.isEmpty }.count
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(reduced ? nil : .snappy(duration: 0.22)) { expanded.toggle() }
             } label: {
-                HStack(spacing: 7) {
+                HStack(spacing: 5) {
                     Image(systemName: "list.bullet.indent")
                     Text(count == 0 ? "执行过程" : "执行过程 · \(count) 项操作")
                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
@@ -437,7 +437,7 @@ private struct ActivitySummary: View {
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityValue(expanded ? "已展开" : "已收起")
             if expanded {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 0) {
                     ForEach(steps) { step in
                         MessageRow(line: step, model: model, streaming: streaming, canFork: false)
                             .background(step.id == highlight ? Color.slate.opacity(0.17) : .clear)
@@ -450,7 +450,7 @@ private struct ActivitySummary: View {
         .onChange(of: selected, initial: true) { _, reveal in
             if reveal { expanded = true }
             #if DEBUG
-                if ProcessInfo.processInfo.environment["GALLERY"] == "activityOpen" { expanded = true }
+                if ProcessInfo.processInfo.environment["GALLERY"]?.hasPrefix("activityOpen") == true { expanded = true }
             #endif
         }
     }

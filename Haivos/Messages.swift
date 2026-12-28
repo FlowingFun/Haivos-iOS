@@ -43,6 +43,37 @@ struct ChannelMark: View {
     }
 }
 
+// Keep the disclosure next to the title while the whole row remains tappable.
+private struct ToolStepStyle: DisclosureGroupStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 32
+
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(reduced ? nil : .snappy(duration: 0.2)) {
+                    configuration.isExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    configuration.label
+                    Image(systemName: "chevron.forward")
+                        .font(.caption2.weight(.semibold)).foregroundStyle(Color.quiet)
+                        .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(configuration.isExpanded ? "已展开" : "已收起")
+            if configuration.isExpanded {
+                configuration.content.padding(.leading, 20).padding(.bottom, 6)
+            }
+        }
+    }
+}
+
 struct MessageRow: View {
     @Environment(Session.self) private var session
     let line: Line
@@ -58,6 +89,9 @@ struct MessageRow: View {
     @AppStorage("accent") private var accent = "默认"
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage("textSize") private var bodySize = 17.0
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    private var stepFont: Font { .system(size: max(12, bodySize - 4) * scale) }
     @State private var expanded = false
     @State private var fork = false
     @State private var output = ""
@@ -82,13 +116,16 @@ struct MessageRow: View {
                             .glassButton()
                     }
                 } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "chevron.left.forwardslash.chevron.right").font(.footnote).foregroundStyle(
-                            Color.quiet)
-                        Text(line.tool).font(.subheadline.weight(.medium)).foregroundStyle(Color.subtext)
-                        if line.failed { Label("未完成", systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(Color.issue) }
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.left.forwardslash.chevron.right")
+                            .font(.caption2).foregroundStyle(Color.quiet).accessibilityHidden(true)
+                        Text(line.tool).font(stepFont).foregroundStyle(Color.subtext)
+                        if line.failed {
+                            Label("未完成", systemImage: "exclamationmark.circle")
+                                .font(.caption).foregroundStyle(Color.issue)
+                        }
                     }
-                }.padding(.vertical, 4).tint(Color.subtext)
+                }.disclosureGroupStyle(ToolStepStyle())
                     .task(id: expanded) { if expanded && output.isEmpty { await loadTool() } }
                 FileDiff(changes: line.changes)
             } else {
@@ -113,7 +150,7 @@ struct MessageRow: View {
                             }.accessibilityHidden(true)
                         }
                         if line.commentary {
-                            Text(verbatim: line.text + output).font(.callout).foregroundStyle(Color.subtext).textSelection(.enabled)
+                            Text(verbatim: line.text + output).font(stepFont).foregroundStyle(Color.subtext).textSelection(.enabled)
                         } else if streaming { StreamingText(text: line.text) } else { RichText(line.text + output) }
                     }
                 }
@@ -133,7 +170,7 @@ struct MessageRow: View {
                     }.glassButton().disabled(model.sending || !model.draft.pending.isEmpty)
                 }
             }
-        }.padding(.vertical, 4).frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
+        }.padding(.vertical, line.tool.isEmpty ? 4 : 0).frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
             .contextMenu {
                 if !line.text.isEmpty {
                     Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text + output }

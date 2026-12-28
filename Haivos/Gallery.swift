@@ -27,7 +27,7 @@
                     case "reading": NavigationStack { ReadingSettings() }
                     case "computer", "computerDark":
                         NavigationStack { DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"])) }
-                    case "activity", "activityOpen", "activityDark":
+                    case "activity", "activityOpen", "activityOpenDark", "activityDark":
                         NavigationStack {
                             Chat(room: Room(channel: .computer("mac"), id: "1", title: "梳理本周发布计划", context: "MacBook Pro"))
                         }
@@ -75,7 +75,7 @@
                     ready = true
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.
-                    if ["activity", "activityOpen", "activityDark", "agent", "agentDark", "long", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
+                    if ["activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "long", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {
                         for _ in 0..<160 {
