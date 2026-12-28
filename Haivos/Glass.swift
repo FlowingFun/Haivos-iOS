@@ -331,16 +331,31 @@ struct GlassTile: ButtonStyle {
     }
 }
 
+struct StopButton: View {
+    let model: ChatModel
+
+    var body: some View {
+        Button { model.stop() } label: {
+            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                .fill(Color.paper).frame(width: 14, height: 14)
+                .frame(width: 36, height: 36).background(Color.ink, in: Circle())
+                .frame(width: 44, height: 44).contentShape(Circle())
+        }.buttonStyle(.plain).accessibilityLabel("停止执行")
+            .disabled(model.sending || model.run.isEmpty)
+    }
+}
+
 struct SendButton: View {
+    @Environment(\.isEnabled) private var enabled
     let send: () -> Void
     @AppStorage("accent") private var accent = "默认"
 
     var body: some View {
         Button(action: send) {
             Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(enabled ? Color.white : Color.quiet)
                 .frame(width: 36, height: 36)
-                .background(accent == "默认" ? Color.blue : Palette.fill(accent), in: Circle())
+                .background(enabled ? (accent == "默认" ? Color.blue : Palette.fill(accent)) : Color.ink.opacity(0.08), in: Circle())
                 .frame(width: 44, height: 44).contentShape(Circle())
         }.buttonStyle(.plain)
             .accessibilityLabel("发送")

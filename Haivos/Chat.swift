@@ -106,6 +106,14 @@ struct Chat: View {
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
                     case "search": searching = true
                     case "agent", "agentDark", "keyboard", "long": Gallery.settled = true
+                    case "stopping":
+                        typing = false
+                        model.run = "sample"
+                        Gallery.settled = true
+                    case "compactDraft":
+                        typing = false
+                        model.draft.text = "整理一下这份清单"
+                        Gallery.settled = true
                     case "send", "sendDark", "access":
                         model.draft.text = "帮我整理一下本周的工作安排"
                         if ProcessInfo.processInfo.environment["GALLERY"] == "sendDark" {
@@ -162,9 +170,8 @@ struct Chat: View {
                     Text((model.live?.requests.isEmpty ?? true) && model.requests.isEmpty ? "执行中" : "等待你确认").font(
                         .callout)
                     Spacer()
-                    Button("停止", systemImage: "stop.circle.fill") { model.stop() }
-                        .frame(minHeight: 44).disabled(model.sending)
-                }.padding(.horizontal, 15).glassPanel(22).frame(maxWidth: 760).padding(.horizontal, 16)
+                    if model.selectedAgent { StopButton(model: model) }
+                }.frame(minHeight: 36).padding(.horizontal, 20).frame(maxWidth: 760)
             }
             if model.selectedAgent {
                 Text("此会话使用指定 Agent，请在电脑上继续。").font(.callout).padding()
@@ -484,7 +491,7 @@ struct Composer: View {
         }
     }
     private var compact: Bool {
-        !typing.wrappedValue && model.draft.quotation == nil && model.draft.text.isEmpty && model.files.isEmpty
+        !typing.wrappedValue && model.draft.quotation == nil && !longDraft && model.files.isEmpty
             && model.sheet == nil
             && model.documents.isEmpty && model.selectedTools.isEmpty && model.draft.reply.isEmpty && !locked
             && !typeSize.isAccessibilitySize
@@ -539,14 +546,10 @@ struct Composer: View {
                 options = true
             } label: {
                 HStack(spacing: 6) {
-                    if compact {
-                        Image(systemName: "slider.horizontal.3")
-                    } else {
-                        Text(modelTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            .truncationMode(.middle)
-                        if !model.draft.effort.isEmpty {
-                            Text(effortTitle).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
-                        }
+                    Text(modelTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        .truncationMode(.middle)
+                    if !model.draft.effort.isEmpty {
+                        Text(effortTitle).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
                     }
                 }.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }.accessibilityLabel("选择模型，" + modelTitle).disabled(locked)
@@ -586,13 +589,12 @@ struct Composer: View {
                 .foregroundStyle(Color.ink)
                 .lineLimit(1...(heightClass == .compact || typeSize.isAccessibilitySize ? 2 : 5))
                 .focused(typing)
-                .multilineTextAlignment(compact && model.room.channel != .workbook ? .center : .leading)
+                .multilineTextAlignment(compact && model.draft.text.isEmpty ? .center : .leading)
                 .padding(.horizontal, compact ? 1 : 12).frame(minHeight: compact ? 44 : 32)
                 .contentShape(Rectangle()).onTapGesture { if !locked { typing.wrappedValue = true } }
                 .disabled(locked)
             if compact {
-                permissionButton
-                settings
+                actions
             } else if longDraft {
                 Button {
                     expandedEditor = true
@@ -604,30 +606,24 @@ struct Composer: View {
         }
     }
 
+    @ViewBuilder private var actions: some View {
+        if model.sending || processing {
+            ProgressView().frame(width: 44, height: 44)
+        } else {
+            if !model.run.isEmpty { StopButton(model: model) }
+            if model.run.isEmpty || canSend {
+                SendButton(send: send).disabled(!canSend)
+            }
+        }
+    }
+
     private var controls: some View {
         HStack(spacing: 3) {
             attachments
             settings
             Spacer(minLength: 2)
             permissionButton
-            if model.sending || processing {
-                ProgressView().frame(width: 44, height: 44)
-            } else {
-                if typing.wrappedValue && (!canSend || !typeSize.isAccessibilitySize) {
-                    Button {
-                        typing.wrappedValue = false
-                    } label: {
-                        Image(systemName: "keyboard.chevron.compact.down")
-                            .foregroundStyle(Color.subtext).frame(width: 44, height: 44)
-                    }.accessibilityLabel("收起键盘")
-                }
-                if canSend {
-                    SendButton(send: send)
-                        .transition(
-                            reduceMotion
-                                ? AnyTransition.identity : AnyTransition.scale(scale: 0.84).combined(with: .opacity))
-                }
-            }
+            actions
         }
     }
 
