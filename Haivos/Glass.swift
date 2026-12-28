@@ -24,90 +24,34 @@ extension Color {
     static let mist = adaptive(0xf1f1f5, 0x24252b)
     static let inset = adaptive(0xececf2, 0x303139)
     static let line = adaptive(0xdedee5, 0x414249)
-    static let canvas = adaptive(0xe5e7ef, 0x141519)
+    static let canvas = adaptive(0xf8f9fb, 0x16171b)
+    static let canvasEdge = adaptive(0xeef1f7, 0x1d2027)
     static let sheetSurface = adaptive(0xffffff, 0x282930)
     static let silver = adaptive(0x98abce, 0x536c92)
     static let pearl = adaptive(0xf5dfe4, 0x503e4c)
 }
 
-/// Light from the upper right picks up the two planes of the app icon.
-/// The reading surface keeps both highlights outside the column of text.
+/// Reading surfaces stay flat. Keep the workspace tint near the navigation bars.
 struct GlassCanvas: View {
     enum Context { case workspace, welcome, reading }
     var context: Context = .workspace
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        ZStack {
-            if context == .reading { Color.paper } else { Color.canvas }
-            if !solid && contrast != .increased {
-                GeometryReader { proxy in
-                    let span = min(max(proxy.size.width, 390), 860)
-                    let dark = scheme == .dark
-                    let reading = context == .reading
-                    let welcome = context == .welcome
-                    ZStack {
-                        if welcome {
-                            Image("LaunchBackdrop").resizable()
-                        } else {
-                            RadialGradient(
-                                colors: [.silver, .silver.opacity(0)], center: UnitPoint(x: 0.92, y: -0.08),
-                                startRadius: 0, endRadius: span * (reading ? 0.73 : 1.29))
-                            RadialGradient(
-                                colors: [.pearl, .pearl.opacity(0)], center: UnitPoint(x: -0.08, y: 0.19),
-                                startRadius: 0, endRadius: span * 0.89)
-                            RadialGradient(
-                                colors: [.silver.opacity(0.84), .silver.opacity(0)],
-                                center: UnitPoint(x: 0.14, y: 1.16),
-                                startRadius: 0, endRadius: span * (reading ? 0.72 : 1.1))
-                            if reading {
-                                // Anchor the reflection to the keyboard safe area, away from the transcript.
-                                RadialGradient(
-                                    colors: [Color.silver.opacity(0.48), .clear],
-                                    center: UnitPoint(x: 0.78, y: 1.04), startRadius: 0, endRadius: span * 0.48)
-                            } else {
-                                // A stationary reflection crosses the scrolling surfaces. The
-                                // system lens refracts it independently at each card edge.
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .clear, location: 0.22),
-                                        .init(color: Color.white.opacity(dark ? 0.095 : 0.37), location: 0.39),
-                                        .init(color: Color.silver.opacity(0.25), location: 0.54),
-                                        .init(color: Color.silver.opacity(0.06), location: 0.67),
-                                        .init(color: Color.pearl.opacity(0.65), location: 0.90),
-                                    ], startPoint: .topLeading, endPoint: .bottomTrailing)
-                                RadialGradient(
-                                    colors: [Color.slate.opacity(dark ? 0.10 : 0.21), .clear],
-                                    center: UnitPoint(x: 1.12, y: 0.54), startRadius: 0, endRadius: span * 0.83)
-                                RadialGradient(
-                                    colors: [Color.white.opacity(dark ? 0.086 : 0.62), .clear],
-                                    center: UnitPoint(x: 0.03, y: 0.66), startRadius: 0, endRadius: span * 0.49)
-                            }
-                        }
-                        if !reading {
-                            // A single broad reflection, clipped to the canvas even on an iPad.
-                            RoundedRectangle(cornerRadius: span * 0.24, style: .continuous)
-                                .fill(
-                                    LinearGradient(
-                                        colors: [.white.opacity(dark ? (welcome ? 0.13 : 0.10) : 0.32), .clear],
-                                        startPoint: .topLeading, endPoint: .bottomTrailing)
-                                )
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: span * 0.24, style: .continuous)
-                                        .strokeBorder(
-                                            LinearGradient(
-                                                colors: [.white.opacity(dark ? 0.16 : 0.26), .clear, .clear],
-                                                startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
-                                }
-                                .frame(width: span * 1.26, height: span * 1.26)
-                                .rotationEffect(.degrees(-30))
-                                .position(x: proxy.size.width * 0.8, y: proxy.size.height * (welcome ? 0.76 : 0.63))
-                        }
-                    }
-                    .opacity(reading ? (dark ? 0.50 : 0.62) : 1)
-                }.clipped()
+        Group {
+            if context == .reading || solid || contrast == .increased {
+                Color.paper
+            } else if context == .welcome {
+                Color.canvas.overlay { Image("LaunchBackdrop").resizable().opacity(0.22) }
+            } else {
+                LinearGradient(
+                    stops: [
+                        .init(color: .canvasEdge, location: 0),
+                        .init(color: .canvas, location: 0.22),
+                        .init(color: .canvas, location: 0.84),
+                        .init(color: .canvasEdge, location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
