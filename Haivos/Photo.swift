@@ -3,6 +3,18 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Photo {
+    static func avatar(_ data: Data) async throws -> UIImage {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 256,
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { throw Failure("无法读取头像。") }
+        return UIImage(cgImage: image)
+    }
+
     // Downsample camera originals before decoding, and discard location metadata.
     static func prepare(_ data: Data) async throws -> Data {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { throw Failure("无法读取图片。") }

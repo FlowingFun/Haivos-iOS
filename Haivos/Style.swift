@@ -130,13 +130,18 @@ struct FeatureRow: View {
     }
 }
 
-struct Monogram: View {
-    let user: String
+struct AccountAvatar: View {
+    @Environment(Session.self) private var session
     var size: CGFloat
     var body: some View {
-        Text(String(user.prefix(1)).uppercased()).font(.system(size: size * 0.43, weight: .semibold, design: .rounded))
-            .foregroundStyle(Color.paper).frame(width: size, height: size)
-            .background(Color.ink, in: Circle()).accessibilityHidden(true)
+        if let image = session.profile.avatar {
+            Image(uiImage: image).resizable().scaledToFill()
+                .frame(width: size, height: size).clipShape(Circle()).accessibilityHidden(true)
+        } else {
+            Text(String(session.displayName.prefix(1)).uppercased()).font(.system(size: size * 0.43, weight: .semibold, design: .rounded))
+                .foregroundStyle(Color.paper).frame(width: size, height: size)
+                .background(Color.ink, in: Circle()).accessibilityHidden(true)
+        }
     }
 }
 

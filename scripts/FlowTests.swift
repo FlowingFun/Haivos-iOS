@@ -13,6 +13,28 @@ import Foundation
 @main struct FlowTests {
     @MainActor static func main() async throws {
         let origin = try Account.address("example.invalid")
+        let profile = AccountProfile<String>()
+        var profileAPI = Service(origin)
+        profileAPI.sample = { _ in JSON(["display_name": "小林", "avatar_url": "/avatar?v=1"]) }
+        try await profile.refresh(api: profileAPI) { route in
+            precondition(route == "/haivos/profile/avatar?v=1")
+            return "first"
+        }
+        precondition(profile.name == "小林" && profile.avatar == "first")
+        try await profile.refresh(api: profileAPI) { _ in fatalError("Unchanged avatar downloaded twice") }
+        profileAPI.sample = { _ in JSON(["display_name": "小林", "avatar_url": "https://example.invalid/a?v=2"]) }
+        try await profile.refresh(api: profileAPI) { route in
+            precondition(route == "/haivos/profile/avatar?v=2")
+            profile.uploaded("new", url: "/avatar?v=3")
+            return "stale"
+        }
+        profile.rename("阿林")
+        precondition(profile.avatar == "new" && profile.name == "阿林")
+        let otherProfile = AccountProfile<String>()
+        precondition(otherProfile.avatar == nil && otherProfile.name.isEmpty)
+        profileAPI.sample = { _ in JSON(["display_name": "阿林"]) }
+        try await profile.refresh(api: profileAPI) { _ in fatalError("No avatar expected") }
+        precondition(profile.avatar == nil)
         var pins = RoomPins()
         let rooms = (1...20).map { JSON(["id": String($0)]) }
         pins.toggle("14")

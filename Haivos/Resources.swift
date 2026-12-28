@@ -7,24 +7,17 @@ struct ProfilePage: View {
     @State private var name = ""
     @State private var error = ""
     @State private var original = ""
-    @State private var image: UIImage?
     @State private var photo: PhotosPickerItem?
     @State private var busy = false
     @State private var days = 30
     @State private var usage = JSON()
     @State private var usageError = ""
     var body: some View {
-        let fallbackName = session.account?.user ?? "我"
         GlassForm {
             Section {
                 PhotosPicker(selection: $photo, matching: .images) {
                     HStack {
-                        if let image {
-                            Image(uiImage: image).resizable().scaledToFill().frame(width: 56, height: 56).clipShape(
-                                Circle())
-                        } else {
-                            Monogram(user: fallbackName, size: 56)
-                        }
+                        AccountAvatar(size: 56)
                         Text("更换头像").font(.headline).foregroundStyle(Color.graphite)
                     }
                 }
@@ -82,22 +75,28 @@ struct ProfilePage: View {
             photo = nil
         }
         let api = session.api
+        let profile = session.profile
         do {
             if upload {
                 guard let data = try await photo?.loadTransferable(type: Data.self) else { throw Failure("请重新选择图片。") }
                 let jpeg = try await Photo.prepare(data)
-                try await api.call(
+                let picture = try await Photo.avatar(jpeg)
+                guard profile === session.profile else { return }
+                let result = try await api.call(
                     "/haivos/profile/avatar", ["mime_type": "image/jpeg", "data_base64": jpeg.base64EncodedString()],
                     method: "PUT")
-                image = UIImage(data: jpeg)
-            } else {
-                let result = try await api.call(
-                    "/haivos/profile", save ? ["display_name": name.trimmed] : nil, method: save ? "PUT" : "GET")
-                original = result.display_name.string
+                profile.uploaded(picture, url: result.avatar_url.string)
+            } else if save {
+                let result = try await api.call("/haivos/profile", ["display_name": name.trimmed], method: "PUT")
+                profile.rename(result.display_name.string.or(name.trimmed))
+                original = profile.name
                 name = original
-                if !save && !result.avatar_url.missing {
-                    image = UIImage(data: try await api.download(api.request("/haivos/profile/avatar")))
+            } else {
+                defer {
+                    original = profile.name
+                    name = original
                 }
+                try await session.refreshProfile()
             }
             error = ""
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }

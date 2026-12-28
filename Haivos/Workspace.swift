@@ -236,11 +236,11 @@ struct Home: View {
                 NavigationLink {
                     Preferences()
                 } label: {
-                    Monogram(user: session.account?.user ?? "我", size: 36).padding(4)
+                    AccountAvatar(size: 36).padding(4)
                 }.buttonStyle(GlassTile(radius: 22)).accessibilityLabel("设置")
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text(greeting + (session.account.map { "，" + String($0.user.prefix(12)) } ?? ""))
+                Text(greeting + "，" + String(session.displayName.prefix(12)))
                     .font(.largeTitle.weight(.semibold)).tracking(-0.7).foregroundStyle(Color.ink).lineLimit(2)
                 let today = Date.now
                 HStack(spacing: 8) {

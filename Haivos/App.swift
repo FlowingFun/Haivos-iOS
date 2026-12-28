@@ -40,6 +40,17 @@ private enum Vault {
 final class Session {
     let deployment: URL?
     var account: Account?
+    private(set) var profile = AccountProfile<UIImage>()
+    var displayName: String { profile.name.trimmed.or(account?.user ?? "我") }
+
+    func refreshProfile() async throws {
+        let service = api
+        try await profile.refresh(api: service) { route in
+            let bytes = try await service.download(service.request(route))
+            return try await Photo.avatar(bytes)
+        }
+    }
+
     private(set) var pins = RoomPins()
     private var pinsKey: String? {
         guard let account else { return nil }
@@ -86,6 +97,7 @@ final class Session {
         if let next, !next.matches(deployment) { throw Failure("请使用当前版本重新登录。") }
         try Vault.save(next)
         history.clear()
+        profile = AccountProfile<UIImage>()
         account = next
         restorePins()
     }
@@ -135,6 +147,8 @@ struct HaivosApp: App {
                 guard phase == .active else { return }
                 do {
                     try await session.api.call("/account/session")
+                    guard !Task.isCancelled, session.account?.token == user.token else { return }
+                    try? await session.refreshProfile()
                 } catch let failure as Failure where failure.status == 401 {
                     if !Task.isCancelled && session.account?.token == user.token { try? session.set(nil) }
                 } catch { /* Keep the account during transient outages. */  }
@@ -227,9 +241,9 @@ struct Preferences: View {
                     ProfilePage()
                 } label: {
                     HStack(spacing: 16) {
-                        Monogram(user: session.account?.user ?? "我", size: 58)
+                        AccountAvatar(size: 58)
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(session.account?.user ?? "个人账号").font(.title3.bold())
+                            Text(session.displayName).font(.title3.bold())
                             Text("个人资料与用量").foregroundStyle(Color.subtext).font(.subheadline)
                         }
                     }.padding(.vertical, 14)
