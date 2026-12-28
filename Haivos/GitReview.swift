@@ -12,7 +12,7 @@ struct GitChanges: View {
     var body: some View {
         RemoteList(path: root + "/changes", revision: revision) { changes in
             if !error.isEmpty { Notice(error) }
-            if busy { ProgressView() }
+            if busy { ProgressView().frame(maxWidth: .infinity) }
             Section {
                 FeatureRow(
                     title: changes.branch.string.or(String(changes.head.string.prefix(10))),
@@ -195,7 +195,7 @@ private struct ReviewBody: View {
                 } else if loaded {
                     Text("改动较大，请切换到原文件或修改后查看全文。").foregroundStyle(Color.subtext)
                 } else {
-                    ProgressView()
+                    ProgressView().frame(maxWidth: .infinity)
                 }
             } else {
                 Text(verbatim: mode == 1 ? old : new).reading(code: true).textSelection(.enabled)

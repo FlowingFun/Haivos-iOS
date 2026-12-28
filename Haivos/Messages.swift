@@ -326,7 +326,7 @@ struct Attachment: View {
             } else if failure {
                 Button("重新加载图片") { retry += 1 }
             } else {
-                ProgressView()
+                ProgressView().frame(maxWidth: .infinity)
             }
         }.task(id: retry) {
             failure = false
@@ -375,7 +375,7 @@ struct FileLink: View {
                     } catch { self.error = error.localizedDescription }
                 }
             }.disabled(busy)
-            if busy { ProgressView() }
+            if busy { ProgressView().frame(maxWidth: .infinity) }
             if !error.isEmpty { Notice(error) }
         }.quickLookPreview($url).onChange(of: url) {
             if url == nil, let directory { try? FileManager.default.removeItem(at: directory) }
@@ -516,7 +516,7 @@ struct ConversationDocument: View {
         VStack(alignment: .leading) {
             Button(file.label.string.or("查看附件"), systemImage: "doc") { open() }
                 .glassButton().disabled(busy)
-            if busy { ProgressView() }
+            if busy { ProgressView().frame(maxWidth: .infinity) }
             Notice(error)
         }.quickLookPreview($preview).onChange(of: preview) {
             if preview == nil, let folder { try? FileManager.default.removeItem(at: folder) }

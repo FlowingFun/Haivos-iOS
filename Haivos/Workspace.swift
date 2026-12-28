@@ -17,6 +17,7 @@ struct Home: View {
     var active: Int { index.running.count }
     var body: some View {
         dashboard.scrollDismissesKeyboard(.interactively)
+            .overlay { if loading && projects.isEmpty && index.recent(session.pins).isEmpty { PageLoading() } }
             .background { GlassCanvas() }
             .safeAreaInset(edge: .bottom, spacing: 0) { dock }
             .refreshable { await load() }
@@ -41,7 +42,7 @@ struct Home: View {
                         do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
                         compose.draft.text = Gallery.question
                         submit()
-                        Gallery.settled = true
+                        if page != "flowDone" { Gallery.settled = true }
                     } else if ["picker", "pickerDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         try? await Task.sleep(for: .milliseconds(800))
                         options = true
@@ -77,7 +78,6 @@ struct Home: View {
                 hero
                 VStack(alignment: .leading, spacing: 0) {
                     if !error.isEmpty { Notice(error).padding(.top) }
-                    if loading { ProgressView().padding().frame(maxWidth: .infinity) }
                     if !loading || !projects.isEmpty { projectShelf }
                     recent
                 }.padding(.horizontal, 21).padding(.bottom, 26).frame(maxWidth: 790)
@@ -407,7 +407,7 @@ struct Directory: View {
     var projectTitle: String { updatedName.or(title) }
     var channel: Channel { device.isEmpty ? .cloud : .computer(device) }
     var body: some View {
-        GlassList {
+        GlassList(loading: loading && rows.isEmpty) {
             if !error.isEmpty {
                 Notice(error)
                 Button("重新加载", systemImage: "arrow.clockwise") { Task { await load() } }
@@ -428,7 +428,6 @@ struct Directory: View {
                     Label("分支与工作树", systemImage: "arrow.triangle.branch")
                 }
             }
-            if loading { ProgressView() }
             let results = rows.filter {
                 (project.isEmpty || $0.project_id.string == project)
                     && (term.isEmpty
@@ -571,9 +570,8 @@ struct Projects: View {
     @State private var query = ""
     @State private var busy = false
     var body: some View {
-        GlassList {
+        GlassList(loading: busy && rows.isEmpty) {
             if !error.isEmpty { Notice(error) }
-            if busy { ProgressView() }
             Section {
                 ForEach(rows.filter { query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query) }) {
                     row in
@@ -666,7 +664,7 @@ private struct MessageHits: View {
             if query.unicodeScalars.count > 200 {
                 Text("全文搜索最多支持 200 个字符。").foregroundStyle(Color.subtext)
             } else if last != query {
-                ProgressView()
+                ProgressView().frame(maxWidth: .infinity)
             } else if !error.isEmpty {
                 Notice(error)
             } else {

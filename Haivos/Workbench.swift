@@ -79,7 +79,7 @@ private struct Mission: View {
                     Button("标记为完成", systemImage: "checkmark.circle") { complete = goal }
                 }.disabled(busy)
             }
-            if busy { ProgressView() }
+            if busy { ProgressView().frame(maxWidth: .infinity) }
         }.navigationTitle("执行目标")
             .confirmationDialog(
                 "确认完成目标并结束后续执行？", isPresented: .init(get: { complete != nil }, set: { if !$0 { complete = nil } }),

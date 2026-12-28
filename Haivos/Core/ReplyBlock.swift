@@ -120,6 +120,17 @@ struct StreamingReply {
     func paragraph(_ index: Int) -> String {
         if index < sections.count { return sections[index] }
         if plainTail && tail.last?.isNewline == true { return String(tail.dropLast()) }
+        // Finish just the opening bold span for display. Keep the wire text
+        // unchanged so a later closing marker, copy or replay stays exact.
+        if tail.hasPrefix("**"), !tail.hasPrefix("***"), !tail.contains("\n") {
+            let rest = tail.dropFirst(2)
+            if rest.isEmpty { return "" }
+            if !rest.contains("**"), rest.first?.isWhitespace == false {
+                let core = rest.last == "*" ? rest.dropLast() : rest
+                let value = String(core).trimmingCharacters(in: .whitespaces)
+                if !value.isEmpty { return "**" + value + "**" + String(core.dropFirst(value.count)) }
+            }
+        }
         return tail
     }
 

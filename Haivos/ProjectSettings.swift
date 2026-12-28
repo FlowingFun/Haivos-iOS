@@ -17,9 +17,9 @@ struct ProjectSettings: View {
 
     var body: some View {
         NavigationStack {
-            GlassForm {
+            GlassForm(loading: busy && initial == nil) {
                 if !error.isEmpty { Notice(error) }
-                if busy { ProgressView() }
+                if busy && initial != nil { ProgressView().frame(maxWidth: .infinity) }
                 if let initial {
                     Section("基本信息") {
                         TextField("项目名称", text: $name).followedByInput()
@@ -157,7 +157,7 @@ struct ProjectBranches: View {
     var body: some View {
         RemoteList(path: path + "/branches", revision: revision) { data in
             if !error.isEmpty { Notice(error) }
-            if busy { ProgressView() }
+            if busy { ProgressView().frame(maxWidth: .infinity) }
             if !data.is_git.flag {
                 StatePanel(title: "这个项目没有 Git 仓库", detail: "", symbol: "arrow.triangle.branch")
             } else {

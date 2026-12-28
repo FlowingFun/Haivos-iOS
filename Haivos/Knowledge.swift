@@ -15,7 +15,7 @@ struct KnowledgeCare: View {
     var body: some View {
         RemoteList(path: root + "/runs", revision: revision) { response in
             if !error.isEmpty { Notice(error) }
-            if busy { ProgressView() }
+            if busy { ProgressView().frame(maxWidth: .infinity) }
             if !record.isEmpty { NavigationLink("查看本次执行") { ExecutionTranscript(id: record) } }
             let running = response.runs.items.contains { $0.status.string == "running" }
             if running { Label("正在整理，请下拉刷新进展", systemImage: "clock") }

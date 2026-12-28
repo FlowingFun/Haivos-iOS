@@ -108,6 +108,10 @@ struct Chat: View {
             }
             .onChange(of: model.draft.quotation) { if !model.sending { model.save() } }
             #if DEBUG
+                .onChange(of: model.timeline.revision) {
+                    if ProcessInfo.processInfo.environment["GALLERY"] == "flowDone",
+                       model.run.isEmpty, model.timeline.rows.last?.id == "a" { Gallery.settled = true }
+                }
                 .task(id: model.loading) {
                     guard !model.loading else { return }
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
@@ -173,7 +177,7 @@ struct Chat: View {
                     }
                 }
             }
-            if !model.run.isEmpty && (model.room.channel != .cloud || model.selectedAgent) {
+            if model.executing && (model.room.channel != .cloud || model.selectedAgent) {
                 HStack {
                     ThinkingDots()
                     Text((model.live?.requests.isEmpty ?? true) && model.requests.isEmpty ? "执行中" : "等待你确认").font(
@@ -199,7 +203,6 @@ struct Chat: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
                     if locating { Text("正在定位消息…").font(.footnote).foregroundStyle(Color.subtext) }
-                    if model.loading { ProgressView().frame(maxWidth: .infinity) }
                     if !model.before.isEmpty {
                         Button {
                             follow = false
@@ -257,6 +260,7 @@ struct Chat: View {
                         if next.nearStart && !next.atEnd && !follow { prefetchHistory() }
                     }
             }
+                .overlay { if model.loading && model.timeline.rows.isEmpty && model.submission == nil { PageLoading() } }
                 .onChange(of: model.timeline.revision) {
                     guard let anchor = readingPosition.pending else { return }
                     readingPosition.pending = nil
@@ -616,9 +620,9 @@ private struct ConversationSearch: View {
 
     var body: some View {
         NavigationStack {
-            GlassList {
+            GlassList(loading: busy || model.fetching) {
                 if busy || model.fetching {
-                    ProgressView().frame(maxWidth: .infinity).coverRow()
+                    EmptyView()
                 } else if query.trimmed.isEmpty {
                     StatePanel(title: "输入关键词", detail: "查找已加载的消息，点按结果回到原文。", symbol: "text.magnifyingglass")
                 } else if results.isEmpty {
@@ -703,7 +707,7 @@ struct Composer: View {
     }
     private var prompt: String {
         if model.draft.quotation != nil { return "接着问…" }
-        if !model.run.isEmpty { return "补充说明…" }
+        if model.executing { return "补充说明…" }
         if !model.draft.reply.isEmpty { return "补充所需的信息…" }
         switch model.room.channel {
         case .havi: return "给 Havi 发消息"
@@ -834,11 +838,11 @@ struct Composer: View {
     // The trailing slot never disappears or changes width. A follow-up can
     // be queued to its left without moving the stop target under the finger.
     @ViewBuilder private var actions: some View {
-        if !model.run.isEmpty && canSend {
+        if model.executing && canSend {
             SendButton(send: send).accessibilityLabel("发送补充消息")
         }
         Group {
-            if model.run.isEmpty {
+            if !model.executing {
                 SendButton(send: send).disabled(!canSend)
             } else {
                 StopButton(model: model)

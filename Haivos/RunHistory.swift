@@ -57,7 +57,7 @@ struct RunDetails: View {
 
     var body: some View {
         RemoteList(path: path, revision: revision) { run in
-            if busy { ProgressView() }
+            if busy { ProgressView().frame(maxWidth: .infinity) }
             if !error.isEmpty { Notice(error) }
             Section {
                 HStack {

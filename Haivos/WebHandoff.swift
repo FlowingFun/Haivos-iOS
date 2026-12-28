@@ -61,7 +61,7 @@ struct WebHandoff: View {
                         }
                     } else {
                         Spacer()
-                        if busy { ProgressView("正在获取网页") }
+                        if busy { PageLoading() }
                         Spacer()
                     }
                     if !error.isEmpty {

@@ -16,7 +16,7 @@ struct MemoryList: View {
     @State private var version = 0
     private var suffix: String { scope.isEmpty ? "" : "?project_id=" + scope.escaped }
     var body: some View {
-        GlassList {
+        GlassList(loading: data.missing && error.isEmpty) {
             if !havi {
                 Picker("范围", selection: $scope) {
                     Text("用户记忆").tag("")
@@ -38,7 +38,6 @@ struct MemoryList: View {
                 ).disabled(busy)
             }
             if !error.isEmpty { Notice(error) }
-            if data.missing && error.isEmpty { ProgressView() }
             let rows = (havi ? data.items : data.itemsFromPage).filter { row in
                 let info = havi ? row.spec : row
                 return query.isEmpty

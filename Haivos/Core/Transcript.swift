@@ -519,3 +519,21 @@ struct TranscriptViewport: Equatable, Sendable {
         extent = Int((content - height).rounded())
     }
 }
+
+
+// Group each device snapshot once. Preserve orphaned rooms when projects fail to load.
+struct ComputerRooms {
+    let byProject: [String: [JSON]]
+    let recent: [JSON]
+
+    init(projects: [JSON], rooms: [JSON]) {
+        let ids = Set(projects.map(\.id))
+        let ordered = rooms.filter { $0.run_active.flag } + rooms.filter { !$0.run_active.flag }
+        var groups = Dictionary(grouping: ordered) { room in
+            let id = room.project_id.string
+            return ids.contains(id) ? id : ""
+        }
+        recent = groups.removeValue(forKey: "") ?? []
+        byProject = groups
+    }
+}

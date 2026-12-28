@@ -75,8 +75,13 @@ final class ChatModel {
     // Receipt cursors and phase metadata can advance without invalidating the transcript.
     private var received: LiveRun?
     var live: LiveRun? {
-        didSet { received = live }
+        didSet {
+            received = live
+            if oldValue?.finished != live?.finished { terminal = live?.finished == true }
+        }
     }
+    private var terminal = false
+    var executing: Bool { !run.isEmpty && !terminal }
     var run = ""
     var selectedAgent = false
     var steerable = false

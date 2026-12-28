@@ -35,7 +35,7 @@ struct ProfilePage: View {
                 if !usageError.isEmpty {
                     Notice(usageError)
                 } else if usage.missing {
-                    ProgressView()
+                    ProgressView().frame(maxWidth: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("\(usage.total_tokens.number.formatted()) Token").font(.title2.bold()).monospacedDigit()

@@ -17,9 +17,8 @@ struct HaviHub: View {
     @State private var paged = false
     @Environment(\.scenePhase) var phase
     var body: some View {
-        GlassList {
+        GlassList(loading: boot.missing && error.isEmpty) {
             if !error.isEmpty { Notice(error) }
-            if boot.missing && error.isEmpty { ProgressView() }
             greeting
             let pending = boot.attention.items.filter { $0.status.string == "pending" && $0.kind.string != "memory" }
             if !pending.isEmpty {
@@ -249,9 +248,8 @@ struct Inventory: View {
     @State private var compose = false
     @State private var next = ""
     var body: some View {
-        GlassList {
+        GlassList(loading: loading) {
             if !error.isEmpty { Notice(error) }
-            if loading { ProgressView() }
             if mode == .books {
                 NavigationLink {
                     Chat(room: Room(channel: .workbook))
@@ -497,7 +495,7 @@ struct ResultPage: View {
     @State private var busy = false
     @State private var info = ""
     var body: some View {
-        GlassList {
+        GlassList(loading: result.missing && content.isEmpty && error.isEmpty) {
             if !error.isEmpty { Notice(error) }
             if book {
                 if !result.file.id.isEmpty {
@@ -526,8 +524,6 @@ struct ResultPage: View {
                         if !info.isEmpty { Text(info) }
                     }
                 }
-            } else if error.isEmpty {
-                ProgressView()
             }
         }.navigationTitle(title).task {
             do {

@@ -17,7 +17,7 @@ struct SourceTree: View {
             } else if query.trimmed.count > 256 {
                 StatePanel(title: "搜索词过长", detail: "请缩短到 256 个字符以内。")
             } else if query.trimmed != settled {
-                ProgressView()
+                PageLoading()
             } else {
                 RemoteList(
                     path: root + "/search?mode=" + mode + "&case_sensitive=" + String(sensitive) + "&query="
@@ -123,8 +123,8 @@ private struct SourceViewer: View {
                 Button("重新读取") { Task { await load() } }.padding(.horizontal)
                 Button("系统预览", systemImage: "eye") { Task { await openMedia() } }.padding(.horizontal)
             }
-            if busy { ProgressView().frame(maxWidth: .infinity) }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .overlay { if busy { PageLoading() } }
             .navigationTitle(filename).navigationBarTitleDisplayMode(.inline)
             .navigationBarBackButtonHidden(editor)
             .toolbar {

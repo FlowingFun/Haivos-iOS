@@ -107,6 +107,12 @@ import Foundation
         precondition(live.sequence == 8 && live.visibleSequence == 6)
         live.apply(frame(9, "agent_done", [:]))
         precondition(live.finished && live.visibleSequence == 9)
+        let grouped = ComputerRooms(projects: [JSON(["id": "p"])], rooms: [
+            JSON(["id": "a", "project_id": "p"]), JSON(["id": "b", "project_id": "unknown"]),
+            JSON(["id": "c", "project_id": "p", "run_active": true] as Fields), JSON(["id": "d"])
+        ])
+        precondition(grouped.byProject["p"]?.map(\.id) == ["c", "a"])
+        precondition(grouped.recent.map(\.id) == ["b", "d"])
         var timeline = Timeline()
         timeline.replace([Line(id: "2", text: "旧版本"), Line(id: "3", text: "末尾")])
         timeline.prepend([Line(id: "1", text: "历史"), Line(id: "2", text: "分页重复")])

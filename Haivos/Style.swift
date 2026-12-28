@@ -43,18 +43,30 @@ private struct GroupSurface: View {
     }
 }
 
+struct PageLoading: View {
+    var body: some View {
+        ProgressView().tint(Color.subtext).accessibilityLabel("正在加载")
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .allowsHitTesting(false)
+    }
+}
+
 struct GlassList<Rows: View>: View {
+    var loading = false
     @ViewBuilder var rows: () -> Rows
     var body: some View {
         List {
             rows().listRowBackground(Color.clear).listRowSeparator(.hidden).listSectionSeparator(.hidden)
         }
         .listStyle(.grouped)
+        .opacity(loading ? 0 : 1).allowsHitTesting(!loading).accessibilityHidden(loading)
         .workspacePage()
+        .overlay { if loading { PageLoading() } }
     }
 }
 
 struct GlassForm<Rows: View>: View {
+    var loading = false
     @ViewBuilder var rows: () -> Rows
     var body: some View {
         Form {
@@ -62,7 +74,9 @@ struct GlassForm<Rows: View>: View {
                 .listRowSeparator(.hidden)
                 .listSectionSeparator(.hidden)
         }
+        .opacity(loading ? 0 : 1).allowsHitTesting(!loading).accessibilityHidden(loading)
         .workspacePage()
+        .overlay { if loading { PageLoading() } }
     }
 }
 
@@ -328,15 +342,13 @@ struct RemoteList<Rows: View>: View {
     @State private var loadedPath = ""
     @State private var generation = 0
     var body: some View {
-        GlassList {
+        GlassList(loading: (response == nil || loadedPath != path) && error.isEmpty) {
             if !error.isEmpty {
                 Notice(error)
                 Button("重新加载") { Task { await fetch() } }
             }
             if let response, loadedPath == path {
                 rows(response)
-            } else if error.isEmpty {
-                ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
             }
         }.task(id: path + "#\(revision)") { await fetch() }.refreshable { await fetch() }
     }

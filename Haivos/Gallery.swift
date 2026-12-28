@@ -18,7 +18,7 @@
             switch page {
             case "activity", "activityOpen", "activityOpenDark", "activityDark":
                 DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"]))
-            case "computer", "computerDark": Devices()
+            case "computer", "computerDark", "computerOpen", "computerLoading": Devices()
             case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
             case "reading", "personalization", "personalizationDark": Preferences()
             case "memories", "memoriesDark", "haviMemories": PersonalizationSettings()
@@ -51,7 +51,7 @@
                             source: "这周有两项优先任务。\n\n周三前，确认离线状态下的草稿恢复。\n\n周五前，完成文件预览验收。", canQuote: true,
                             quote: .constant(""))
                     case "reading": PushedPreview(page: page) { ReadingSettings() }
-                    case "computer", "computerDark":
+                    case "computer", "computerDark", "computerOpen", "computerLoading":
                         PushedPreview(page: page) { DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"])) }
                     case "activity", "activityOpen", "activityOpenDark", "activityDark":
                         PushedPreview(page: page) {
@@ -91,6 +91,7 @@
                     api.sampleRelay = { operation in
                         switch operation {
                         case "projects", "conversations", "models": return try Self.sample("/haivos/" + operation)
+                        case "project-branches": return JSON(["is_git": false])
                         case "snapshot": return try Self.sample("/bootstrap?preview")
                         case "queue": return try Self.sample("/preview/queue")
                         default: throw Failure("无示例数据")
@@ -144,7 +145,7 @@
                 }
                 return try sample(path)
             }
-            api.sampleDelay = page == "flowStart" ? 15000 : (page == "flowStream" ? 70 : 4)
+            api.sampleDelay = page == "flowStart" ? 15000 : (page == "flowStream" ? 70 : 0)
             api.sampleRun = { _ in
                 let tokens = Array(answer)
                 let events = (0...tokens.count).map { index -> JSON in

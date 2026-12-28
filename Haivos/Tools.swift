@@ -111,7 +111,7 @@ struct Devices: View {
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
-        GlassList {
+        GlassList(loading: busy && rows.isEmpty) {
             if waiting {
                 Label("请在电脑上确认连接，然后下拉刷新。", systemImage: "clock")
                     .font(.callout).foregroundStyle(Color.subtext).coverRow()
@@ -120,9 +120,7 @@ struct Devices: View {
                 Notice(error)
                 Button("重试", systemImage: "arrow.clockwise") { Task { await update() } }
             }
-            if busy && rows.isEmpty {
-                ProgressView().frame(maxWidth: .infinity).coverRow()
-            } else if loaded && rows.isEmpty && !waiting && error.isEmpty {
+            if !busy && loaded && rows.isEmpty && !waiting && error.isEmpty {
                 VStack(spacing: 18) {
                     StatePanel(title: "连接你的电脑", detail: "在手机上继续电脑里的会话和项目。", symbol: "desktopcomputer")
                     Button("连接电脑") { pairing = true }.glassButton(primary: true)
@@ -258,46 +256,48 @@ struct DeviceSpace: View {
     @State private var loadingRooms = true
     @Environment(\.scenePhase) private var phase
 
+    @State private var expanded = Set<String>()
+    @State private var limits = [String: Int]()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        GlassList {
+        let groups = ComputerRooms(projects: projects, rooms: rooms)
+        return GlassList(loading: loadingRooms && rooms.isEmpty && projects.isEmpty) {
             if !error.isEmpty { Notice(error) }
+            if !roomError.isEmpty {
+                Notice(roomError)
+                Button("重新加载会话") { Task { await loadRooms() } }
+            }
             Section {
-                if !roomError.isEmpty {
-                    Notice(roomError)
-                    Button("重新加载会话") { Task { await loadRooms() } }
-                } else if loadingRooms && rooms.isEmpty {
-                    ProgressView().frame(maxWidth: .infinity)
-                } else if rooms.isEmpty {
-                    Text("还没有会话，点右上角新建。").foregroundStyle(Color.subtext)
+                ForEach(projects) { project in
+                    projectRows(project, items: groups.byProject[project.id] ?? [])
                 }
-                ForEach(rooms.prefix(6)) { item in
-                    NavigationLink {
-                        Chat(room: Room(channel: .computer(device.id), id: item.id, title: item.title.string,
-                                        context: device.name.string))
-                    } label: {
-                        RoomRow(item: item, detail: item.project_name.string)
-                    }
+                if projects.isEmpty && !busy {
+                    Button("新建项目", systemImage: "plus") { create = true }.font(.callout)
                 }
-                NavigationLink("全部会话") { Directory(title: device.name.string, device: device.id) }
-            } header: { Text("最近会话") }
-            Section("项目") {
-                ForEach(projects) { item in
-                    NavigationLink {
-                        Directory(project: item.id, title: item.name.string, device: device.id)
-                    } label: {
-                        Label(item.name.string, systemImage: "folder")
+            } header: {
+                HStack {
+                    sectionTitle("项目")
+                    Spacer()
+                    if !projects.isEmpty {
+                        Button { create = true } label: {
+                            Image(systemName: "folder.badge.plus").font(.body).frame(width: 44, height: 44)
+                        }.disabled(busy).accessibilityLabel("新建项目")
                     }
-                    .swipeActions { Button("新建会话") { Task { await load(conversation: item.id) } }.tint(.brand) }
-                    .contextMenu {
-                        Button("在项目中新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: item.id) } }
+                }.textCase(nil)
+            }
+            if !groups.recent.isEmpty || (!loadingRooms && roomError.isEmpty && rooms.isEmpty) {
+                Section {
+                    if groups.recent.isEmpty {
+                        Text("还没有会话，点右上角新建。").font(.callout).foregroundStyle(Color.subtext)
                     }
-                }
-                Button("新建项目", systemImage: "plus") { create = true }.disabled(busy)
+                    conversationRows(groups.recent, project: "")
+                } header: { sectionTitle("最近会话") }
             }
             Section {
                 NavigationLink("知识库") { Management(kind: .library, device: device.id) }
                 NavigationLink("定时任务") { Management(kind: .schedule, device: device.id) }
-            }
+            }.font(.callout)
         }.navigationTitle(device.name.string)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -320,10 +320,81 @@ struct DeviceSpace: View {
             }
     }
 
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title).font(.footnote.weight(.medium)).foregroundStyle(Color.subtext).textCase(nil)
+    }
+
+    @ViewBuilder private func projectRows(_ project: JSON, items: [JSON]) -> some View {
+        let open = expanded.contains(project.id)
+        Button {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                if open { expanded.remove(project.id) } else { expanded.insert(project.id) }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: open ? "folder.fill" : "folder").font(.body).frame(width: 24)
+                HStack(spacing: 6) {
+                    Text(project.name.string).font(.callout.weight(.medium)).lineLimit(2)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                        .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(Color.subtext)
+                }
+                Spacer(minLength: 0)
+                if !open && items.contains(where: { $0.run_active.flag }) {
+                    ProgressView().controlSize(.small).accessibilityLabel("有会话执行中")
+                }
+            }.foregroundStyle(Color.ink).frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(GlassPress()).coverRow().accessibilityValue(open ? "已展开" : "已收起")
+            .swipeActions { Button("新建会话") { Task { await load(conversation: project.id) } }.tint(.brand) }
+            .contextMenu {
+                Button("在项目中新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: project.id) } }
+            }
+        if open {
+            BranchPicker(device: device.id, project: project.id).padding(.leading, 36).coverRow()
+            conversationRows(items, project: project.id)
+            Button("新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: project.id) } }
+                .font(.subheadline).foregroundStyle(Color.subtext).disabled(busy)
+                .frame(minHeight: 44).padding(.leading, 36).coverRow()
+        }
+    }
+
+    @ViewBuilder private func conversationRows(_ items: [JSON], project: String) -> some View {
+        let limit = limits[project] ?? 12
+        ForEach(items.prefix(limit)) { item in
+            Button {
+                target = Room(channel: .computer(device.id), id: item.id, title: item.title.string,
+                              project: project, context: device.name.string)
+            } label: {
+                HStack(spacing: 8) {
+                    Text(item.title.string.or("新会话")).font(.callout).foregroundStyle(Color.ink).lineLimit(2)
+                    Spacer(minLength: 0)
+                    if item.run_active.flag {
+                        ProgressView().controlSize(.small).accessibilityLabel("执行中")
+                    } else if !item.shortDate.isEmpty {
+                        Text(item.shortDate).font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
+                    }
+                }.frame(minHeight: 44).padding(.leading, project.isEmpty ? 0 : 36).contentShape(Rectangle())
+            }.buttonStyle(GlassPress()).coverRow()
+        }
+        if items.count > limit {
+            Button("显示更多") { limits[project] = limit + 24 }
+                .font(.subheadline).foregroundStyle(Color.subtext)
+                .padding(.leading, project.isEmpty ? 0 : 36).frame(minHeight: 44).coverRow()
+        }
+    }
+
     private func refresh() async {
+        #if DEBUG
+            if ProcessInfo.processInfo.environment["GALLERY"] == "computerLoading" {
+                try? await Task.sleep(for: .seconds(30))
+                return
+            }
+        #endif
         async let recent: Void = loadRooms()
         await load()
         await recent
+        #if DEBUG
+            if ProcessInfo.processInfo.environment["GALLERY"] == "computerOpen" { expanded.insert("p") }
+        #endif
     }
 
     private func loadRooms() async {
@@ -332,7 +403,7 @@ struct DeviceSpace: View {
         do {
             let items = try await session.api.relay(device.id, "conversations").rows()
             try Task.checkCancellation()
-            rooms = items.filter { $0.run_active.flag } + items.filter { !$0.run_active.flag }
+            rooms = items
             roomError = ""
         } catch { if !Task.isCancelled { roomError = error.localizedDescription } }
     }
@@ -395,7 +466,7 @@ struct Management: View {
     @State private var loading = true
     var manager: Manager { Manager(api: session.api, device: device) }
     var body: some View {
-        GlassList {
+        GlassList(loading: loading && rows.isEmpty) {
             if !error.isEmpty { Notice(error) }
             if archived || rows.contains(where: { !$0.archived_at.missing }) {
                 Picker("状态", selection: $archived) {
@@ -403,7 +474,6 @@ struct Management: View {
                     Text("已归档").tag(true)
                 }.pickerStyle(.segmented).coverRow()
             }
-            if loading { ProgressView() }
             let visible = rows.filter {
                 $0.archived_at.missing != archived
                     && (query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query))
@@ -799,9 +869,8 @@ struct DocumentPage: View {
     var body: some View {
         ScrollView {
             if !error.isEmpty { Notice(error) }
-            if loading { ProgressView() }
             RichText(text).frame(maxWidth: 720, alignment: .leading).padding(22)
-        }.background { GlassCanvas(context: .reading) }.navigationBarTitleDisplayMode(.inline).navigationTitle(name)
+        }.overlay { if loading { PageLoading() } }.background { GlassCanvas(context: .reading) }.navigationBarTitleDisplayMode(.inline).navigationTitle(name)
             .toolbar {
                 ShareLink(item: text)
             }.task {

@@ -26,7 +26,7 @@ struct Reports: View {
     @State private var read = false
     @State private var busy = false
     var body: some View {
-        GlassList {
+        GlassList(loading: busy && updates.isEmpty) {
             Picker("会话", selection: $selected) {
                 Text("主会话").tag("")
                 ForEach(boot.conversations.items.filter { $0.kind.string == "topic" }) { row in
@@ -55,7 +55,7 @@ struct Reports: View {
                 }.padding(.vertical, 2)
             }
             if next > 0 { Button("更多进展") { Task { await load(next) } }.disabled(busy) }
-            if busy { ProgressView() }
+            if busy && !updates.isEmpty { ProgressView().frame(maxWidth: .infinity) }
             if !busy && updates.isEmpty && error.isEmpty {
                 StatePanel(title: "暂时没有进展", detail: "这个会话有新进展时会显示在这里。", symbol: "bell")
             }

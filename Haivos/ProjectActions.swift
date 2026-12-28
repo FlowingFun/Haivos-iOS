@@ -16,7 +16,7 @@ struct ImportRepository: View {
     let root = "/haivos/integrations/github"
     var body: some View {
         NavigationStack {
-            GlassList {
+            GlassList(loading: busy && rows.isEmpty && repository.missing) {
                 if !error.isEmpty { Notice(error) }
                 if !repository.missing {
                     Button(repository.full_name.string, systemImage: "chevron.backward") {
@@ -57,7 +57,7 @@ struct ImportRepository: View {
                             detail: repository.missing ? "请在桌面端检查 GitHub 连接。" : "", symbol: "arrow.triangle.branch")
                     }
                 }
-                if busy { ProgressView() }
+                if busy && (!rows.isEmpty || !repository.missing) { ProgressView().frame(maxWidth: .infinity) }
             }.disabled(busy).searchable(text: $query)
                 .navigationTitle(repository.missing ? "GitHub 仓库" : "选择分支")
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose().disabled(busy) } }
@@ -119,9 +119,9 @@ struct MoveRoom: View {
     @State private var request = identifier()
     var body: some View {
         NavigationStack {
-            GlassList {
+            GlassList(loading: busy && rows.isEmpty) {
                 if !error.isEmpty { Notice(error) }
-                if busy { ProgressView() }
+                if busy && !rows.isEmpty { ProgressView().frame(maxWidth: .infinity) }
                 ForEach(rows) { project in Button(project.name.string) { target = project } }
                 if rows.isEmpty && !busy { Text("请先新建项目") }
             }.disabled(busy).navigationTitle("添加到项目")
@@ -182,7 +182,7 @@ struct BranchPicker: View {
                     Label(data.current_branch.string.or("选择分支"), systemImage: "arrow.triangle.branch")
                 }
             }
-            if busy { ProgressView() }
+            if busy { ProgressView().frame(maxWidth: .infinity) }
             if !error.isEmpty { Notice(error) }
         }.disabled(busy).task { await load() }
             .confirmationDialog(

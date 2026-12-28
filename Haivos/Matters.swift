@@ -123,9 +123,9 @@ private struct MatterPage: View {
     @State private var removing: JSON?
     var path: String { "/assistant/matters/" + row.id.escaped }
     var body: some View {
-        GlassList {
+        GlassList(loading: busy && detail.missing) {
             Notice(error)
-            if busy { ProgressView() }
+            if busy && !detail.missing { ProgressView().frame(maxWidth: .infinity) }
             Section("关联会话") {
                 ForEach(detail.conversations.items, id: \.string) { key in
                     let title = conversations.first { $0.id == key.string }?.title.string ?? "工作簿"
