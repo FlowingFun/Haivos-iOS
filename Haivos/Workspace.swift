@@ -249,7 +249,6 @@ struct Home: View {
                 HStack(spacing: 10) { quickActions }
                 VStack(spacing: 8) { quickActions }
             }.font(.subheadline.weight(.medium)).buttonStyle(GlassPress(radius: 18))
-                .glassPanel(22, clear: true)
                 .disabled(compose.sending || !compose.draft.pending.isEmpty)
         }.padding(.horizontal, 21).padding(.top, 3).frame(maxWidth: 790)
             .frame(maxWidth: .infinity)

@@ -184,11 +184,12 @@ private struct OutputEditor: View {
                 Text("排序").tag(false)
                 Text("汇总").tag(true)
             }
-            TextField("工作表名称", text: $item.sheet)
-            TextField("区域，如 A1:D100", text: $item.cells)
+            TextField("工作表名称", text: $item.sheet).followedByInput()
+            TextField("区域，如 A1:D100", text: $item.cells).followedByInput()
             TextField(item.group ? "分组列，如 A" : "排序列，如 C", text: $item.column)
+                .listRowSeparator(item.group ? .visible : .hidden, edges: .bottom)
             if item.group {
-                TextField("数值列，如 B", text: $item.value)
+                TextField("数值列，如 B", text: $item.value).followedByInput()
                 TextField("输出表名", text: $item.output)
             } else {
                 Toggle("降序", isOn: $item.descending)

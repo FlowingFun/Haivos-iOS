@@ -22,7 +22,7 @@ struct ProjectSettings: View {
                 if busy { ProgressView() }
                 if let initial {
                     Section("基本信息") {
-                        TextField("项目名称", text: $name)
+                        TextField("项目名称", text: $name).followedByInput()
                         TextField("描述项目用途与背景", text: $summary, axis: .vertical).lineLimit(3...10)
                     }
                     if !initial.source.missing {

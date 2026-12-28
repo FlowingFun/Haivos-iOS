@@ -176,7 +176,7 @@ struct ExtensionCatalog: View {
                 Text("技能").tag(0)
                 Text("MCP").tag(1)
                 Text("插件").tag(2)
-            }.pickerStyle(.segmented).padding(5).glassPanel(22).padding(.horizontal, 20).padding(.vertical, 8).disabled(
+            }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 8).disabled(
                 busy)
         }.navigationTitle("扩展").searchable(text: $query)
         .onChange(of: selection) {

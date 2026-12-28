@@ -180,7 +180,7 @@ struct HaviHub: View {
             HaviShortcut(selection: $shortcut, mode: .results, symbol: "tray.full", color: .graphite)
             HaviShortcut(
                 selection: $shortcut, mode: .commitments, symbol: "arrow.triangle.2.circlepath", color: .graphite)
-        }.padding(.vertical, 4).glassPanel(22, clear: true).coverRow()
+        }.padding(.vertical, 4).coverRow()
     }
 
     private var resources: some View {
@@ -678,7 +678,7 @@ struct HaviAssignment: View {
     var body: some View {
         NavigationStack {
             GlassForm {
-                if recurring { TextField("委托名称", text: $title) }
+                if recurring { TextField("委托名称", text: $title).followedByInput() }
                 TextField("需要完成的事情、交付要求和注意事项", text: $content, axis: .vertical).lineLimit(4...16)
                 if recurring {
                     Section("执行安排") {

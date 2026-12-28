@@ -167,8 +167,8 @@ private struct MemoryEditor: View {
     var body: some View {
         NavigationStack {
             GlassForm {
-                TextField("标题", text: $title)
-                TextField("一句话说明", text: $detail)
+                TextField("标题", text: $title).followedByInput()
+                TextField("一句话说明", text: $detail).followedByInput()
                 TextField("记忆内容", text: $bodyText, axis: .vertical).lineLimit(5...18)
                 Notice(error)
             }.navigationTitle(item.missing ? "添加记忆" : "修改记忆").navigationBarTitleDisplayMode(.inline)

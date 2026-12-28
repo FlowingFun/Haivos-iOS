@@ -18,6 +18,11 @@ extension View {
         return self.background { GroupSurface().clipShape(shape) }
     }
 
+    // Only the boundary between consecutive free-text inputs needs a rule.
+    func followedByInput() -> some View {
+        listRowSeparator(.visible, edges: .bottom)
+    }
+
     func coverRow() -> some View {
         listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
     }
@@ -50,13 +55,11 @@ struct GlassList<Rows: View>: View {
 }
 
 struct GlassForm<Rows: View>: View {
-    // Separate adjacent editable fields; choices already have labels and checkmarks.
-    var fieldDividers = true
     @ViewBuilder var rows: () -> Rows
     var body: some View {
         Form {
             rows().listRowBackground(Color.clear)
-                .listRowSeparator(fieldDividers ? .automatic : .hidden)
+                .listRowSeparator(.hidden)
                 .listSectionSeparator(.hidden)
         }
         .workspacePage()
@@ -265,7 +268,7 @@ struct ReadingSettings: View {
     @AppStorage("showTools") var showTools = true
     @AppStorage("wideChat") var wide = false
     var body: some View {
-        GlassForm(fieldDividers: false) {
+        GlassForm {
             Section("预览") {
                 Text("明天的日程已整理好。上午核对项目进展，下午留给文档和复盘。")
                     .font(.system(size: size)).lineSpacing(spacing)

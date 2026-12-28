@@ -476,7 +476,7 @@ struct Editor: View {
     var body: some View {
         NavigationStack {
             GlassForm {
-                TextField(importing ? "文件名，如 notes.md" : "名称", text: $name)
+                TextField(importing ? "文件名，如 notes.md" : "名称", text: $name).followedByInput()
                 TextField(kind == .schedule ? "任务要求" : (importing ? "资料内容" : "简介"), text: $text, axis: .vertical)
                     .lineLimit(4...12)
                 if importing { Button("从文件导入") { picker = true } }

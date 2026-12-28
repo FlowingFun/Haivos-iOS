@@ -260,7 +260,7 @@ struct Preferences: View {
     }
 
     var body: some View {
-        GlassForm(fieldDividers: false) {
+        GlassForm {
             if !SettingsGroup.allCases.contains(where: matches) {
                 StatePanel(title: "没有匹配的设置", detail: "可以搜索头像、深色模式或密码。", symbol: "magnifyingglass").coverRow()
             }

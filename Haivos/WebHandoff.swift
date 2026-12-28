@@ -27,7 +27,7 @@ struct WebHandoff: View {
                 } else {
                     if let current {
                         Label(current.host, systemImage: "globe").font(.subheadline.weight(.medium))
-                            .foregroundStyle(Color.ink).lineLimit(2).padding(12).frame(maxWidth: .infinity).surface(16)
+                            .foregroundStyle(Color.ink).lineLimit(2).padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 44)
                         if let picture {
                             Image(uiImage: picture).resizable().scaledToFit()
                                 .overlay {
