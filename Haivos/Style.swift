@@ -7,6 +7,7 @@ extension View {
             .listSectionSpacing(20)
             .listRowSeparatorTint(Color.line)
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
             .environment(\.defaultMinListRowHeight, 52)
             .scrollDismissesKeyboard(.interactively)
             .background { GlassCanvas() }

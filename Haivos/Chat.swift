@@ -45,6 +45,7 @@ struct Chat: View {
             .background { GlassCanvas(context: .reading) }
             .safeAreaInset(edge: .bottom, spacing: 0) { composerDock }
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
             .toolbar(.hidden, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .principal) {

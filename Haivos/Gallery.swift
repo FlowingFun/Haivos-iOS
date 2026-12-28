@@ -8,6 +8,31 @@
         func updateUIViewController(_ view: UIViewController, context: Context) {}
     }
 
+    // Render a pushed destination, not a standalone root that has no back item.
+    private struct PushedPreview<Destination: View>: View {
+        let page: String
+        @ViewBuilder let destination: () -> Destination
+        @State private var path = [true]
+
+        @ViewBuilder private var parent: some View {
+            switch page {
+            case "activity", "activityOpen", "activityOpenDark", "activityDark":
+                DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"]))
+            case "computer", "computerDark": Devices()
+            case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
+            case "reading": Preferences()
+            case "haviChat": HaviHub()
+            default: Home()
+            }
+        }
+
+        var body: some View {
+            NavigationStack(path: $path) {
+                parent.navigationDestination(for: Bool.self) { _ in destination() }
+            }
+        }
+    }
+
     struct Gallery: View {
         let page: String
         @Environment(Session.self) var session
@@ -19,35 +44,35 @@
                     case "launch", "launchDark": LaunchPreview().ignoresSafeArea()
                     case "login", "loginDark", "loginKeyboard": SignIn()
                     case "register", "registerKeyboard": SignIn(register: true)
-                    case "directory": NavigationStack { Directory() }
+                    case "directory": PushedPreview(page: page) { Directory() }
                     case "selection":
                         TextSelectionSheet(
                             source: "这周有两项优先任务。\n\n周三前，确认离线状态下的草稿恢复。\n\n周五前，完成文件预览验收。", canQuote: true,
                             quote: .constant(""))
-                    case "reading": NavigationStack { ReadingSettings() }
+                    case "reading": PushedPreview(page: page) { ReadingSettings() }
                     case "computer", "computerDark":
-                        NavigationStack { DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"])) }
+                        PushedPreview(page: page) { DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"])) }
                     case "activity", "activityOpen", "activityOpenDark", "activityDark":
-                        NavigationStack {
+                        PushedPreview(page: page) {
                             Chat(room: Room(channel: .computer("mac"), id: "1", title: "梳理本周发布计划", context: "MacBook Pro"))
                         }
-                    case "library": NavigationStack { Management(kind: .library) }
-                    case "schedule": NavigationStack { Management(kind: .schedule) }
-                    case "devices": NavigationStack { Devices() }
-                    case "models": NavigationStack { ModelDirectory() }
+                    case "library": PushedPreview(page: page) { Management(kind: .library) }
+                    case "schedule": PushedPreview(page: page) { Management(kind: .schedule) }
+                    case "devices": PushedPreview(page: page) { Devices() }
+                    case "models": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
-                        NavigationStack { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
+                        PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
                     case "agent", "agentDark", "long", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
-                        NavigationStack {
+                        PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
                     case "havi", "haviReduced", "haviDark": MainTabs(selected: 1)
-                    case "haviChat": NavigationStack { Chat(room: Room(channel: .havi, id: "main", title: "Havi")) }
+                    case "haviChat": PushedPreview(page: page) { Chat(room: Room(channel: .havi, id: "main", title: "Havi")) }
                     case "desk":
-                        NavigationStack { ConversationDesk(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划")) }
-                    case "office", "officeDark": NavigationStack { OfficeHub() }
-                    case "preferences", "preferencesDark": NavigationStack { Preferences() }
-                    case "projects": NavigationStack { Projects() }
+                        PushedPreview(page: page) { ConversationDesk(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划")) }
+                    case "office", "officeDark": PushedPreview(page: page) { OfficeHub() }
+                    case "preferences", "preferencesDark": PushedPreview(page: page) { Preferences() }
+                    case "projects": PushedPreview(page: page) { Projects() }
                     case "tools", "toolsDark": MainTabs(selected: 2)
                     default: MainTabs()
                     }
