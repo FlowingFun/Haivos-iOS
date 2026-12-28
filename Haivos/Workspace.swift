@@ -7,6 +7,13 @@ struct Home: View {
     @State private var error = ""
     @State private var loading = true
     @State private var filter = false
+    private enum Place: Hashable {
+        case projects, create, directory, search, preferences, devices
+        case project(String, String)
+    }
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var sidebar = false
+    @State private var place: Place?
     @State private var target: Room?
     @State private var compose = ChatModel(room: Room(channel: .cloud), initial: "")
     @State private var submitted: ChatModel?
@@ -16,11 +23,8 @@ struct Home: View {
     @Environment(\.scenePhase) var phase
     var active: Int { index.running.count }
     var body: some View {
-        dashboard.scrollDismissesKeyboard(.interactively)
-            .overlay { if loading && projects.isEmpty && index.recent(session.pins).isEmpty { PageLoading() } }
-            .background { GlassCanvas() }
-            .safeAreaInset(edge: .bottom, spacing: 0) { dock }
-            .refreshable { await load() }
+        workspace
+            .navigationDestination(item: $place) { destination($0) }
             .sensoryFeedback(.selection, trigger: filter)
             .sensoryFeedback(.selection, trigger: session.pins)
             .task(id: phase) {
@@ -38,7 +42,9 @@ struct Home: View {
             .onAppear { prepare() }
             #if DEBUG
                 .task {
-                    if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("flow") {
+                    if ["sidebar", "sidebarDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                        sidebar = true
+                    } else if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("flow") {
                         do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
                         compose.draft.text = Gallery.question
                         submit()
@@ -72,118 +78,207 @@ struct Home: View {
             }
     }
 
-    private var dashboard: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                hero
-                VStack(alignment: .leading, spacing: 0) {
-                    if !error.isEmpty { Notice(error).padding(.top) }
-                    if !loading || !projects.isEmpty { projectShelf }
-                    recent
-                }.padding(.horizontal, 21).padding(.bottom, 26).frame(maxWidth: 790)
-            }.frame(maxWidth: .infinity)
+    @ViewBuilder private func destination(_ place: Place) -> some View {
+        switch place {
+        case .projects: Projects()
+        case .create: Projects(creating: true)
+        case .directory: Directory()
+        case .search: Directory(focusSearch: true)
+        case .preferences: Preferences()
+        case .devices: Devices()
+        case .project(let id, let name): Directory(project: id, title: name)
         }
     }
 
-    private var projectShelf: some View {
-        VStack(spacing: 9) {
-            HStack(spacing: 2) {
-                Text("项目").font(.headline).accessibilityAddTraits(.isHeader)
-                Spacer()
-                NavigationLink {
-                    Projects(creating: true)
-                } label: {
-                    Image(systemName: "plus").font(.body.weight(.medium)).frame(width: 44, height: 44)
-                }.buttonStyle(GlassPress(radius: 22)).padding(.trailing, 2).accessibilityLabel("新建项目")
-                NavigationLink {
-                    Projects()
-                } label: {
-                    moreLabel("全部")
-                }.accessibilityLabel("所有项目")
-            }
-            if projects.isEmpty {
-                NavigationLink {
-                    Projects(creating: true)
-                } label: {
-                    Label("创建第一个项目", systemImage: "folder.badge.plus")
-                        .frame(maxWidth: .infinity, minHeight: 58)
-                }.buttonStyle(GlassTile(radius: 20))
-            } else {
-                ScrollView(.horizontal) {
-                    LazyHStack(spacing: 11) {
-                        ForEach(projects) { item in
-                            NavigationLink {
-                                if item.source.missing || item.source.status.string == "ready" {
-                                    Directory(project: item.id, title: item.name.string)
-                                } else {
-                                    Projects()
-                                }
-                            } label: {
-                                ProjectCover(item: item, count: index.countByProject[item.id, default: 0])
-                            }.buttonStyle(GlassTile(radius: 21))
-                                .containerRelativeFrame(.horizontal, count: projects.count == 1 ? 1 : 2, spacing: 11)
-                        }
-                    }.scrollTargetLayout()
-                }.scrollTargetBehavior(.viewAligned).scrollIndicators(.hidden)
-                    .scrollClipDisabled()
-            }
-        }.padding(.top, 14)
+    private func reveal(_ open: Bool) {
+        if open { typing = false }
+        withAnimation(reduced ? nil : .easeOut(duration: 0.22)) { sidebar = open }
     }
 
-    private func moreLabel(_ name: String) -> some View {
-        HStack(spacing: 5) {
-            Text(name).font(.subheadline)
-            Image(systemName: "chevron.forward").font(.caption2.weight(.semibold))
-        }.foregroundStyle(Color.subtext).frame(minWidth: 44, minHeight: 44)
+    private func visit(_ page: Place) {
+        sidebar = false
+        place = page
+    }
+
+    private var workspace: some View {
+        VStack(spacing: 0) {
+            topBar
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(spacing: 14) {
+                        if !typing && compose.draft.text.isEmpty {
+                            Text("今天想做点什么？")
+                                .font(.title2.weight(.semibold)).foregroundStyle(Color.ink)
+                                .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 8) { quickActions }
+                                VStack(spacing: 2) { quickActions }
+                            }.font(.subheadline).foregroundStyle(Color.subtext)
+                                .buttonStyle(GlassPress(radius: 18))
+                                .disabled(compose.sending || !compose.draft.pending.isEmpty)
+                        }
+                        if !error.isEmpty { Notice(error) }
+                    }.frame(maxWidth: 390).padding(.horizontal, 20)
+                        .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                }.scrollDismissesKeyboard(.interactively)
+                    .refreshable { await load() }
+                    .background { Color.clear.contentShape(Rectangle()).onTapGesture { typing = false } }
+            }
+        }
+        .background { GlassCanvas() }
+        .safeAreaInset(edge: .bottom, spacing: 0) { dock }
+        .allowsHitTesting(!sidebar)
+        .accessibilityHidden(sidebar)
+        .overlay(alignment: .leading) {
+            if sidebar {
+                Color.black.opacity(0.22).ignoresSafeArea().onTapGesture { reveal(false) }
+                    .accessibilityHidden(true).transition(.opacity)
+                sidebarPanel.transition(reduced ? .opacity : .move(edge: .leading))
+            } else {
+                Color.clear.frame(width: 22).contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 16).onEnded { drag in
+                        if drag.translation.width > 42 && drag.translation.width > abs(drag.translation.height) {
+                            reveal(true)
+                        }
+                    }).accessibilityHidden(true)
+            }
+        }
+        .toolbar(sidebar ? .hidden : .automatic, for: .tabBar)
+    }
+
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            Button { reveal(true) } label: {
+                Image(systemName: "sidebar.left").font(.title3).frame(width: 44, height: 44)
+            }.buttonStyle(GlassPress(radius: 22)).accessibilityLabel("打开侧栏")
+            Text("Haivos").font(.headline).foregroundStyle(Color.ink)
+            Spacer()
+            if active > 0 {
+                Button {
+                    filter = true
+                    reveal(true)
+                } label: {
+                    HStack(spacing: 5) {
+                        Circle().fill(Color.positive).frame(width: 6, height: 6)
+                        Text("执行中 · " + String(active)).font(.caption).foregroundStyle(Color.subtext)
+                    }.frame(minHeight: 44)
+                }.buttonStyle(GlassPress())
+            }
+            Button { visit(.preferences) } label: {
+                AccountAvatar(size: 32).frame(width: 44, height: 44)
+            }.buttonStyle(GlassPress(radius: 22)).accessibilityLabel("设置")
+        }.padding(.horizontal, 12).padding(.top, 2)
+    }
+
+    private var sidebarPanel: some View {
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                HStack {
+                    Button { reveal(false) } label: {
+                        Image(systemName: "sidebar.left").font(.title3).frame(width: 44, height: 44)
+                    }.accessibilityLabel("关闭侧栏")
+                    Spacer()
+                    Button { visit(.search) } label: {
+                        Image(systemName: "magnifyingglass").font(.body).frame(width: 44, height: 44)
+                    }.accessibilityLabel("搜索会话")
+                    Button {
+                        reveal(false)
+                        typing = true
+                    } label: {
+                        Image(systemName: "square.and.pencil").font(.body).frame(width: 44, height: 44)
+                    }.accessibilityLabel("回到新会话")
+                }.padding(.horizontal, 10).padding(.top, 2)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        sidebarLink("电脑会话", "desktopcomputer", .devices)
+                        sidebarLink("新建项目", "folder.badge.plus", .create)
+                        if !error.isEmpty { Notice(error) }
+                        if projects.isEmpty && !loading {
+                            sidebarLink("项目管理", "folder", .projects)
+                        } else if !projects.isEmpty {
+                            sectionHeading("项目", page: .projects)
+                            ForEach(projects.prefix(5)) { item in
+                                let ready = item.source.missing || item.source.status.string == "ready"
+                                sidebarLink(item.name.string, "folder", ready ? .project(item.id, item.name.string) : .projects)
+                            }
+                        }
+                        if !loading { recent }
+                    }.padding(.horizontal, 20).padding(.bottom, 20)
+                }.refreshable { await load() }
+                    .overlay { if loading { PageLoading() } }
+                Button { visit(.preferences) } label: {
+                    HStack(spacing: 12) {
+                        AccountAvatar(size: 30)
+                        Text(session.displayName).font(.callout.weight(.medium)).lineLimit(1)
+                        Spacer()
+                        Image(systemName: "ellipsis").foregroundStyle(Color.subtext)
+                    }.padding(.horizontal, 20).frame(minHeight: 56).contentShape(Rectangle())
+                }.accessibilityLabel("账号与设置")
+            }.buttonStyle(GlassPress()).foregroundStyle(Color.ink)
+                .frame(width: min(370, geometry.size.width * 0.86), height: geometry.size.height)
+                .background { Color.canvas.ignoresSafeArea() }
+                .accessibilityAction(.escape) { reveal(false) }
+                .simultaneousGesture(DragGesture(minimumDistance: 22).onEnded { drag in
+                    if -drag.translation.width > max(54, abs(drag.translation.height)) { reveal(false) }
+                })
+        }
+    }
+
+    private func sidebarLink(_ title: String, _ icon: String, _ page: Place) -> some View {
+        Button { visit(page) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon).frame(width: 24)
+                Text(title).lineLimit(1)
+                Spacer(minLength: 0)
+            }.font(.callout).frame(minHeight: 44).contentShape(Rectangle())
+        }
+    }
+
+    private func sectionHeading(_ name: String, page: Place) -> some View {
+        Button { visit(page) } label: {
+            HStack(spacing: 6) {
+                Text(name).font(.footnote.weight(.medium))
+                Image(systemName: "chevron.forward").font(.caption2.weight(.semibold))
+            }.foregroundStyle(Color.subtext).frame(minHeight: 44).contentShape(Rectangle())
+        }.padding(.top, 10).accessibilityLabel("查看全部" + name)
     }
 
     private var recent: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Text(filter ? "执行中" : "最近会话").font(.headline).accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
+        Group {
+            HStack {
+                sectionHeading("最近会话", page: .directory)
+                Spacer()
                 if filter || active > 0 {
-                    Button {
-                        filter.toggle()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Circle().fill(Color.positive).frame(width: 6, height: 6)
-                            Text(filter ? "显示全部" : "\(active) 个执行中")
-                        }.font(.caption.weight(.medium)).foregroundStyle(Color.positive)
-                            .padding(.horizontal, 4).frame(minHeight: 44)
-                    }
+                    Button(filter ? "显示全部" : "执行中") { filter.toggle() }
+                        .font(.footnote).foregroundStyle(Color.subtext).frame(minHeight: 44).padding(.top, 10)
                 }
-                NavigationLink {
-                    Directory()
-                } label: {
-                    moreLabel("全部")
-                }
-                .accessibilityLabel("所有会话")
             }
             let visible = filter ? index.running : index.recent(session.pins)
-            if !loading && visible.isEmpty && error.isEmpty {
-                StatePanel(title: "开始第一段会话", detail: "在下方输入任务，或从上方选择一个示例。", symbol: "text.bubble")
+            if visible.isEmpty && error.isEmpty {
+                Text("暂无会话").font(.subheadline).foregroundStyle(Color.quiet)
             }
-            LazyVStack(spacing: 0) {
-                ForEach(visible) { item in
-                    Button {
-                        typing = false
-                        target = Room(
-                            channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
-                    } label: {
-                        RoomRow(item: item, detail: projectName(item), pinned: session.pins.ids.contains(item.id))
-                            .padding(.vertical, 6)
-                    }.buttonStyle(GlassPress())
-                        .contextMenu {
-                            PinRoomButton(id: item.id)
-                            Button("复制标题", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.title.string }
+            ForEach(visible) { item in
+                Button {
+                    sidebar = false
+                    target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(item.title.string.or("新会话")).lineLimit(1)
+                        Spacer(minLength: 0)
+                        if session.pins.ids.contains(item.id) {
+                            Image(systemName: "pin.fill").font(.caption).accessibilityLabel("已置顶")
                         }
-                        .accessibilityAction(named: session.pins.ids.contains(item.id) ? "取消置顶" : "置顶会话") {
-                            session.togglePin(item.id)
-                        }
+                        if item.run_active.flag { ProgressView().controlSize(.small).accessibilityLabel("执行中") }
+                    }.font(.callout).frame(minHeight: 44).contentShape(Rectangle())
+                }.contextMenu {
+                    PinRoomButton(id: item.id)
+                    Button("复制标题", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.title.string }
+                }
+                .accessibilityAction(named: session.pins.ids.contains(item.id) ? "取消置顶" : "置顶会话") {
+                    session.togglePin(item.id)
                 }
             }
-        }.padding(.top, 19)
+        }
     }
 
     private var dock: some View {
@@ -224,43 +319,6 @@ struct Home: View {
         typing = true
     }
 
-    var greeting: String {
-        switch Calendar.current.component(.hour, from: Date()) {
-        case 5..<11: "早上好"
-        case 11..<14: "中午好"
-        case 14..<18: "下午好"
-        default: "晚上好"
-        }
-    }
-
-    var hero: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                ChannelMark(channel: .cloud, size: 32)
-                Text(greeting + "，" + String(session.displayName.prefix(12)))
-                    .font(.title3.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 0)
-                NavigationLink {
-                    Directory(focusSearch: true)
-                } label: {
-                    Image(systemName: "magnifyingglass").font(.body.weight(.medium)).frame(width: 44, height: 44)
-                }.buttonStyle(GlassTile(radius: 22)).accessibilityLabel("搜索会话")
-                NavigationLink {
-                    Preferences()
-                } label: {
-                    AccountAvatar(size: 36).padding(4)
-                }.buttonStyle(GlassTile(radius: 22)).accessibilityLabel("设置")
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 10) { quickActions }
-                VStack(spacing: 8) { quickActions }
-            }.font(.subheadline.weight(.medium)).buttonStyle(GlassPress(radius: 18))
-                .disabled(compose.sending || !compose.draft.pending.isEmpty)
-        }.padding(.horizontal, 21).padding(.top, 3).frame(maxWidth: 790)
-            .frame(maxWidth: .infinity)
-    }
-
     @ViewBuilder private var quickActions: some View {
         prompt("调研", "globe.asia.australia", "帮我调研以下主题，列出对比和参考来源：")
         prompt("整理", "doc.text", "整理以下材料，提炼结论和行动项：")
@@ -274,7 +332,7 @@ struct Home: View {
             HStack(spacing: 7) {
                 Image(systemName: symbol)
                 Text(label)
-            }.fixedSize(horizontal: true, vertical: false).frame(maxWidth: .infinity, minHeight: 46)
+            }.fixedSize(horizontal: true, vertical: false).padding(.horizontal, 10).frame(minWidth: 74, minHeight: 44)
         }
     }
 
@@ -300,25 +358,6 @@ struct Home: View {
             if index.running.isEmpty { filter = false }
             error = ""
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
-    }
-}
-
-private struct ProjectCover: View {
-    let item: JSON
-    let count: Int
-    private var tint: Color { item.source.missing ? .slate : .graphite }
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: item.source.missing ? "folder" : "arrow.triangle.branch")
-                .font(.body.weight(.medium)).foregroundStyle(tint)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.name.string).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(!item.source.missing && item.source.status.string != "ready"
-                     ? statusName(item.source.status.string) : "\(count) 个会话")
-                    .font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
-            }
-        }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
     }
 }
 
