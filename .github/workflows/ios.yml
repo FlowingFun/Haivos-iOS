@@ -13,7 +13,7 @@ jobs:
       - run: xcodebuild -version
       - run: scripts/test.sh
       - run: scripts/benchmark.sh
-      - run: scripts/build-ipa.sh 1.2.9 "$GITHUB_RUN_NUMBER"
+      - run: scripts/build-ipa.sh 1.2.10 "$GITHUB_RUN_NUMBER"
       - run: python3 scripts/test-distribution.py
       - uses: actions/upload-artifact@v6
         with:

@@ -7,7 +7,6 @@ struct Home: View {
     @State private var error = ""
     @State private var loading = true
     @Environment(\.accessibilityReduceTransparency) private var opaqueSidebar
-    @Environment(\.colorScheme) private var appearance
     @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.2))) private var drawerOffset: CGFloat = 0
     private enum Place: Hashable {
         case projects, create, directory, search, preferences, devices
@@ -198,19 +197,18 @@ struct Home: View {
 
     private var sidebarLayer: some View {
         GeometryReader { geometry in
-            let width = max(1, min(366, geometry.size.width - 56))
+            let width = max(1, min(560, geometry.size.width))
             let travel = min(width, max(0, (sidebar ? width : 0) + drawerOffset))
             let progress = travel / width
             ZStack(alignment: .leading) {
-                Rectangle().fill(.ultraThinMaterial)
-                    .overlay(Color.black.opacity(appearance == .dark ? 0.24 : 0.08))
-                    .ignoresSafeArea()
+                sidebarBackdrop
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .ignoresSafeArea(.container)
                     .opacity(Double(progress))
                     .contentShape(Rectangle()).onTapGesture { reveal(false) }
                     .accessibilityHidden(true).allowsHitTesting(sidebar)
                 sidebarPanel
                     .frame(width: width, height: geometry.size.height)
-                    .background { frostedEdge }
                     .contentShape(Rectangle())
                     .accessibilityHidden(!sidebar)
                     .accessibilityAction(.escape) { reveal(false) }
@@ -242,20 +240,19 @@ struct Home: View {
             }
     }
 
-    private var frostedEdge: some View {
-        let edge = UnevenRoundedRectangle(bottomTrailingRadius: 30, topTrailingRadius: 30)
-        return Group {
-            if opaqueSidebar {
-                edge.fill(Color.canvas)
-            } else {
-                edge.fill(.thinMaterial)
-                    .overlay(edge.fill(LinearGradient(
+    // Only content slides. One continuous material spans the window and safe areas.
+    @ViewBuilder private var sidebarBackdrop: some View {
+        if opaqueSidebar {
+            Color.canvas
+        } else {
+            Rectangle().fill(.thinMaterial)
+                .overlay {
+                    LinearGradient(
                         colors: [Color.pearlLight.opacity(0.18), Color.paper.opacity(0.32),
                                  Color.silverLight.opacity(0.20)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing)))
-            }
-        }.ignoresSafeArea(.container, edges: .vertical)
-            .shadow(color: .black.opacity(0.12), radius: 20, x: 7)
+                        startPoint: .topLeading, endPoint: .bottomTrailing)
+                }
+        }
     }
 
     private var sidebarPanel: some View {
