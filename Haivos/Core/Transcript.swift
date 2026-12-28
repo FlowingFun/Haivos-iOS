@@ -49,12 +49,29 @@ struct Line: Identifiable {
     var sources = JSON()
     var changes = JSON()
     var contentRef = JSON()
+    var commentary = false
+    var runID = ""
+    var failed = false
+
+    // Never fold user content, actionable changes, errors or attachments.
+    var isActivity: Bool {
+        !mine && (commentary || !tool.isEmpty) && !failed && changes.missing
+            && photos.isEmpty && documents.isEmpty && files.isEmpty && reply.isEmpty
+    }
+
+    static func failedStep(_ data: JSON) -> Bool {
+        ["error", "failed", "failure", "denied", "rejected", "cancelled", "canceled", "interrupted"]
+            .contains(data.status.string.lowercased()) || data.is_error.flag || !data.error.string.isEmpty
+    }
 
     static func history(_ item: JSON) -> Line? {
         let kind = item.display_type.string
         let data = item.data
         guard !item.message_id.string.isEmpty, item.state_action.string != "tombstone" else { return nil }
         var line = Line(id: item.message_id.string, text: data.content.string, mine: kind == "user")
+        line.runID = data.run_id.string.or(item.run_id.string)
+        line.commentary = kind == "commentary" || (kind == "assistant" && data.phase.string == "commentary")
+        line.failed = failedStep(data)
         line.changes = data.diff
         line.contentRef = item.content_ref
         line.documents = data.content_parts.items.filter {
@@ -92,10 +109,32 @@ struct Line: Identifiable {
     }
 }
 
+/// Each consecutive activity gets one scroll target. Preserve the original
+/// IDs so a search hit can reveal the matching step without rewriting history.
+struct TranscriptBlock: Identifiable {
+    let id: String
+    let activity: Bool
+    var lines: [Line]
+
+    static func group(_ lines: [Line]) -> [TranscriptBlock] {
+        var blocks = [TranscriptBlock]()
+        for line in lines {
+            if line.isActivity, let index = blocks.indices.last, blocks[index].activity,
+               blocks[index].lines.last?.runID == line.runID {
+                blocks[index].lines.append(line)
+            } else {
+                blocks.append(TranscriptBlock(id: line.id, activity: line.isActivity, lines: [line]))
+            }
+        }
+        return blocks
+    }
+}
+
 struct LiveRun {
     let conversation: String
     let run: String
     var sequence = -1
+    var commentaryBlocks = Set<String>()
     var lines = [Line]()
     var requests = [JSON]()
     var finished = false
@@ -108,13 +147,23 @@ struct LiveRun {
             let payload = fields["data"] as? Fields
         else { return }
         sequence = seq
-        if type == "text_delta" {
+        if type == "text_delta" || type == "text_phase" {
             let id = "live-" + run + "-" + (payload["block_id"] as? String ?? "")
+            if let phase = payload["phase"] as? String, !phase.isEmpty {
+                if phase == "commentary" { commentaryBlocks.insert(id) } else { commentaryBlocks.remove(id) }
+            }
+            if type == "text_phase" {
+                if let index = lines.lastIndex(where: { $0.id == id }) {
+                    lines[index].commentary = commentaryBlocks.contains(id)
+                }
+                return
+            }
             let content = payload["content"] as? String ?? ""
             if let index = lines.lastIndex(where: { $0.id == id }) {
                 lines[index].text += content
+                lines[index].commentary = commentaryBlocks.contains(id)
             } else {
-                lines.append(Line(id: id, text: content))
+                lines.append(Line(id: id, text: content, commentary: commentaryBlocks.contains(id)))
             }
             return
         }
@@ -132,6 +181,7 @@ struct LiveRun {
                     tool: data.display_name.string.or("子任务")))
         case "subagent_complete":
             if let index = lines.lastIndex(where: { $0.id == "agent-" + data.instance_id.string }) {
+                lines[index].failed = Line.failedStep(data)
                 lines[index].text +=
                     "\n" + data.result.string.or(data.summary.string.or(statusName(data.status.string)))
             }
@@ -141,6 +191,7 @@ struct LiveRun {
             requests.removeAll { $0.data.call_id.string == call }
             if let index = lines.lastIndex(where: { $0.id == "tool-" + call }) {
                 lines[index].text += "\n" + Line.detail(data)
+                lines[index].failed = Line.failedStep(data)
                 lines[index].changes = data.diff
                 lines[index].photos = data.images.items.map { $0.attachment_id.string.or($0.id) }.filter { !$0.isEmpty }
             }

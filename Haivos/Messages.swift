@@ -86,6 +86,7 @@ struct MessageRow: View {
                         Image(systemName: "chevron.left.forwardslash.chevron.right").font(.footnote).foregroundStyle(
                             Color.quiet)
                         Text(line.tool).font(.subheadline.weight(.medium)).foregroundStyle(Color.subtext)
+                        if line.failed { Label("未完成", systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(Color.issue) }
                     }
                 }.padding(.vertical, 4).tint(Color.subtext)
                     .task(id: expanded) { if expanded && output.isEmpty { await loadTool() } }
@@ -104,14 +105,16 @@ struct MessageRow: View {
                                 in: RoundedRectangle(cornerRadius: 24, style: .continuous)
                             ).padding(.leading, typeSize.isAccessibilitySize ? 6 : 50)
                     } else {
-                        if model.room.channel != .cloud {
+                        if !model.room.channel.agent && !line.commentary {
                             HStack(spacing: 7) {
                                 ChannelMark(channel: model.room.channel)
                                 Text(model.room.channel.label).font(.subheadline.weight(.semibold))
                                     .foregroundStyle(Color.ink)
                             }.accessibilityHidden(true)
                         }
-                        if streaming { StreamingText(text: line.text) } else { RichText(line.text + output) }
+                        if line.commentary {
+                            Text(verbatim: line.text + output).font(.callout).foregroundStyle(Color.subtext).textSelection(.enabled)
+                        } else if streaming { StreamingText(text: line.text) } else { RichText(line.text + output) }
                     }
                 }
                 if !line.contentRef.next_offset.missing && !complete {
@@ -120,7 +123,7 @@ struct MessageRow: View {
                 References(summary: line.sources)
                 if !line.report.missing { ReportLink(item: line.report) }
                 ForEach(line.files, id: \.file.id) { item in FileLink(file: item.file) }
-                if !streaming && !line.mine && !line.text.isEmpty {
+                if !streaming && !line.mine && !line.commentary && !line.text.isEmpty {
                     replyActions
                 }
                 if !line.reply.isEmpty {

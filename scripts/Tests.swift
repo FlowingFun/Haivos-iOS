@@ -73,6 +73,35 @@ import Foundation
         run.apply(event(4, "agent_done"))
         run.apply(event(5, "text_delta"))
         precondition(run.finished && run.sequence == 4)
+        let progress = Line.history(JSON(["message_id": "p", "display_type": "commentary",
+                                          "data": ["content": "checking", "run_id": "a"]] as Fields))!
+        let tool = Line(id: "t", text: "ok", tool: "read", runID: "a")
+        var other = tool
+        other.id = "other"
+        other.runID = "b"
+        let answer = Line(id: "answer", text: "done")
+        let blocks = TranscriptBlock.group([line, progress, tool, other, answer])
+        precondition(blocks.map(\.id) == ["m", "p", "other", "answer"])
+        precondition(blocks[1].activity && blocks[1].lines.map(\.id) == ["p", "t"])
+        var changed = tool
+        changed.changes = JSON(["path": "file"])
+        var photo = tool
+        photo.photos = ["a"]
+        precondition(!changed.isActivity && !photo.isActivity)
+        var live = LiveRun(conversation: room.id, run: "r")
+        func frame(_ n: Int, _ kind: String, _ payload: Fields) -> JSON {
+            JSON(["conversation_id": room.id, "run_id": "r", "sequence": n, "type": kind, "data": payload] as Fields)
+        }
+        live.apply(frame(0, "text_phase", ["block_id": "p", "phase": "commentary"]))
+        live.apply(frame(1, "text_delta", ["block_id": "p", "content": "checking"]))
+        live.apply(frame(2, "tool_call", ["call_id": "c", "tool_name": "read"]))
+        live.apply(frame(3, "permission_request", ["call_id": "c"]))
+        precondition(TranscriptBlock.group(live.lines).count == 1 && live.requests.count == 1)
+        live.apply(frame(4, "tool_result", ["call_id": "c", "status": "failed"]))
+        live.apply(frame(5, "text_delta", ["block_id": "a", "content": "done", "phase": "final_answer"]))
+        precondition(TranscriptBlock.group(live.lines).map(\.activity) == [true, false, false])
+        live.apply(frame(6, "text_phase", ["block_id": "p", "phase": "final_answer"]))
+        precondition(!live.lines[0].isActivity && live.requests.isEmpty)
         var timeline = Timeline()
         timeline.replace([Line(id: "2", text: "旧版本"), Line(id: "3", text: "末尾")])
         timeline.prepend([Line(id: "1", text: "历史"), Line(id: "2", text: "分页重复")])

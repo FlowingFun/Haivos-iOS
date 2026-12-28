@@ -60,15 +60,6 @@ struct Chat: View {
                         }
                     }
                 }
-                if model.room.channel == .cloud && !model.room.id.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        NavigationLink {
-                            ConversationDesk(room: model.room)
-                        } label: {
-                            Label("工作台", systemImage: "sidebar.right")
-                        }
-                    }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
                         Button("搜索此会话", systemImage: "magnifyingglass") {
@@ -76,6 +67,11 @@ struct Chat: View {
                             searching = true
                         }.disabled(model.timeline.rows.isEmpty || locating)
                             .keyboardShortcut("f", modifiers: .command)
+                        if model.room.channel == .cloud && !model.room.id.isEmpty {
+                            NavigationLink { ConversationDesk(room: model.room) } label: {
+                                Label("工作台", systemImage: "sidebar.right")
+                            }
+                        }
                         Button("刷新", systemImage: "arrow.clockwise") { model.reload += 1 }
                     } label: {
                         Label("会话操作", systemImage: "ellipsis")
@@ -111,7 +107,7 @@ struct Chat: View {
                     guard !model.loading else { return }
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
                     case "search": searching = true
-                    case "agent", "agentDark", "keyboard", "long": Gallery.settled = true
+                    case "activity", "activityOpen", "activityDark", "agent", "agentDark", "keyboard", "long": Gallery.settled = true
                     case "stopping", "stopExpanded":
                         typing = ProcessInfo.processInfo.environment["GALLERY"] == "stopExpanded"
                         Gallery.settled = true
@@ -205,7 +201,7 @@ struct Chat: View {
                             let anchor = model.timeline.rows.first?.id
                             Task {
                                 await model.more()
-                                if let anchor { reader.scrollTo(anchor, anchor: .top) }
+                                if let anchor { reader.scrollTo(scrollTarget(anchor), anchor: .top) }
                             }
                         }.frame(maxWidth: .infinity).disabled(model.fetching)
                     }
@@ -215,7 +211,9 @@ struct Chat: View {
                     HistoryRows(model: model, revision: model.timeline.revision, highlight: highlight) {
                         typing = true
                     }.equatable()
-                    ForEach(model.live?.lines ?? []) { line in MessageRow(line: line, model: model, streaming: true) }
+                    if let live = model.live {
+                        TranscriptRows(lines: live.lines, model: model, streaming: true)
+                    }
                     if !model.haviDelta.isEmpty { StreamingText(text: model.haviDelta) }
                     queue
                     ForEach(model.live?.requests ?? [], id: \.data.call_id.string) { item in
@@ -239,7 +237,7 @@ struct Chat: View {
                         guard !matchID.isEmpty else { return }
                         follow = false
                         highlight = matchID
-                        reader.scrollTo(matchID, anchor: .center)
+                        reader.scrollTo(scrollTarget(matchID), anchor: .center)
                         matchID = ""
                     }
                 ) {
@@ -302,6 +300,12 @@ struct Chat: View {
             .top, model.room.channel == .cloud ? (typing ? 64 : 108) : (typing ? 5 : 48))
     }
 
+    private func scrollTarget(_ id: String) -> String {
+        TranscriptBlock.group(model.timeline.rows).first { block in
+            block.lines.contains { $0.id == id }
+        }?.id ?? id
+    }
+
     private func locate(_ reader: ScrollViewProxy) async {
         let anchor = target
         locating = true
@@ -318,7 +322,7 @@ struct Chat: View {
             do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
             follow = false
             highlight = anchor
-            reader.scrollTo(anchor, anchor: .center)
+            reader.scrollTo(scrollTarget(anchor), anchor: .center)
         } else {
             model.warning = "在最近加载的记录中未定位到该消息，可以继续读取更早的记录。"
             follow = true
@@ -369,14 +373,31 @@ private struct HistoryRows: View, Equatable {
     let revision: Int
     let highlight: String
     let focus: () -> Void
-    @AppStorage("showTools") private var showTools = true
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.model === rhs.model && lhs.revision == rhs.revision && lhs.highlight == rhs.highlight
     }
     var body: some View {
-        ForEach(model.timeline.rows) { line in
-            if showTools || line.tool.isEmpty || !line.changes.missing || !line.photos.isEmpty {
-                MessageRow(line: line, model: model, focus: focus)
+        TranscriptRows(lines: model.timeline.rows, model: model, highlight: highlight, focus: focus)
+    }
+}
+
+private struct TranscriptRows: View {
+    let lines: [Line]
+    let model: ChatModel
+    var streaming = false
+    var highlight = ""
+    var focus: (() -> Void)?
+    @AppStorage("showTools") private var showTools = true
+
+    var body: some View {
+        ForEach(TranscriptBlock.group(lines)) { block in
+            if block.activity {
+                if showTools || block.lines.contains(where: { $0.id == highlight || $0.commentary }) {
+                    ActivitySummary(block: block, model: model, streaming: streaming, highlight: highlight,
+                                    showTools: showTools).id(block.id)
+                }
+            } else if let line = block.lines.first {
+                MessageRow(line: line, model: model, streaming: streaming, focus: focus)
                     .background {
                         if highlight == line.id {
                             RoundedRectangle(cornerRadius: 19, style: .continuous)
@@ -384,6 +405,49 @@ private struct HistoryRows: View, Equatable {
                         }
                     }.id(line.id)
             }
+        }
+    }
+}
+
+private struct ActivitySummary: View {
+    let block: TranscriptBlock
+    let model: ChatModel
+    let streaming: Bool
+    let highlight: String
+    let showTools: Bool
+    @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        let steps = showTools ? block.lines : block.lines.filter { $0.commentary || $0.id == highlight }
+        let selected = !highlight.isEmpty && steps.contains { $0.id == highlight }
+        let count = steps.filter { !$0.tool.isEmpty }.count
+        VStack(alignment: .leading, spacing: 8) {
+            Button {
+                withAnimation(reduced ? nil : .snappy(duration: 0.22)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "list.bullet.indent")
+                    Text(count == 0 ? "执行过程" : "执行过程 · \(count) 项操作")
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                }.font(.subheadline).foregroundStyle(Color.subtext)
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(.plain).accessibilityValue(expanded ? "已展开" : "已收起")
+            if expanded {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(steps) { step in
+                        MessageRow(line: step, model: model, streaming: streaming, canFork: false)
+                            .background(step.id == highlight ? Color.slate.opacity(0.17) : .clear)
+                    }
+                }.padding(.leading, 14)
+                    .overlay(alignment: .leading) { Capsule().fill(Color.slate.opacity(0.23)).frame(width: 2) }
+            }
+        }.onChange(of: selected, initial: true) { _, reveal in
+            if reveal { expanded = true }
+            #if DEBUG
+                if ProcessInfo.processInfo.environment["GALLERY"] == "activityOpen" { expanded = true }
+            #endif
         }
     }
 }

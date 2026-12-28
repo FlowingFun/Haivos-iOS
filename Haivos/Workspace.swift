@@ -351,10 +351,8 @@ struct RoomRow: View {
         HStack(spacing: 13) {
             if item.run_active.flag {
                 ProgressView().tint(.positive).controlSize(.small)
-                    .frame(width: 38, height: 38).background(Color.positive.opacity(0.09), in: Circle())
+                    .frame(width: 18, height: 18)
                     .accessibilityLabel("执行中")
-            } else {
-                Glyph(symbol: "text.bubble", color: .subtext, size: 38)
             }
             VStack(alignment: .leading, spacing: 5) {
                 SearchMatchText(text: item.title.string.or("新会话"), query: query).font(.body.weight(.medium)).lineLimit(2).foregroundStyle(Color.ink)

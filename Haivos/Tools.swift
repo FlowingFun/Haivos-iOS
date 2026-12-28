@@ -144,42 +144,68 @@ extension Shortcut {
 struct Devices: View {
     @Environment(Session.self) var session
     @State private var rows = [JSON]()
-    @State private var code = ""
     @State private var error = ""
     @State private var busy = false
     @State private var confirm: JSON?
-    @State private var paired = false
+    @State private var pairing = false
+    @State private var waiting = false
+    @State private var loaded = false
+    @Environment(\.scenePhase) private var phase
+
     var body: some View {
         GlassList {
-            Section("我的电脑") {
-                ForEach(rows) { device in
-                    NavigationLink {
-                        DeviceSpace(device: device)
-                    } label: {
-                        FeatureRow(
-                            title: device.name.string, detail: device.online.flag ? "在线" : "离线",
-                            icon: "desktopcomputer", tint: device.online.flag ? .positive : .quiet)
-                    }.disabled(!device.online.flag).swipeActions(allowsFullSwipe: false) {
-                        Button("解除绑定", role: .destructive) { confirm = device }
+            if waiting {
+                Label("请在电脑上确认连接，然后下拉刷新。", systemImage: "clock")
+                    .font(.callout).foregroundStyle(Color.subtext).coverRow()
+            }
+            if !error.isEmpty {
+                Notice(error)
+                Button("重试", systemImage: "arrow.clockwise") { Task { await update() } }
+            }
+            if busy && rows.isEmpty {
+                ProgressView().frame(maxWidth: .infinity).coverRow()
+            } else if loaded && rows.isEmpty && !waiting && error.isEmpty {
+                VStack(spacing: 18) {
+                    StatePanel(title: "连接你的电脑", detail: "在手机上继续电脑里的会话和项目。", symbol: "desktopcomputer")
+                    Button("连接电脑") { pairing = true }.glassButton(primary: true)
+                }.frame(maxWidth: .infinity).coverRow()
+            }
+            ForEach([true, false], id: \.self) { online in
+                let devices = rows.filter { $0.online.flag == online }
+                if !devices.isEmpty {
+                    Section {
+                        ForEach(devices) { device in
+                            Group {
+                                if online {
+                                    NavigationLink { DeviceSpace(device: device) } label: { row(device) }
+                                } else {
+                                    row(device)
+                                }
+                            }.swipeActions(allowsFullSwipe: false) {
+                                Button("解除绑定", role: .destructive) { confirm = device }
+                            }.contextMenu {
+                                Button("解除绑定", systemImage: "link.badge.minus", role: .destructive) { confirm = device }
+                            }
+                        }
+                    } header: { Text(online ? "在线" : "离线") }
+                    footer: {
+                        if !online { Text("在电脑上打开 Haivos 并保持联网，然后下拉刷新。") }
                     }
                 }
-                if rows.isEmpty && !busy {
-                    StatePanel(title: "还没有绑定电脑", detail: "在电脑上获取配对码，再在这里输入。", symbol: "desktopcomputer")
+            }
+        }.navigationTitle("电脑会话")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("添加电脑", systemImage: "plus") { pairing = true }.disabled(busy)
                 }
             }
-            Section {
-                TextField("八位配对码", text: $code).textInputAutocapitalization(.characters).autocorrectionDisabled()
-                    .multilineTextAlignment(.center).font(.title2.monospaced()).padding(.vertical, 6)
-                Button("连接电脑") { Task { await update(pair: true) } }.disabled(code.trimmed.count != 8 || busy)
-                if paired { Text("请在电脑上确认手机接入，然后下拉刷新。") }
-            } header: {
-                Text("添加电脑")
-            } footer: {
-                Text("在已登录同一账号的电脑上打开 Haivos 设置，进入「手机接入」获取配对码。请保持电脑在线。")
+            .task(id: phase) { if phase == .active { await update() } }
+            .refreshable { await update() }
+            .appSheet(isPresented: $pairing, onDismiss: {
+                if waiting { Task { await update() } }
+            }) {
+                PairComputer { waiting = true }
             }
-            if busy { ProgressView() }
-            if !error.isEmpty { Notice(error) }
-        }.navigationTitle("电脑会话").task { await update() }.refreshable { await update() }
             .confirmationDialog(
                 "解除与“\(confirm?.name.string ?? "")”的绑定？",
                 isPresented: .init(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
@@ -188,22 +214,75 @@ struct Devices: View {
                 Button("解除绑定", role: .destructive) { Task { await update(remove: item.id) } }
             }
     }
-    func update(pair: Bool = false, remove: String = "") async {
+
+    private func row(_ device: JSON) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "desktopcomputer").foregroundStyle(Color.subtext)
+            Text(device.name.string.or("电脑")).lineLimit(2)
+            Spacer()
+            Circle().fill(device.online.flag ? Color.positive : Color.quiet.opacity(0.35)).frame(width: 7, height: 7)
+        }.foregroundStyle(device.online.flag ? Color.ink : Color.subtext)
+            .accessibilityElement(children: .combine).accessibilityValue(device.online.flag ? "在线" : "离线")
+    }
+
+    func update(remove: String = "") async {
+        guard !busy else { return }
         busy = true
         defer { busy = false }
         do {
-            if pair {
-                try await session.api.call("/remote/pairings/approve", ["code": code.trimmed])
-                paired = true
-                code = ""
-            }
             if !remove.isEmpty {
                 try await session.api.call("/remote/devices/" + remove.escaped, method: "DELETE")
                 session.history.forget(remove)
             }
-            rows = try await session.api.call("/remote/devices").rows()
+            let next = try await session.api.call("/remote/devices").rows()
+            if next.contains(where: { item in !rows.contains(where: { $0.id == item.id }) }) { waiting = false }
+            rows = next
+            loaded = true
             error = ""
-        } catch { self.error = error.localizedDescription }
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+}
+
+private struct PairComputer: View {
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var code = ""
+    @State private var busy = false
+    @State private var error = ""
+    @FocusState private var focused: Bool
+    let paired: () -> Void
+    private var normalized: String { code.filter { !$0.isWhitespace && $0 != "-" }.uppercased() }
+
+    var body: some View {
+        NavigationStack {
+            GlassForm {
+                Section {
+                    TextField("八位配对码", text: $code).textInputAutocapitalization(.characters)
+                        .autocorrectionDisabled().multilineTextAlignment(.center).font(.title2.monospaced())
+                        .focused($focused).disabled(busy).onSubmit { connect() }
+                } header: { Text("在同一账号的电脑上打开 Haivos 设置，进入「手机接入」获取配对码。") }
+                if !error.isEmpty { Notice(error) }
+                Button(busy ? "正在连接…" : "连接电脑") { connect() }
+                    .disabled(normalized.count != 8 || busy)
+            }.navigationTitle("连接电脑")
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose().disabled(busy) } }
+                .onAppear { focused = true }
+        }.interactiveDismissDisabled(busy).presentationDetents([.medium, .large])
+    }
+
+    private func connect() {
+        let value = normalized
+        guard value.count == 8, !busy else { return }
+        busy = true
+        error = ""
+        Task {
+            defer { busy = false }
+            do {
+                try await session.api.call("/remote/pairings/approve", ["code": value])
+                paired()
+                dismiss()
+            } catch { self.error = error.localizedDescription }
+        }
     }
 }
 
@@ -211,32 +290,70 @@ struct DeviceSpace: View {
     @Environment(Session.self) var session
     let device: JSON
     @State private var projects = [JSON]()
+    @State private var rooms = [JSON]()
+    @State private var roomError = ""
     @State private var error = ""
     @State private var name = ""
     @State private var create = false
     @State private var target: Room?
     @State private var busy = false
+    @State private var loadingRooms = true
+    @Environment(\.scenePhase) private var phase
+
     var body: some View {
         GlassList {
             if !error.isEmpty { Notice(error) }
-            if busy { ProgressView() }
-            PageHeading(title: device.name.string, detail: "已连接的电脑", symbol: "desktopcomputer", color: .positive)
-            NavigationLink("全部会话") { Directory(title: device.name.string, device: device.id) }
-            Button("新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: "") } }
+            Section {
+                if !roomError.isEmpty {
+                    Notice(roomError)
+                    Button("重新加载会话") { Task { await loadRooms() } }
+                } else if loadingRooms && rooms.isEmpty {
+                    ProgressView().frame(maxWidth: .infinity)
+                } else if rooms.isEmpty {
+                    Text("还没有会话，点右上角新建。").foregroundStyle(Color.subtext)
+                }
+                ForEach(rooms.prefix(6)) { item in
+                    NavigationLink {
+                        Chat(room: Room(channel: .computer(device.id), id: item.id, title: item.title.string,
+                                        context: device.name.string))
+                    } label: {
+                        RoomRow(item: item, detail: item.project_name.string)
+                    }
+                }
+                NavigationLink("全部会话") { Directory(title: device.name.string, device: device.id) }
+            } header: { Text("最近会话") }
             Section("项目") {
                 ForEach(projects) { item in
-                    NavigationLink(item.name.string) {
+                    NavigationLink {
                         Directory(project: item.id, title: item.name.string, device: device.id)
+                    } label: {
+                        Label(item.name.string, systemImage: "folder")
                     }
                     .swipeActions { Button("新建会话") { Task { await load(conversation: item.id) } }.tint(.brand) }
+                    .contextMenu {
+                        Button("在项目中新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: item.id) } }
+                    }
                 }
-                Button("新建项目", systemImage: "plus") { create = true }
+                Button("新建项目", systemImage: "plus") { create = true }.disabled(busy)
             }
             Section {
                 NavigationLink("知识库") { Management(kind: .library, device: device.id) }
                 NavigationLink("定时任务") { Management(kind: .schedule, device: device.id) }
             }
-        }.navigationTitle(device.name.string).task { await load() }.refreshable { await load() }
+        }.navigationTitle(device.name.string)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { Directory(title: device.name.string, device: device.id, focusSearch: true) } label: {
+                        Label("搜索电脑会话", systemImage: "magnifyingglass")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: "") } }
+                        .disabled(busy)
+                }
+            }
+            .task(id: phase) { if phase == .active { await refresh() } }
+            .refreshable { await refresh() }
             .navigationDestination(item: $target) { Chat(room: $0) }
             .alert("新建电脑项目", isPresented: $create) {
                 TextField("项目名", text: $name)
@@ -244,6 +361,24 @@ struct DeviceSpace: View {
                 Button("取消", role: .cancel) {}
             }
     }
+
+    private func refresh() async {
+        async let recent: Void = loadRooms()
+        await load()
+        await recent
+    }
+
+    private func loadRooms() async {
+        loadingRooms = true
+        defer { loadingRooms = false }
+        do {
+            let items = try await session.api.relay(device.id, "conversations").rows()
+            try Task.checkCancellation()
+            rooms = items.filter { $0.run_active.flag } + items.filter { !$0.run_active.flag }
+            roomError = ""
+        } catch { if !Task.isCancelled { roomError = error.localizedDescription } }
+    }
+
     func load(add: Bool = false, conversation: String? = nil) async {
         guard !busy else { return }
         busy = true
@@ -263,7 +398,7 @@ struct DeviceSpace: View {
                 projects = try await api.relay(device.id, "projects").rows()
             }
             error = ""
-        } catch { self.error = error.localizedDescription }
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }
 

@@ -25,6 +25,12 @@
                             source: "这周有两项优先任务。\n\n周三前，确认离线状态下的草稿恢复。\n\n周五前，完成文件预览验收。", canQuote: true,
                             quote: .constant(""))
                     case "reading": NavigationStack { ReadingSettings() }
+                    case "computer", "computerDark":
+                        NavigationStack { DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"])) }
+                    case "activity", "activityOpen", "activityDark":
+                        NavigationStack {
+                            Chat(room: Room(channel: .computer("mac"), id: "1", title: "梳理本周发布计划", context: "MacBook Pro"))
+                        }
                     case "devices": NavigationStack { Devices() }
                     case "models": NavigationStack { ModelDirectory() }
                     case "keyboard":
@@ -48,6 +54,14 @@
                 .task {
                     var api = Service(URL(string: "https://example.invalid")!)
                     api.sample = Self.sample
+                    api.sampleRelay = { operation in
+                        switch operation {
+                        case "projects", "conversations", "models": return try Self.sample("/haivos/" + operation)
+                        case "snapshot": return try Self.sample("/bootstrap?preview")
+                        case "queue": return try Self.sample("/preview/queue")
+                        default: throw Failure("无示例数据")
+                        }
+                    }
                     session.demo = api
                     session.account = Account(server: api.server, user: "小林", userID: "demo-" + page, token: "preview")
                     if ["picker", "pickerDark", "avatar", "preferences"].contains(page),
@@ -59,7 +73,7 @@
                     ready = true
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.
-                    if ["agent", "agentDark", "long", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
+                    if ["activity", "activityOpen", "activityDark", "agent", "agentDark", "long", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {
                         for _ in 0..<160 {
@@ -89,7 +103,9 @@
                         ["id": "b", "display": "代码助手", "provider": "云端"],
                     ]
                 ])
-            case "/remote/devices": return JSON([Fields]())
+            case "/remote/devices":
+                return JSON([["id": "mac", "name": "MacBook Pro", "online": true] as Fields,
+                             ["id": "pc", "name": "工作室电脑", "online": false]])
             case "/haivos/projects": return JSON([["id": "p", "name": "移动端"], ["id": "q", "name": "产品研究"]])
             case "/havi/bootstrap":
                 return JSON(
@@ -103,7 +119,10 @@
             case let s where s.contains("/bootstrap?"):
                 var rows: [Fields] = [
                     ["message_id": "a", "display_type": "user", "data": ["content": "帮我整理本周的发布计划，列出上线前还需要确认的事情。"]],
+                    ["message_id": "hint", "display_type": "commentary", "data": ["content": "我会先核对周报和测试清单。"]],
                     ["message_id": "b", "display_type": "tool_call", "data": ["tool_name": "读取项目周报", "result": "完成"]],
+                    ["message_id": "test", "display_type": "tool_call", "data": ["tool_name": "检查测试清单", "result": "已读取"]],
+                    ["message_id": "check", "display_type": "tool_call", "data": ["tool_name": "核对版本记录", "result": "已读取"]],
                     [
                         "message_id": "c", "display_type": "assistant",
                         "data": [

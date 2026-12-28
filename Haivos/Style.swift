@@ -32,29 +32,9 @@ private struct GroupSurface: View {
     var body: some View {
         if solid || contrast == .increased {
             Color.sheetSurface
-        } else if scheme == .light {
-            // Across rows, match stops horizontally so the section reads as one pane.
-            LinearGradient(
-                stops: [
-                    .init(color: .white.opacity(0.53), location: 0),
-                    .init(color: Color.silver.opacity(0.18), location: 0.13),
-                    .init(color: .white.opacity(0.50), location: 0.32),
-                    .init(color: Color.silver.opacity(0.17), location: 0.79),
-                    .init(color: .white.opacity(0.53), location: 1),
-                ], startPoint: .leading, endPoint: .trailing
-            )
         } else {
-            LinearGradient(
-                stops: [
-                    .init(color: Color.slate.opacity(0.17), location: 0),
-                    .init(color: Color.sheetSurface.opacity(0.54), location: 0.13),
-                    .init(color: Color.slate.opacity(0.115), location: 0.32),
-                    .init(color: Color.silver.opacity(0.21), location: 0.52),
-                    .init(color: Color.sheetSurface.opacity(0.57), location: 0.79),
-                    .init(color: Color.slate.opacity(0.10), location: 1),
-                ],
-                startPoint: .leading, endPoint: .trailing
-            )
+            // Keep reading surfaces quiet. Reserve the directional lens for controls.
+            Color.sheetSurface.opacity(scheme == .light ? 0.53 : 0.66)
         }
     }
 }

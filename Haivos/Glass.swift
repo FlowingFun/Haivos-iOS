@@ -162,14 +162,14 @@ private struct GlassPanel: ViewModifier {
     private var reflection: LinearGradient {
         let dark = scheme == .dark
         let shift: CGFloat = reduced ? 0 : pressed ? 0.16 : focused ? 0.08 : 0
-        let shadow = dark ? Color.black.opacity(0.19) : Color.slate.opacity(clear ? 0.18 : 0.13)
+        let shadow = dark ? Color.black.opacity(0.13) : Color.slate.opacity(clear ? 0.13 : 0.11)
         return LinearGradient(
             stops: [
                 .init(color: .white.opacity(dark ? 0.085 : 0.50), location: 0),
                 .init(color: Color.silver.opacity(dark ? 0.12 : 0.24), location: 0.17),
-                .init(color: .white.opacity(dark ? 0.115 : 0.46), location: 0.32),
+                .init(color: .white.opacity(dark ? 0.085 : 0.33), location: 0.32),
                 .init(color: .white.opacity(dark ? 0.025 : 0.07), location: 0.41),
-                .init(color: Color.silver.opacity(clear ? 0.30 : 0.24), location: 0.63),
+                .init(color: Color.silver.opacity(clear ? 0.22 : 0.20), location: 0.63),
                 .init(color: shadow, location: 0.81),
                 .init(color: Color.pearl.opacity(dark ? 0.32 : 0.21), location: 1),
             ], startPoint: UnitPoint(x: shift, y: 0), endPoint: UnitPoint(x: 1 + shift, y: 1))

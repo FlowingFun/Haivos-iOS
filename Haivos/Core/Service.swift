@@ -165,6 +165,7 @@ struct Service {
     }
     #if DEBUG
         var sample: ((String) throws -> JSON)?
+        var sampleRelay: ((String) throws -> JSON)?
     #endif
 
     func login(_ username: String, password: String, invitation: String?) async throws -> Account {
@@ -181,6 +182,9 @@ struct Service {
         _ device: String, _ operation: String, _ payload: Fields = [:], requestID: String = identifier(),
         recover: Bool = false
     ) async throws -> JSON {
+        #if DEBUG
+            if let sampleRelay { return try sampleRelay(operation) }
+        #endif
         let path = "/remote/devices/" + device.escaped + "/commands"
         let receipt = path + "/" + requestID.escaped
         var state =

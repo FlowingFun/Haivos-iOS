@@ -18,7 +18,7 @@ rm -f "$container/Documents/motion-start"
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
        preferences projects desk directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
 if [[ "${1:-}" = --glass ]]; then
-    pages=(home stopping compactDraft stopExpanded send sendAccent approval picker tools preferences directory search dark sendDark pickerDark toolsDark preferencesDark)
+    pages=(devices computer activity activityOpen agent directory home tools send dark computerDark activityDark sendDark)
 elif [[ "${1:-}" = --sheets ]]; then
     pages=(avatar home tools directory preferences picker approval agent compactDraft stopping emptyExpanded stopExpanded send access search selection dark toolsDark preferencesDark pickerDark sendDark agentDark)
 elif [[ "${1:-}" = --essentials ]]; then
