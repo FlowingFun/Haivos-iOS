@@ -8,7 +8,7 @@ struct Home: View {
     @State private var loading = true
     @Environment(\.accessibilityReduceTransparency) private var opaqueSidebar
     @Environment(\.colorScheme) private var appearance
-    @GestureState private var drawerOffset: CGFloat = 0
+    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.2))) private var drawerOffset: CGFloat = 0
     private enum Place: Hashable {
         case projects, create, directory, search, preferences, devices
         case project(String, String)
@@ -132,22 +132,7 @@ struct Home: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { dock }
         .allowsHitTesting(!sidebar)
         .accessibilityHidden(sidebar)
-        .overlay(alignment: .leading) {
-            if sidebar {
-                Rectangle().fill(.ultraThinMaterial)
-                    .overlay(Color.black.opacity(appearance == .dark ? 0.26 : 0.09))
-                    .ignoresSafeArea().contentShape(Rectangle()).onTapGesture { reveal(false) }
-                    .accessibilityHidden(true).transition(.opacity)
-                sidebarPanel.transition(reduced ? .opacity : .move(edge: .leading))
-            } else {
-                Color.clear.frame(width: 22).contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 16).onEnded { drag in
-                        if drag.translation.width > 42 && drag.translation.width > abs(drag.translation.height) {
-                            reveal(true)
-                        }
-                    }).accessibilityHidden(true)
-            }
-        }
+        .overlay { sidebarLayer }
         .toolbar(sidebar ? .hidden : .automatic, for: .tabBar)
     }
 
@@ -204,90 +189,123 @@ struct Home: View {
     }
 
     private var menuGlyph: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Capsule().frame(width: 20, height: 2)
-            Capsule().frame(width: 13, height: 2)
+        VStack(alignment: .leading, spacing: 6) {
+            Capsule().frame(width: 18, height: 2)
+            Capsule().frame(width: 12, height: 2)
         }.foregroundStyle(Color.ink).frame(width: 24, height: 24)
             .frame(width: 44, height: 44).contentShape(Rectangle())
     }
 
-    private var sidebarPanel: some View {
+    private var sidebarLayer: some View {
         GeometryReader { geometry in
-            VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    Button { reveal(false) } label: { menuGlyph }.accessibilityLabel("关闭侧栏")
-                    Button { visit(.search) } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "magnifyingglass").font(.callout)
-                            Text("搜索会话").font(.callout).lineLimit(1)
-                            Spacer(minLength: 0)
-                        }.foregroundStyle(Color.subtext).padding(.horizontal, 13).frame(minHeight: 40)
-                            .background(Color.ink.opacity(0.055), in: Capsule())
-                    }.accessibilityLabel("搜索会话")
-                    Button {
-                        reveal(false)
-                        typing = true
-                    } label: {
-                        Image(systemName: "square.and.pencil").font(.title3).frame(width: 44, height: 44)
-                    }.accessibilityLabel("回到新会话")
-                }.padding(.horizontal, 9).padding(.vertical, 8)
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        sidebarLink("电脑会话", "laptopcomputer", .devices)
-                        if !error.isEmpty { Notice(error) }
-                        HStack(spacing: 0) {
-                            sectionHeading("项目", page: .projects)
-                            Spacer()
-                            Button { visit(.create) } label: {
-                                Image(systemName: "plus").font(.body.weight(.medium))
-                                    .frame(width: 44, height: 44)
-                            }.accessibilityLabel("新建项目").padding(.trailing, -10)
-                        }.padding(.top, 12)
-                        ForEach(projects.prefix(5)) { item in
-                            let ready = item.source.missing || item.source.status.string == "ready"
-                            sidebarLink(item.name.string, "folder", ready ? .project(item.id, item.name.string) : .projects)
-                        }
-                        if !loading { recent }
-                    }.padding(.horizontal, 20).padding(.bottom, 20)
-                }.refreshable { await load() }
-                    .overlay { if loading { PageLoading() } }
-                Button { visit(.preferences) } label: {
-                    HStack(spacing: 12) {
-                        AccountAvatar(size: 30)
-                        Text(session.displayName).font(.callout.weight(.medium)).lineLimit(1)
-                        Spacer()
-                        Image(systemName: "gearshape").font(.body).foregroundStyle(Color.subtext)
-                    }.padding(.horizontal, 20).frame(minHeight: 56).contentShape(Rectangle())
-                }.accessibilityLabel("账号与设置")
-            }.buttonStyle(GlassPress()).foregroundStyle(Color.ink)
-                .frame(width: min(366, geometry.size.width * 0.84), height: geometry.size.height)
-                .background {
-                    let edge = UnevenRoundedRectangle(bottomTrailingRadius: 30, topTrailingRadius: 30)
-                    Group {
-                        if opaqueSidebar {
-                            edge.fill(Color.canvas)
-                        } else {
-                            edge.fill(.thinMaterial)
-                                .overlay(edge.fill(LinearGradient(
-                                    colors: [Color.pearlLight.opacity(0.18), Color.paper.opacity(0.38),
-                                             Color.silverLight.opacity(0.2)],
-                                    startPoint: .topLeading, endPoint: .bottomTrailing)))
-                        }
-                    }.ignoresSafeArea(.container, edges: .vertical)
-                        .shadow(color: .black.opacity(0.12), radius: 20, x: 7)
+            let width = max(1, min(366, geometry.size.width - 56))
+            let travel = min(width, max(0, (sidebar ? width : 0) + drawerOffset))
+            let progress = travel / width
+            ZStack(alignment: .leading) {
+                Rectangle().fill(.ultraThinMaterial)
+                    .overlay(Color.black.opacity(appearance == .dark ? 0.24 : 0.08))
+                    .ignoresSafeArea()
+                    .opacity(Double(progress))
+                    .contentShape(Rectangle()).onTapGesture { reveal(false) }
+                    .accessibilityHidden(true).allowsHitTesting(sidebar)
+                sidebarPanel
+                    .frame(width: width, height: geometry.size.height)
+                    .background { frostedEdge }
+                    .contentShape(Rectangle())
+                    .accessibilityHidden(!sidebar)
+                    .accessibilityAction(.escape) { reveal(false) }
+                    .offset(x: reduced ? 0 : travel - width)
+                    .opacity(Double(reduced ? progress : min(1, progress * 6)))
+                    .simultaneousGesture(sidebarGesture(opening: false, width: width))
+                    .allowsHitTesting(sidebar)
+                if !sidebar {
+                    Color.clear.frame(width: 20).contentShape(Rectangle())
+                        .gesture(sidebarGesture(opening: true, width: width))
+                        .accessibilityHidden(true)
                 }
-                .contentShape(Rectangle())
-                .offset(x: drawerOffset)
-                .accessibilityAction(.escape) { reveal(false) }
-                .simultaneousGesture(DragGesture(minimumDistance: 16)
-                    .updating($drawerOffset) { drag, offset, _ in
-                        if !reduced && -drag.translation.width > abs(drag.translation.height) {
-                            offset = max(-geometry.size.width, drag.translation.width)
-                        }
-                    }.onEnded { drag in
-                    if -drag.translation.width > max(54, abs(drag.translation.height)) { reveal(false) }
-                })
+            }
         }
+    }
+
+    private func sidebarGesture(opening: Bool, width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 12)
+            .updating($drawerOffset) { drag, offset, transaction in
+                let x = drag.translation.width
+                guard !reduced, abs(x) > abs(drag.translation.height) else { return }
+                transaction.disablesAnimations = true
+                offset = opening ? max(0, x) : min(0, x)
+            }.onEnded { drag in
+                let distance = drag.translation.width * (opening ? 1 : -1)
+                let projected = drag.predictedEndTranslation.width * (opening ? 1 : -1)
+                guard distance > abs(drag.translation.height) else { return }
+                if distance > width * 0.32 || projected > width * 0.5 { reveal(opening) }
+            }
+    }
+
+    private var frostedEdge: some View {
+        let edge = UnevenRoundedRectangle(bottomTrailingRadius: 30, topTrailingRadius: 30)
+        return Group {
+            if opaqueSidebar {
+                edge.fill(Color.canvas)
+            } else {
+                edge.fill(.thinMaterial)
+                    .overlay(edge.fill(LinearGradient(
+                        colors: [Color.pearlLight.opacity(0.18), Color.paper.opacity(0.32),
+                                 Color.silverLight.opacity(0.20)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing)))
+            }
+        }.ignoresSafeArea(.container, edges: .vertical)
+            .shadow(color: .black.opacity(0.12), radius: 20, x: 7)
+    }
+
+    private var sidebarPanel: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Button { reveal(false) } label: { menuGlyph }.accessibilityLabel("关闭侧栏")
+                Button { visit(.search) } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").font(.callout)
+                        Text("搜索会话").font(.callout).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }.foregroundStyle(Color.subtext).padding(.horizontal, 13).frame(minHeight: 40)
+                        .background(Color.ink.opacity(0.055), in: Capsule())
+                }.accessibilityLabel("搜索会话")
+                Button {
+                    reveal(false)
+                    typing = true
+                } label: {
+                    Image(systemName: "square.and.pencil").font(.title3).frame(width: 44, height: 44)
+                }.accessibilityLabel("回到新会话")
+            }.padding(.horizontal, 9).padding(.vertical, 8)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    sidebarLink("电脑会话", "laptopcomputer", .devices)
+                    if !error.isEmpty { Notice(error) }
+                    HStack(spacing: 0) {
+                        sectionHeading("项目", page: .projects)
+                        Spacer()
+                        Button { visit(.create) } label: {
+                            Image(systemName: "plus").font(.body.weight(.medium))
+                                .frame(width: 44, height: 44)
+                        }.accessibilityLabel("新建项目").padding(.trailing, -10)
+                    }.padding(.top, 12)
+                    ForEach(projects.prefix(5)) { item in
+                        let ready = item.source.missing || item.source.status.string == "ready"
+                        sidebarLink(item.name.string, "folder", ready ? .project(item.id, item.name.string) : .projects)
+                    }
+                    if !loading { recent }
+                }.padding(.horizontal, 20).padding(.bottom, 20)
+            }.refreshable { await load() }
+                .overlay { if loading { PageLoading() } }
+            Button { visit(.preferences) } label: {
+                HStack(spacing: 12) {
+                    AccountAvatar(size: 30)
+                    Text(session.displayName).font(.callout.weight(.medium)).lineLimit(1)
+                    Spacer()
+                    Image(systemName: "gearshape").font(.body).foregroundStyle(Color.subtext)
+                }.padding(.horizontal, 20).frame(minHeight: 56).contentShape(Rectangle())
+            }.accessibilityLabel("账号与设置")
+        }.buttonStyle(GlassPress()).foregroundStyle(Color.ink)
     }
 
     private func sidebarLink(_ title: String, _ icon: String, _ page: Place) -> some View {
