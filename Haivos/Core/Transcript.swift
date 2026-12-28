@@ -193,6 +193,10 @@ extension Service {
         }
 
         func events(_ path: String, after: Int? = nil, consume: (JSON) async throws -> Bool) async throws {
+            #if DEBUG
+                // Keep a simulated active run on the mock snapshot, with no network connection.
+                if sample != nil { return }
+            #endif
             var req = try request(path)
             req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
             if let after { req.setValue(String(after), forHTTPHeaderField: "Last-Event-ID") }

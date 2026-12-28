@@ -123,7 +123,10 @@
                     }
                     rows = earlier + rows
                 }
-                return JSON(["messages": rows, "run": ["active": false]] as Fields)
+                let page = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
+                let active = ["stopping", "stopExpanded"].contains(page)
+                let run: Fields = ["active": active, "run_id": active ? "preview-run" : ""]
+                return JSON(["messages": rows, "run": run] as Fields)
             case let s where s.hasSuffix("/queue"): return JSON(["messages": [], "revision": 0] as Fields)
             default: throw Failure("无示例数据")
             }

@@ -114,7 +114,6 @@ struct Chat: View {
                     case "agent", "agentDark", "keyboard", "long": Gallery.settled = true
                     case "stopping", "stopExpanded":
                         typing = ProcessInfo.processInfo.environment["GALLERY"] == "stopExpanded"
-                        model.run = "sample"
                         Gallery.settled = true
                     case "emptyExpanded":
                         typing = true
