@@ -3,16 +3,92 @@ import Foundation
 #if os(Linux)
     // FoundationNetworking does not implement URLSession.AsyncBytes.
     extension Service {
-        func events(_ path: String, after: Int? = nil, consume: (JSON) async throws -> Bool) async throws {
+        func events(_ path: String, after: Int? = nil, body: Fields? = nil, started: ((String) async -> Void)? = nil, consume: (JSON) async throws -> Bool) async throws {
+            if let body { return try await previewStream(body, started: started, consume: consume) }
             throw Failure("Unexpected stream")
         }
-        func dispatch(_ room: Room, item: JSON) async throws { throw Failure("Unexpected dispatch") }
     }
 #endif
 
 @main struct FlowTests {
+    @MainActor static func testCloudTurn(_ origin: URL) async throws {
+        let question = "第一条消息"
+        let chat = ChatModel(room: Room(channel: .cloud), initial: question)
+        var trace: [String] = []
+        var api = Service(origin)
+        api.sampleWrite = { path, body in
+            if path == "/haivos/conversations" {
+                trace.append("create")
+                return JSON(["id": "created"])
+            }
+            guard path.hasSuffix("/queue/actions"), let input = body["item"] as? Fields else {
+                throw Failure("unexpected write")
+            }
+            precondition(input["text"] as? String == question)
+            trace.append("append")
+            return JSON(["revision": 1, "messages": [input]] as Fields)
+        }
+        api.sample = { path in
+            if path.hasSuffix("/queue") {
+                trace.append("queue")
+                return JSON(["revision": 0, "messages": [Fields]()] as Fields)
+            }
+            guard path.contains("/bootstrap?") else { throw Failure("unexpected read") }
+            trace.append("history")
+            let rows: [Fields] = [
+                ["message_id": "q", "display_type": "user", "data": ["content": question]],
+                ["message_id": "a", "display_type": "assistant", "data": ["content": "第一段\n\n第二段"]],
+            ]
+            return JSON(["messages": rows, "run": ["active": false]] as Fields)
+        }
+        api.sampleRun = { fields in
+            trace.append("start")
+            precondition(fields["conversation_id"] as? String == "created")
+            precondition(fields["message"] as? String == question)
+            func event(_ seq: Int, _ content: String, _ type: String = "text_delta", run: String = "r") -> JSON {
+                JSON(["conversation_id": "created", "run_id": run, "sequence": seq, "type": type,
+                      "data": ["block_id": "a", "content": content]] as Fields)
+            }
+            return ("r", [event(1, "第一段"), event(1, "重复"), event(2, "\n\n"),
+                          event(3, "第二段"), event(4, "", "agent_done")])
+        }
+        api.sampleDelay = 15
+        chat.configure(api, account: nil)
+        chat.writable = true
+        chat.send()
+        chat.send()
+        precondition(chat.submission?.text == question && chat.sending && !chat.loading)
+        while chat.sending { await Task.yield() }
+        precondition(chat.submission == nil && chat.activeInput?.text == question && chat.draft.text.isEmpty)
+        precondition(chat.shownQueue.isEmpty && chat.cloudProgress == "正在启动")
+        let work = Task { try await chat.agent() }
+        for _ in 0..<200 {
+            if chat.run == "r" { break }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        precondition(chat.run == "r" && chat.shownQueue.isEmpty)
+        try await work.value
+        precondition(trace == ["create", "queue", "append", "start"])
+        precondition(chat.live?.finished == true && chat.cloudProgress == nil)
+        precondition(chat.live?.lines.first?.text == "第一段\n\n第二段")
+        precondition(chat.live?.lines.first?.stream?.sections == ["第一段"])
+        precondition(chat.live?.lines.first?.stream?.tail == "第二段")
+        try await chat.agent()
+        precondition(chat.activeInput == nil && chat.run.isEmpty && chat.live == nil)
+        precondition(chat.timeline.rows.map(\.id) == ["q", "a"])
+        var failing = api
+        failing.sampleWrite = { _, _ in throw Failure("创建失败") }
+        let retry = ChatModel(room: Room(channel: .cloud), initial: question)
+        retry.configure(failing, account: nil)
+        retry.send()
+        while retry.sending { await Task.yield() }
+        precondition(retry.draft.text == question && retry.submission == nil && !retry.warning.isEmpty)
+        print("Cloud submission, first stream, duplicate events, terminal handoff and draft rollback passed")
+    }
+
     @MainActor static func main() async throws {
         let origin = try Account.address("example.invalid")
+        try await testCloudTurn(origin)
         let profile = AccountProfile<String>()
         var profileAPI = Service(origin)
         profileAPI.sample = { _ in JSON(["display_name": "小林", "avatar_url": "/avatar?v=1"]) }

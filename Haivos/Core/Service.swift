@@ -158,6 +158,7 @@ struct Service {
     @discardableResult
     func call(_ route: String, _ body: Fields? = nil, method: String? = nil, key: String? = nil) async throws -> JSON {
         #if DEBUG
+            if let body, let sampleWrite { return try sampleWrite(route, body) }
             if let mock = sample { return try mock(route) }
         #endif
         let request = try request(route, method: method ?? (body == nil ? "GET" : "POST"), body: body, key: key)
@@ -165,6 +166,19 @@ struct Service {
     }
     #if DEBUG
         var sample: ((String) throws -> JSON)?
+        var sampleWrite: ((String, Fields) throws -> JSON)?
+        var sampleRun: ((Fields) throws -> (String, [JSON]))?
+        var sampleDelay = 0
+        func previewStream(_ body: Fields, started: ((String) async -> Void)?,
+                           consume: (JSON) async throws -> Bool) async throws {
+            guard let sampleRun else { throw Failure("Unexpected dispatch") }
+            let (run, events) = try sampleRun(body)
+            await started?(run)
+            for event in events {
+                if sampleDelay > 0 { try await Task.sleep(for: .milliseconds(sampleDelay)) }
+                if try await !consume(event) { return }
+            }
+        }
         var sampleRelay: ((String) throws -> JSON)?
     #endif
 

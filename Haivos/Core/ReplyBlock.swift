@@ -95,34 +95,39 @@ enum ReplyBlock {
     }
 }
 
-/// Seal complete paragraphs as separate views. Only the open paragraph changes
-/// between frames. Blank lines inside fenced code must stay in the same block.
+/// Cloud events already carry deltas. Scan only the new UTF-8 bytes and keep
+/// complete paragraphs immutable, even across pauses or reconnects.
 struct StreamingReply {
     private(set) var sections = [String]()
     private(set) var tail = ""
-    private var source = ""
     private var lineStart = 0
-    private var sectionStart = 0
     private var inCode = false
+    private var snapshot = ""
 
+    // Havi can replace a partially rendered snapshot rather than append a delta.
     mutating func update(_ text: String) {
-        let bytes = text.utf8
-        if !bytes.starts(with: source.utf8) { self = Self() }
-        var offset = source.utf8.count
-        source = text
-        for byte in bytes.dropFirst(offset) {
-            offset += 1
-            guard byte == 10 else { continue }
-            let line = String(decoding: bytes.dropFirst(lineStart).prefix(offset - lineStart - 1), as: UTF8.self).trimmed
-            lineStart = offset
+        if !text.utf8.starts(with: snapshot.utf8) { self = Self() }
+        let delta = String(decoding: text.utf8.dropFirst(snapshot.utf8.count), as: UTF8.self)
+        snapshot = text
+        append(delta)
+    }
+
+    mutating func append(_ delta: String) {
+        guard !delta.isEmpty else { return }
+        var bytes = delta.utf8[...]
+        while let end = bytes.firstIndex(of: 10), sections.count < 250 {
+            tail += String(decoding: bytes[...end], as: UTF8.self)
+            bytes = bytes[bytes.index(after: end)...]
+            let line = String(decoding: tail.utf8.dropFirst(lineStart), as: UTF8.self).trimmed
+            lineStart = tail.utf8.count
             let fence = line.hasPrefix("```")
             if fence { inCode.toggle() }
-            guard !inCode, (line.isEmpty || fence), sections.count < 250 else { continue }
-            let segment = String(decoding: bytes.dropFirst(sectionStart).prefix(offset - sectionStart), as: UTF8.self)
-                .trimmingCharacters(in: .newlines)
+            guard !inCode && (line.isEmpty || fence) else { continue }
+            let segment = tail.trimmingCharacters(in: .newlines)
             if !segment.trimmed.isEmpty { sections.append(segment) }
-            sectionStart = offset
+            tail = ""
+            lineStart = 0
         }
-        tail = String(decoding: bytes.dropFirst(sectionStart), as: UTF8.self)
+        if !bytes.isEmpty { tail += String(decoding: bytes, as: UTF8.self) }
     }
 }

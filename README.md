@@ -27,7 +27,7 @@ SwiftUI 智能工作台，支持 iOS 17 及以上版本的 iPhone 和 iPad。分
 ```sh
 scripts/test.sh
 scripts/benchmark.sh
-HAIVOS_API_BASE_URL=https://example.org scripts/build-ipa.sh 1.2.7 1
+HAIVOS_API_BASE_URL=https://example.org scripts/build-ipa.sh 1.2.8 1
 ```
 
 将示例替换为已启用统一账号和移动端接口的 HTTPS 根地址。若部署在子路径上，请保留前缀。客户端会补上 `/api/v1`。Xcode 调试时在本机设置 `HAIVOS_API_BASE_URL`。构建脚本生成 `build/Haivos.ipa` 并打印 SHA-256，同时将应用图标导出到 `build/icon.png`，供订阅源使用。
@@ -44,7 +44,7 @@ HAIVOS_API_BASE_URL=https://example.org python3 scripts/configure-ipa.py Haivos.
 
 ## 流式会话性能
 
-生成回复时，已完成的段落保持 Markdown 排版。向上翻看历史会暂停跟随，接近顶部自动预取一页，顶部按钮可手动重试。滑到底部或点向下箭头恢复跟随。
+云端消息点发送后立即显示，排队回执确认后直接读取启动请求返回的事件流。生成回复时，只扫描新增文本，已完成的段落保持 Markdown 排版。向上翻看历史会暂停跟随，接近顶部自动预取一页，顶部按钮可手动重试。滑到底部或点向下箭头恢复跟随。
 
 `scripts/benchmark.sh` 使用优化编译，分别生成 100、1,000 和 10,000 条唯一历史记录（两页重叠 5 条），回放 240 段相同的已解码文本事件。旧路径在首帧和每次事件后调用 `Line.merge`，新路径在加载分页时构建 `Timeline`，后续复用历史记录。两组都包括首次合并、增量文本拼接和逐帧抽样。先逐条核对历史 ID、文本和回放校验值，再交替测量，预热一次，记录五次中位数。基准不含网络、模型、JSON 解码、Markdown 排版、SwiftUI 渲染或磁盘读写，不能用来推算整机加速倍数。
 

@@ -87,6 +87,7 @@
                 .task {
                     var api = Service(URL(string: "https://example.invalid")!)
                     api.sample = Self.sample
+                    if page.hasPrefix("flow") { Self.configureFlow(&api, page: page) }
                     api.sampleRelay = { operation in
                         switch operation {
                         case "projects", "conversations", "models": return try Self.sample("/haivos/" + operation)
@@ -106,7 +107,7 @@
                     ready = true
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.
-                    if ["activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
+                    if page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {
                         for _ in 0..<160 {
@@ -121,6 +122,40 @@
         }
 
         @MainActor static var settled = false
+
+        static let question = "这周要发布离线草稿功能，帮我整理一份验收清单。"
+
+        private static func configureFlow(_ api: inout Service, page: String) {
+            let answer = "**先验证草稿能否恢复，再检查多端同步。**\n\n- 断网后输入一段文字，关闭应用再打开。\n- 恢复网络，确认同一条消息只发送一次。\n- 切换账号，检查草稿是否正确隔离。\n\n最后在弱网下复测，记录失败时的操作步骤。"
+            api.sampleWrite = { path, fields in
+                if path == "/haivos/conversations" { return JSON(["id": "demo"]) }
+                if path.hasSuffix("/queue/actions"), let item = fields["item"] as? Fields {
+                    return JSON(["messages": [item], "revision": 1] as Fields)
+                }
+                throw Failure("未配置的预览请求")
+            }
+            api.sample = { path in
+                if path.contains("/demo/bootstrap?") {
+                    let rows: [Fields] = [
+                        ["message_id": "q", "display_type": "user", "data": ["content": question]],
+                        ["message_id": "a", "display_type": "assistant", "data": ["content": answer]],
+                    ]
+                    return JSON(["messages": rows, "run": ["active": false]] as Fields)
+                }
+                return try sample(path)
+            }
+            api.sampleDelay = page == "flowStart" ? 15000 : (page == "flowStream" ? 70 : 4)
+            api.sampleRun = { _ in
+                let tokens = Array(answer)
+                let events = (0...tokens.count).map { index -> JSON in
+                    let done = index == tokens.count
+                    let data = ["block_id": "a", "content": done ? "" : String(tokens[index])]
+                    return JSON(["conversation_id": "demo", "run_id": "r", "sequence": index,
+                                 "type": done ? "agent_done" : "text_delta", "data": data] as Fields)
+                }
+                return ("r", events)
+            }
+        }
 
         static func sample(_ path: String) throws -> JSON {
             switch path {

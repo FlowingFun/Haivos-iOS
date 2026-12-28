@@ -37,7 +37,12 @@ struct Home: View {
             .onAppear { prepare() }
             #if DEBUG
                 .task {
-                    if ["picker", "pickerDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                    if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("flow") {
+                        do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+                        compose.draft.text = Gallery.question
+                        submit()
+                        Gallery.settled = true
+                    } else if ["picker", "pickerDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         try? await Task.sleep(for: .milliseconds(800))
                         options = true
                         Gallery.settled = true
@@ -190,14 +195,16 @@ struct Home: View {
                     showNew = true
                 }.glassButton()
             }
-            Composer(model: compose, typing: $typing, options: $options) {
-                guard !compose.sending && compose.draft.pending.isEmpty else { return }
-                typing = false
-                submitted = compose
-                compose.send()
-                showNew = true
-            }
+            Composer(model: compose, typing: $typing, options: $options) { submit() }
         }.frame(maxWidth: .infinity)
+    }
+
+    private func submit() {
+        guard !showNew, !compose.sending, compose.draft.pending.isEmpty else { return }
+        typing = false
+        submitted = compose
+        compose.send()
+        showNew = true
     }
 
     private func prepare() {

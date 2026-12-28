@@ -105,7 +105,25 @@ final class ChatModel {
     var error = ""
     var reload = 0
     private var configured = false
-    private var starting = ""
+    private(set) var starting = ""
+    // The local echo is never persisted as history. The queue and server transcript
+    // remain authoritative, including after a lost receipt or an interrupted POST.
+    private(set) var submission: Line?
+    private(set) var activeInput: Line?
+    private var readyInput: JSON?
+    private var reconcile = false
+    var shownQueue: [JSON] {
+        queue.messages.items.filter { $0.id != submission?.id && $0.id != activeInput?.id }
+    }
+    var cloudProgress: String? {
+        guard room.channel == .cloud, !selectedAgent, error.isEmpty, submission == nil else { return nil }
+        guard let live else { return activeInput == nil ? nil : "正在启动" }
+        guard !live.finished, live.requests.isEmpty else { return nil }
+        guard let last = live.lines.last else { return "正在思考" }
+        if last.isActivity { return last.tool.isEmpty ? "正在思考" : "正在执行" }
+        return nil
+    }
+
     private var bookID: String {
         get { draft.uploadID ?? "" }
         set { draft.uploadID = newValue.isEmpty ? nil : newValue }
@@ -144,7 +162,8 @@ final class ChatModel {
     // and terminal events bypass the timer, so they are never delayed.
     private func enqueue(_ event: JSON) {
         buffered.append(event)
-        if event.type.string != "text_delta" || buffered.count >= 64 {
+        let firstText = event.type.string == "text_delta" && live?.lines.last?.text.isEmpty != false && room.channel.agent
+        if firstText || event.type.string != "text_delta" || buffered.count >= 64 {
             publish()
         } else if publishTask == nil {
             publishTask = Task { [weak self] in
@@ -162,7 +181,13 @@ final class ChatModel {
             haviDelta += buffered.map { $0.content.string }.joined()
         } else if var current = live {
             for event in buffered { current.apply(event) }
-            live = current
+            if current.sequence != live?.sequence {
+                live = current
+                if current.finished {
+                    if !current.issue.isEmpty { warning = current.issue }
+                    reconcile = true
+                }
+            }
         }
         buffered.removeAll(keepingCapacity: true)
     }
@@ -171,6 +196,7 @@ final class ChatModel {
         var delay = 1
         while !Task.isCancelled {
             do {
+                if submission != nil && sending { return }
                 if room.id.isEmpty {
                     loading = false
                     writable = true
@@ -184,6 +210,10 @@ final class ChatModel {
                     try await workbook()
                 }
                 delay = 1
+                if reconcile {
+                    reconcile = false
+                    continue
+                }
                 // Re-read promptly once a queued input is admitted. Idle rooms can poll more slowly.
                 let waiting = !run.isEmpty || !starting.isEmpty || room.channel == .havi
                 try await Task.sleep(for: .seconds(waiting ? 1 : 10))
@@ -234,17 +264,54 @@ final class ChatModel {
         return try await api.call(room.history(cursor))
     }
 
+    private func startQueued(_ item: JSON) async throws {
+        starting = item.id
+        if room.channel == .cloud {
+            if activeInput?.id != item.id {
+                activeInput = Line(id: item.id, text: item.text.string.or("附件"), mine: true)
+            }
+        }
+        defer { if !Task.isCancelled { publish() } }
+        do {
+            try await api.dispatch(room, item: item, started: { [weak self] id in
+                guard let self, !Task.isCancelled else { return }
+                if var state = self.queue.raw as? Fields {
+                    state["messages"] = self.queue.messages.items.filter { $0.id != item.id }.map(\.raw)
+                    self.queue = JSON(state)
+                }
+                self.run = id
+                self.live = LiveRun(conversation: self.room.id, run: id)
+                self.starting = ""
+                self.error = ""
+            }) { [weak self] event in
+                guard let self, !Task.isCancelled else { return false }
+                guard self.run == event.run_id.string else { return true }
+                self.enqueue(event)
+                return self.live?.finished == false
+            }
+        } catch {
+            if run.isEmpty { activeInput = nil }
+            throw error
+        }
+    }
+
     func agent() async throws {
         publish()
+        if let readyInput, !sending && run.isEmpty {
+            self.readyInput = nil
+            try await startQueued(readyInput)
+            return
+        }
         let value = try await snapshot()
         try Task.checkCancellation()
         guard value.run.active.raw is Bool else { throw Failure("未读到执行状态。") }
+        let previousRun = run
         run = value.run.active.flag ? try value.run.run_id.required() : ""
         steerable = value.run.supports_steering.flag
         selectedAgent = room.channel.device != nil && !value.run.executor.id.isEmpty
         if timeline.rows.isEmpty { before = value.history.next_before.string }
         let rows = try value.messages.rows().filter {
-            run.isEmpty || $0.data.run_id.string != run || $0.display_type.string == "user"
+            run.isEmpty || $0.data.run_id.string.or($0.run_id.string) != run || $0.display_type.string == "user"
         }.compactMap(Line.history)
         if restored && Set(rows.map(\.id)).isDisjoint(with: timeline.rows.lazy.map(\.id)) {
             timeline = Timeline()
@@ -252,6 +319,10 @@ final class ChatModel {
         }
         restored = false
         timeline.replace(rows)
+        if let input = activeInput, run != previousRun || run.isEmpty || value.messages.items.contains(where: {
+            $0.display_type.string == "user" && ($0.data.client_input_id.string == input.id
+                || $0.data.queued_input_id.string == input.id || $0.data.run_id.string.or($0.run_id.string) == run)
+        }) { activeInput = nil }
         if run.isEmpty {
             live = nil
         } else if live?.run != run || live?.finished == true {
@@ -275,8 +346,7 @@ final class ChatModel {
                 }
             }
             if run.isEmpty, !queue.paused.flag, let first = queue.messages.items.first, starting != first.id {
-                starting = first.id
-                try await api.dispatch(room, item: first)
+                try await startQueued(first)
                 return
             }
             if queue.messages.items.isEmpty { starting = "" }
@@ -509,15 +579,24 @@ final class ChatModel {
     }
 
     func send() {
+        guard !sending else { return }
+        let input = draft.outgoing
+        let key = draft.pending.or(identifier())
+        let idleCloud = room.channel == .cloud && run.isEmpty && !selectedAgent
+        if room.channel == .cloud {
+            let labels = documents.map(\.name) + (files.isEmpty ? [] : ["图片 × \(files.count)"])
+            let preview = ([input] + labels).filter { !$0.isEmpty }.joined(separator: "\n")
+            submission = Line(id: key, text: preview, mine: true)
+            loading = false
+        }
         perform { [self] in
-            let input = draft.outgoing
+            defer { submission = nil }
             guard !input.isEmpty || (room.channel.agent && (!files.isEmpty || !documents.isEmpty)) else {
                 throw Failure("请填写处理要求。")
             }
             if room.channel == .workbook && input.unicodeScalars.count > 4000 {
                 throw Failure("工作簿要求最多 4000 字。")
             }
-            let key = draft.pending.or(identifier())
             if room.channel == .workbook, let (name, data) = sheet, bookID.isEmpty {
                 let boot = try await api.call("/assistant/bootstrap?view=chat")
                 guard boot.workbook_chat.flag,
@@ -631,6 +710,12 @@ final class ChatModel {
                 }
                 try record(key)
                 try await api.call("/assistant/conversations/" + room.id.escaped + "/messages", body, key: key)
+            }
+            // The append already returned the authoritative queue of this idle room.
+            // Don't fetch bootstrap and the same queue again before the first token.
+            if idleCloud, run.isEmpty, !queue.paused.flag, let first = queue.messages.items.first, first.id == key {
+                readyInput = first
+                activeInput = submission
             }
             accepted()
         }

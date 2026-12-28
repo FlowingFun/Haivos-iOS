@@ -52,6 +52,7 @@ struct Line: Identifiable {
     var commentary = false
     var runID = ""
     var failed = false
+    var stream: StreamingReply?
 
     // Never fold user content, actionable changes, errors or attachments.
     var isActivity: Bool {
@@ -160,10 +161,13 @@ struct LiveRun {
             }
             let content = payload["content"] as? String ?? ""
             if let index = lines.lastIndex(where: { $0.id == id }) {
+                lines[index].stream?.append(content)
                 lines[index].text += content
                 lines[index].commentary = commentaryBlocks.contains(id)
             } else {
-                lines.append(Line(id: id, text: content, commentary: commentaryBlocks.contains(id)))
+                var stream = StreamingReply()
+                stream.append(content)
+                lines.append(Line(id: id, text: content, commentary: commentaryBlocks.contains(id), stream: stream))
             }
             return
         }
@@ -224,36 +228,40 @@ extension Service {
         return body
     }
 
-    #if !os(Linux)
-        // The worker outlives this POST. Subscribe separately from sequence -1
-        // so a reconnect also restores unanswered questions and partial blocks.
-        func dispatch(_ room: Room, item: JSON) async throws {
-            let fields = try Self.dispatchBody(room, item: item)
-            if let device = room.channel.device {
-                _ = try await relay(device, "send", fields)
-                return
-            }
-            let req = try request("/haivos/chat/completions", method: "POST", body: fields)
-            let (bytes, response) = try await Self.session.bytes(for: req)
-            defer { bytes.task.cancel() }
-            try Self.validate(response)
-            guard let run = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "x-haivos-run-id"), !run.isEmpty
-            else {
-                throw Failure("尚未收到执行回执，请刷新查看。")
-            }
+    #if !os(Linux) || DEBUG
+    // The initial POST is already an SSE stream. Only reconnect via GET.
+    func dispatch(_ room: Room, item: JSON, started: @escaping (String) async -> Void,
+                  consume: (JSON) async throws -> Bool) async throws {
+        let fields = try Self.dispatchBody(room, item: item)
+        if let device = room.channel.device {
+            _ = try await relay(device, "send", fields)
+            return
         }
+        try await events("/haivos/chat/completions", body: fields, started: started, consume: consume)
+    }
 
-        func events(_ path: String, after: Int? = nil, consume: (JSON) async throws -> Bool) async throws {
+    #endif
+    #if !os(Linux)
+        func events(_ path: String, after: Int? = nil, body: Fields? = nil,
+                    started: ((String) async -> Void)? = nil, consume: (JSON) async throws -> Bool) async throws {
             #if DEBUG
-                // Keep a simulated active run on the mock snapshot, with no network connection.
-                if sample != nil { return }
+                if sample != nil {
+                    if let body { try await previewStream(body, started: started, consume: consume) }
+                    return
+                }
             #endif
-            var req = try request(path)
+            var req = try request(path, method: body == nil ? "GET" : "POST", body: body)
             req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
             if let after { req.setValue(String(after), forHTTPHeaderField: "Last-Event-ID") }
             let (bytes, response) = try await Self.session.bytes(for: req)
             defer { bytes.task.cancel() }
             try Self.validate(response)
+            if let started {
+                guard let id = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "x-haivos-run-id"),
+                    !id.isEmpty else { throw Failure("尚未收到执行回执，请刷新查看。") }
+                try Task.checkCancellation()
+                await started(id)
+            }
             guard response.mimeType == "text/event-stream" else { throw Failure("服务未提供事件流。") }
             for try await line in bytes.lines where line.hasPrefix("data:") {
                 try Task.checkCancellation()

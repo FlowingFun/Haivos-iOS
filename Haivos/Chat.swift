@@ -58,7 +58,7 @@ struct Chat: View {
                             HaviPortrait(size: 34, listening: typing || !model.run.isEmpty)
                         }
                         VStack {
-                            Text(model.room.title.or(model.room.channel.label)).font(.headline).lineLimit(1)
+                            Text(model.room.title.or(model.submission.map { String($0.text.prefix(32)) } ?? model.room.channel.label)).font(.headline).lineLimit(1)
                             if !model.room.context.isEmpty {
                                 Text(model.room.context).font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
                             }
@@ -173,7 +173,7 @@ struct Chat: View {
                     }
                 }
             }
-            if !model.run.isEmpty {
+            if !model.run.isEmpty && (model.room.channel != .cloud || model.selectedAgent) {
                 HStack {
                     ThinkingDots()
                     Text((model.live?.requests.isEmpty ?? true) && model.requests.isEmpty ? "执行中" : "等待你确认").font(
@@ -212,22 +212,26 @@ struct Chat: View {
                                 .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                         }.buttonStyle(GlassPress()).disabled(model.fetching || locating)
                     }
-                    if model.timeline.rows.isEmpty && model.haviDelta.isEmpty && model.live == nil && !model.loading {
+                    if model.timeline.rows.isEmpty && model.run.isEmpty && model.activeInput == nil
+                        && model.submission == nil && model.shownQueue.isEmpty && !model.loading && model.error.isEmpty
+                        && model.draft.pending.isEmpty && model.warning.isEmpty {
                         emptyRoom
                     }
                     HistoryRows(model: model, position: readingPosition, revision: model.timeline.revision, highlight: highlight) {
                         typing = true
                     }.equatable()
-                    if let live = model.live {
-                        TranscriptRows(lines: live.lines, model: model, streaming: true)
+                    if let item = model.activeInput {
+                        MessageRow(line: item, model: model, streaming: true, canFork: false)
                     }
-                    if !model.haviDelta.isEmpty { StreamingText(text: model.haviDelta) }
+                    LiveTranscript(model: model)
+                    if let item = model.submission {
+                        MessageRow(line: item, model: model, streaming: true, canFork: false)
+                        HStack(spacing: 7) {
+                            ProgressView().controlSize(.small)
+                            Text(model.files.isEmpty && model.documents.isEmpty ? "发送中" : "正在发送附件")
+                        }.font(.footnote).foregroundStyle(Color.subtext)
+                    }
                     queue
-                    ForEach(model.live?.requests ?? [], id: \.data.call_id.string) { item in
-                        Decision(item: item, busy: model.sending, refresh: { model.reload += 1 }) {
-                            model.respond(item, $0)
-                        }
-                    }
                     ForEach(model.requests) { item in
                         Decision(item: item, busy: model.sending, refresh: { model.reload += 1 }) {
                             model.respond(item, $0)
@@ -403,14 +407,38 @@ struct Chat: View {
     }
 
     @ViewBuilder var queue: some View {
-        if !model.queue.messages.items.isEmpty {
-            ForEach(model.queue.messages.items) { item in
+        let items = model.shownQueue
+        if !items.isEmpty {
+            ForEach(items) { item in
                 QueueRow(model: model, item: item)
             }
             if model.queue.paused.flag {
                 Button("继续队列") { model.perform { try await model.queueAction("resume") } }
-            } else if model.run.isEmpty && !model.sending {
+            } else if model.run.isEmpty && !model.sending && model.activeInput == nil {
                 Button("核对状态并继续") { model.retryQueue() }
+            }
+        }
+    }
+}
+
+// Observe the live run here so deltas don't rebuild the navigation bar, history or composer.
+private struct LiveTranscript: View {
+    let model: ChatModel
+
+    var body: some View {
+        if let live = model.live {
+            TranscriptRows(lines: live.lines, model: model, streaming: true)
+        }
+        if !model.haviDelta.isEmpty { StreamingText(text: model.haviDelta) }
+        if let status = model.cloudProgress {
+            HStack(spacing: 8) {
+                ThinkingDots()
+                Text(status).font(.subheadline)
+            }.foregroundStyle(Color.subtext).accessibilityElement(children: .combine)
+        }
+        ForEach(model.live?.requests ?? [], id: \.data.call_id.string) { item in
+            Decision(item: item, busy: model.sending, refresh: { model.reload += 1 }) {
+                model.respond(item, $0)
             }
         }
     }
@@ -685,7 +713,8 @@ struct Composer: View {
         }
     }
     private var compact: Bool {
-        !typing.wrappedValue && model.draft.quotation == nil && !longDraft && model.files.isEmpty
+        if model.submission != nil { return true }
+        return !typing.wrappedValue && model.draft.quotation == nil && !longDraft && model.files.isEmpty
             && model.sheet == nil
             && model.documents.isEmpty && model.selectedTools.isEmpty && model.draft.reply.isEmpty
             && !typeSize.isAccessibilitySize
@@ -754,7 +783,9 @@ struct Composer: View {
             && (!model.draft.text.trimmed.isEmpty || !model.files.isEmpty
                 || (model.room.channel.agent && !model.documents.isEmpty))
     }
-    private var locked: Bool { model.sending || processing || !model.draft.pending.isEmpty }
+    private var locked: Bool {
+        model.sending || processing || !model.draft.pending.isEmpty || (model.activeInput != nil && model.run.isEmpty)
+    }
 
     private func quoteStrip(_ value: String) -> some View {
         HStack(spacing: 8) {
@@ -779,11 +810,11 @@ struct Composer: View {
     private var inputLine: some View {
         HStack(spacing: 0) {
             if compact { attachments }
-            TextField("消息", text: $model.draft.text, prompt: Text(prompt).foregroundColor(.quiet), axis: .vertical)
+            TextField("消息", text: model.submission == nil ? $model.draft.text : .constant(""), prompt: Text(prompt).foregroundColor(.quiet), axis: .vertical)
                 .foregroundStyle(Color.ink)
                 .lineLimit(1...(heightClass == .compact || typeSize.isAccessibilitySize ? 2 : 5))
                 .focused(typing)
-                .multilineTextAlignment(compact && model.draft.text.isEmpty ? .center : .leading)
+                .multilineTextAlignment(compact && (model.draft.text.isEmpty || model.submission != nil) ? .center : .leading)
                 .padding(.horizontal, compact ? 1 : 12).frame(minHeight: compact ? 44 : 32)
                 .contentShape(Rectangle()).onTapGesture { if !locked { typing.wrappedValue = true } }
                 .disabled(locked)
@@ -815,7 +846,7 @@ struct Composer: View {
         }
         .frame(width: 44, height: 44)
         .overlay(alignment: .topTrailing) {
-            if model.sending || processing {
+            if (model.sending && model.submission == nil) || processing {
                 ProgressView().controlSize(.mini).allowsHitTesting(false)
             }
         }
@@ -833,8 +864,8 @@ struct Composer: View {
 
     var body: some View {
         VStack(spacing: 5) {
-            if let quote = model.draft.quotation { quoteStrip(quote) }
-            if !model.files.isEmpty {
+            if model.submission == nil, let quote = model.draft.quotation { quoteStrip(quote) }
+            if model.submission == nil && !model.files.isEmpty {
                 ScrollView(.horizontal) {
                     HStack {
                         ForEach(model.files.indices, id: \.self) { index in
@@ -845,7 +876,7 @@ struct Composer: View {
                     }
                 }
             }
-            if !model.documents.isEmpty || !model.selectedTools.isEmpty {
+            if model.submission == nil && (!model.documents.isEmpty || !model.selectedTools.isEmpty) {
                 ScrollView(.horizontal) {
                     HStack {
                         ForEach(model.documents) { file in

@@ -11,6 +11,13 @@ struct RichText: View {
 struct StreamingText: View {
     let text: String
     @State private var reply = StreamingReply()
+    var body: some View {
+        StreamParagraphs(reply: reply).onChange(of: text, initial: true) { reply.update(text) }
+    }
+}
+
+struct StreamParagraphs: View {
+    let reply: StreamingReply
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
@@ -20,7 +27,7 @@ struct StreamingText: View {
             if !reply.tail.isEmpty {
                 FormattedReply(source: reply.tail).equatable()
             }
-        }.onChange(of: text, initial: true) { reply.update(text) }
+        }
     }
 }
 
@@ -146,7 +153,11 @@ struct MessageRow: View {
                         }
                         if line.commentary {
                             Text(verbatim: line.text + output).font(stepFont).foregroundStyle(Color.subtext).textSelection(.enabled)
-                        } else if streaming { StreamingText(text: line.text) } else { RichText(line.text + output) }
+                        } else if streaming, let reply = line.stream {
+                            StreamParagraphs(reply: reply)
+                        } else {
+                            RichText(line.text + output)
+                        }
                     }
                 }
                 if !line.contentRef.next_offset.missing && !complete {
