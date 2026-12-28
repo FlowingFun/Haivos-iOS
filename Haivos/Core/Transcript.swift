@@ -135,6 +135,7 @@ struct LiveRun {
     let conversation: String
     let run: String
     var sequence = -1
+    private(set) var visibleSequence = -1
     var commentaryBlocks = Set<String>()
     var lines = [Line]()
     var requests = [JSON]()
@@ -155,11 +156,17 @@ struct LiveRun {
             }
             if type == "text_phase" {
                 if let index = lines.lastIndex(where: { $0.id == id }) {
-                    lines[index].commentary = commentaryBlocks.contains(id)
+                    let commentary = commentaryBlocks.contains(id)
+                    if lines[index].commentary != commentary {
+                        lines[index].commentary = commentary
+                        visibleSequence = seq
+                    }
                 }
                 return
             }
             let content = payload["content"] as? String ?? ""
+            guard !content.isEmpty else { return }
+            visibleSequence = seq
             if let index = lines.lastIndex(where: { $0.id == id }) {
                 lines[index].stream?.append(content)
                 lines[index].text += content
@@ -203,8 +210,9 @@ struct LiveRun {
             if event.type.string == "error" { issue = data.message.string.or(data.content.string.or("执行中断")) }
             requests.removeAll()
             finished = true
-        default: break
+        default: return
         }
+        visibleSequence = seq
     }
 }
 

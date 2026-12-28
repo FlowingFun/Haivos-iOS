@@ -100,6 +100,8 @@ enum ReplyBlock {
 struct StreamingReply {
     private(set) var sections = [String]()
     private(set) var tail = ""
+    private var plainSections = Set<Int>()
+    private var tailHasMarkup = false
     private var lineStart = 0
     private var inCode = false
     private var snapshot = ""
@@ -112,11 +114,39 @@ struct StreamingReply {
         append(delta)
     }
 
+    // A paragraph keeps its index as it moves from the writing edge to history.
+    var visibleCount: Int { sections.count + (tail.isEmpty ? 0 : 1) }
+
+    func paragraph(_ index: Int) -> String {
+        if index < sections.count { return sections[index] }
+        if plainTail && tail.last?.isNewline == true { return String(tail.dropLast()) }
+        return tail
+    }
+
+    var plainTail: Bool { !tailHasMarkup }
+
+    func isPlain(_ index: Int) -> Bool {
+        index == sections.count ? plainTail : plainSections.contains(index)
+    }
+
+    private mutating func extend(_ bytes: Substring.UTF8View) {
+        // Only text without Markdown delimiters can bypass block parsing.
+        if !tailHasMarkup {
+            tailHasMarkup = bytes.contains { byte in
+                switch byte {
+                case 9, 35, 42, 45, 60, 62, 91, 92, 95, 96, 124, 126: return true
+                default: return false
+                }
+            }
+        }
+        tail += String(decoding: bytes, as: UTF8.self)
+    }
+
     mutating func append(_ delta: String) {
         guard !delta.isEmpty else { return }
         var bytes = delta.utf8[...]
         while let end = bytes.firstIndex(of: 10), sections.count < 250 {
-            tail += String(decoding: bytes[...end], as: UTF8.self)
+            extend(bytes[...end])
             bytes = bytes[bytes.index(after: end)...]
             let line = String(decoding: tail.utf8.dropFirst(lineStart), as: UTF8.self).trimmed
             lineStart = tail.utf8.count
@@ -124,10 +154,14 @@ struct StreamingReply {
             if fence { inCode.toggle() }
             guard !inCode && (line.isEmpty || fence) else { continue }
             let segment = tail.trimmingCharacters(in: .newlines)
-            if !segment.trimmed.isEmpty { sections.append(segment) }
+            if !segment.trimmed.isEmpty {
+                if plainTail { plainSections.insert(sections.count) }
+                sections.append(segment)
+            }
             tail = ""
+            tailHasMarkup = false
             lineStart = 0
         }
-        if !bytes.isEmpty { tail += String(decoding: bytes, as: UTF8.self) }
+        if !bytes.isEmpty { extend(bytes) }
     }
 }

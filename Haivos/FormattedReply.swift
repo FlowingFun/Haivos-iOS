@@ -3,7 +3,15 @@ import SwiftUI
 // Isolate finished Markdown from token updates and keyboard focus changes.
 struct FormattedReply: View, Equatable {
     let source: String
+    var plain = false
     var body: some View {
+        if plain {
+            Text(verbatim: source).reading().textSelection(.enabled)
+        } else {
+            formatted
+        }
+    }
+    private var formatted: some View {
         let blocks = ReplyBlock.split(source)
         VStack(alignment: .leading, spacing: 13) {
             ForEach(blocks.indices, id: \.self) { index in

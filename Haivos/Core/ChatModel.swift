@@ -72,7 +72,11 @@ final class ChatModel {
     var haviDelta = ""
     private var buffered = [JSON]()
     private var publishTask: Task<Void, Never>?
-    var live: LiveRun?
+    // Receipt cursors and phase metadata can advance without invalidating the transcript.
+    private var received: LiveRun?
+    var live: LiveRun? {
+        didSet { received = live }
+    }
     var run = ""
     var selectedAgent = false
     var steerable = false
@@ -173,21 +177,30 @@ final class ChatModel {
         }
     }
 
+    private func consumeBatch(_ events: [JSON]) {
+        guard var current = received else { return }
+        let previous = current.sequence
+        for event in events { current.apply(event) }
+        guard current.sequence != previous else { return }
+        if current.visibleSequence != live?.visibleSequence {
+            live = current
+            if current.finished {
+                if !current.issue.isEmpty { warning = current.issue }
+                reconcile = true
+            }
+        } else {
+            received = current
+        }
+    }
+
     private func publish() {
         publishTask?.cancel()
         publishTask = nil
         guard !buffered.isEmpty else { return }
         if room.channel == .havi {
             haviDelta += buffered.map { $0.content.string }.joined()
-        } else if var current = live {
-            for event in buffered { current.apply(event) }
-            if current.sequence != live?.sequence {
-                live = current
-                if current.finished {
-                    if !current.issue.isEmpty { warning = current.issue }
-                    reconcile = true
-                }
-            }
+        } else {
+            consumeBatch(buffered)
         }
         buffered.removeAll(keepingCapacity: true)
     }
@@ -351,14 +364,12 @@ final class ChatModel {
             }
             if queue.messages.items.isEmpty { starting = "" }
         }
-        guard let cursor = live, !run.isEmpty else { return }
+        guard let cursor = received, !run.isEmpty else { return }
         if let device = room.channel.device {
             let batch = try await api.relay(
                 device, "events", ["conversation_id": room.id, "run_id": run, "after_sequence": cursor.sequence])
             try Task.checkCancellation()
-            var state = cursor
-            for event in batch.events.items { state.apply(event) }
-            if state.sequence != cursor.sequence { live = state }
+            consumeBatch(batch.events.items)
         } else {
             defer { if !Task.isCancelled { publish() } }
             try await api.events(room.base + "/stream?run_id=" + run.escaped, after: cursor.sequence) {

@@ -21,11 +21,9 @@ struct StreamParagraphs: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            ForEach(reply.sections.indices, id: \.self) { index in
-                FormattedReply(source: reply.sections[index]).equatable()
-            }
-            if !reply.tail.isEmpty {
-                FormattedReply(source: reply.tail).equatable()
+            ForEach(0..<reply.visibleCount, id: \.self) { index in
+                FormattedReply(source: reply.paragraph(index),
+                               plain: reply.isPlain(index)).equatable()
             }
         }
     }
