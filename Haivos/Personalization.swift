@@ -57,6 +57,10 @@ struct Palette {
     }
     static func fill(_ name: String) -> Color {
         if name == "默认" { return .graphite }
+        return solidFill(name)
+    }
+    // Preserve the selected swatch in both appearances for always-white glyphs.
+    static func solidFill(_ name: String) -> Color {
         let hex = choices.first { $0.0 == name }?.1 ?? choices[0].1
         func component(_ value: UInt32) -> Double { Double(value & 255) / 255 }
         return Color(red: component(hex >> 16), green: component(hex >> 8), blue: component(hex))

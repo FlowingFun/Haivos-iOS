@@ -342,9 +342,9 @@ struct SendButton: View {
     var body: some View {
         Button(action: send) {
             Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold))
-                .foregroundStyle(enabled ? Palette.foreground(accent) : Color.quiet)
+                .foregroundStyle(enabled ? Color.white : Color.quiet)
                 .frame(width: 36, height: 36)
-                .background(enabled ? Palette.fill(accent) : Color.ink.opacity(0.08), in: Circle())
+                .background(enabled ? Palette.solidFill(accent) : Color.ink.opacity(0.08), in: Circle())
         }.buttonStyle(ComposerActionStyle())
             .accessibilityLabel("发送")
             .keyboardShortcut(.return, modifiers: .command)
