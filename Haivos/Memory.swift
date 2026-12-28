@@ -108,7 +108,7 @@ struct MemoryList: View {
                 blocked = []
                 await load()
             }.refreshable { await load() }
-            .sheet(item: $editing, onDismiss: { Task { await load() } }) {
+            .appSheet(item: $editing, onDismiss: { Task { await load() } }) {
                 MemoryEditor(item: $0, havi: havi, suffix: suffix)
             }
             .confirmationDialog(
@@ -183,7 +183,7 @@ private struct MemoryEditor: View {
                     detail = doc.description.string
                     bodyText = doc.content.string
                 }.toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { SheetClose() }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("保存") { save() }.disabled(
                             title.trimmed.isEmpty || detail.trimmed.isEmpty || bodyText.trimmed.isEmpty)

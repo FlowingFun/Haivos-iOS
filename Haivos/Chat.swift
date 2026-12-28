@@ -115,7 +115,7 @@ struct Chat: View {
                     }
                 }
             #endif
-            .sheet(isPresented: $options) { ModelOptions(model: model) }
+            .appSheet(isPresented: $options, onDismiss: { model.save() }) { ModelOptions(model: model) }
             .navigationDestination(item: $model.forked) { Chat(room: $0) }
     }
 
@@ -209,7 +209,7 @@ struct Chat: View {
                 }.frame(maxWidth: wide ? .infinity : 740).padding(.horizontal, 20).padding(.top, 17).padding(.bottom, 5)
                     .frame(maxWidth: .infinity)
             }.scrollDismissesKeyboard(.interactively)
-                .sheet(
+                .appSheet(
                     isPresented: $searching,
                     onDismiss: {
                         guard !matchID.isEmpty else { return }
@@ -370,7 +370,6 @@ private struct ConversationSearch: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var results: [MessageMatch] = []
-    @State private var presented = true
     @State private var busy = false
     private struct SearchKey: Hashable {
         let term: String
@@ -383,7 +382,7 @@ private struct ConversationSearch: View {
                 if busy || model.fetching {
                     ProgressView().frame(maxWidth: .infinity).coverRow()
                 } else if query.trimmed.isEmpty {
-                    StatePanel(title: "搜索此会话", detail: "查找已加载的消息，点按结果回到原文。", symbol: "text.magnifyingglass")
+                    StatePanel(title: "输入关键词", detail: "查找已加载的消息，点按结果回到原文。", symbol: "text.magnifyingglass")
                 } else if results.isEmpty {
                     StatePanel(title: "没有找到匹配的消息", detail: "换个关键词试试。", symbol: "magnifyingglass")
                 } else {
@@ -409,9 +408,9 @@ private struct ConversationSearch: View {
                 }
                 if !model.warning.isEmpty { Notice(model.warning) }
             }.navigationTitle("搜索此会话")
-                .searchable(text: $query, isPresented: $presented, prompt: "搜索消息内容")
+                .safeAreaInset(edge: .top, spacing: 0) { SheetSearch(text: $query, prompt: "搜索消息内容", autofocus: true) }
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
+                    ToolbarItem(placement: .topBarTrailing) { SheetClose() }
                 }
                 .task(id: SearchKey(term: query, revision: model.timeline.revision)) {
                     let term = query.trimmed
@@ -517,7 +516,7 @@ struct Composer: View {
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.quiet)
                     }
                 }.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-            }.accessibilityLabel("执行选项，" + model.draft.model.or("默认模型")).disabled(locked)
+            }.accessibilityLabel("选择模型，" + model.draft.model.or("默认模型")).disabled(locked)
         }
     }
     private var canSend: Bool {
@@ -642,17 +641,17 @@ struct Composer: View {
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: compact)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: canSend)
             .frame(maxWidth: 760).padding(.horizontal, 14).padding(.vertical, 6)
-            .sheet(isPresented: $expandedEditor, onDismiss: { typing.wrappedValue = true }) {
+            .appSheet(isPresented: $expandedEditor, onDismiss: { typing.wrappedValue = true }) {
                 DraftEditor(text: $model.draft.text)
             }
-            .sheet(isPresented: $readingQuote) {
+            .appSheet(isPresented: $readingQuote) {
                 NavigationStack {
                     ScrollView {
                         Text(verbatim: model.draft.quotation ?? "").reading().textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading).padding(20)
                     }.background { GlassCanvas(context: .reading) }
                         .navigationTitle("引用内容").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { Button("完成") { readingQuote = false } }
+                        .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose() } }
                 }.presentationDetents([.medium, .large])
             }
             .sensoryFeedback(.selection, trigger: model.files.count)
@@ -724,78 +723,94 @@ struct ModelOptions: View {
     @State private var search = ""
     private var matches: [JSON] {
         model.models.filter { option in
-            search.trimmed.isEmpty || option.id == model.draft.model || option.id == model.draft.taskModel
+            search.trimmed.isEmpty
                 || (option.display.string + " " + option.id + " " + option.provider.string)
                     .localizedCaseInsensitiveContains(search.trimmed)
         }
     }
+    private func modelRow(_ id: String, title: String) -> some View {
+        let selected = model.draft.model == id
+        return Button {
+            guard !selected else { return }
+            model.draft.model = id
+            model.draft.effort = ""
+        } label: {
+            HStack(spacing: 12) {
+                Text(title).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if selected { Image(systemName: "checkmark").font(.body.weight(.semibold)).accessibilityHidden(true) }
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(GlassPress()).accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
     var body: some View {
         NavigationStack {
             GlassForm {
                 if !error.isEmpty { Notice(error) }
-                Section("选择模型") {
-                    Picker("模型", selection: $model.draft.model) {
-                        Text("使用默认模型").tag("")
-                        ForEach(matches) { Text($0.display.string.or($0.id)).tag($0.id) }
-                    }.pickerStyle(.inline).onChange(of: model.draft.model) { model.draft.effort = "" }
+                Section {
+                    if search.trimmed.isEmpty || "使用默认模型".contains(search.trimmed) {
+                        modelRow("", title: "使用默认模型")
+                    }
+                    ForEach(matches) { option in
+                        modelRow(option.id, title: option.display.string.or(option.id))
+                    }
+                    if matches.isEmpty && !search.trimmed.isEmpty && !"使用默认模型".contains(search.trimmed) {
+                        Text("没有匹配的模型").foregroundStyle(Color.subtext)
+                    }
                 }
-                Section("本次会话") {
-                    if model.room.channel == .havi {
-                        Picker("任务模型", selection: $model.draft.taskModel) {
-                            Text("跟随聊天").tag(nil as String?)
-                            ForEach(matches) { Text($0.display.string.or($0.id)).tag(Optional($0.id)) }
-                        }
-                    }
-                    if model.room.channel == .cloud {
-                        NavigationLink {
-                            ToolSelection(model: model)
-                        } label: {
-                            LabeledContent("本次使用的扩展", value: String(model.selectedTools.count))
-                        }
-                        Toggle("快速模式", isOn: $model.fastMode)
-                    }
-                    if model.room.channel != .workbook {
-                        let efforts =
-                            model.models.first { $0.id == model.draft.model }?.supported_reasoning_efforts.items ?? []
-                        if !efforts.isEmpty {
-                            Picker("推理强度", selection: $model.draft.effort) {
-                                Text("默认").tag("")
-                                ForEach(efforts, id: \.effort.string) { Text($0.name.string).tag($0.effort.string) }
+                if search.trimmed.isEmpty {
+                    Section("本次会话") {
+                        if model.room.channel == .havi {
+                            Picker("任务模型", selection: $model.draft.taskModel) {
+                                Text("跟随聊天").tag(nil as String?)
+                                ForEach(model.models) { Text($0.display.string.or($0.id)).tag(Optional($0.id)) }
                             }
                         }
-                    }
-                }
-                if model.room.channel.agent {
-                    Section("后续消息") {
-                        Picker("审批策略", selection: $model.draft.permission) {
-                            Text("每次询问").tag("ask")
-                            Text("自动判断").tag("auto")
-                            Text("跳过审批").tag("bypass")
+                        if model.room.channel == .cloud {
+                            NavigationLink {
+                                ToolSelection(model: model)
+                            } label: {
+                                LabeledContent("本次使用的扩展", value: String(model.selectedTools.count))
+                            }
+                            Toggle("快速模式", isOn: $model.fastMode)
                         }
-                        if !model.run.isEmpty && model.room.channel == .cloud {
-                            Button("应用到当前任务") {
-                                Task {
-                                    do {
-                                        try await model.changePermission(model.draft.permission)
-                                        dismiss()
-                                    } catch { self.error = error.localizedDescription }
+                        if model.room.channel != .workbook {
+                            let efforts =
+                                model.models.first { $0.id == model.draft.model }?.supported_reasoning_efforts.items ?? []
+                            if !efforts.isEmpty {
+                                Picker("推理强度", selection: $model.draft.effort) {
+                                    Text("默认").tag("")
+                                    ForEach(efforts, id: \.effort.string) { Text($0.name.string).tag($0.effort.string) }
                                 }
                             }
                         }
-                        if model.draft.permission == "bypass" { Notice("工具可以直接执行操作。只在可信环境中使用。") }
+                    }
+                    if model.room.channel.agent {
+                        Section("后续消息") {
+                            Picker("审批策略", selection: $model.draft.permission) {
+                                Text("每次询问").tag("ask")
+                                Text("自动判断").tag("auto")
+                                Text("跳过审批").tag("bypass")
+                            }
+                            if !model.run.isEmpty && model.room.channel == .cloud {
+                                Button("应用到当前任务") {
+                                    Task {
+                                        do {
+                                            try await model.changePermission(model.draft.permission)
+                                            dismiss()
+                                        } catch { self.error = error.localizedDescription }
+                                    }
+                                }
+                            }
+                            if model.draft.permission == "bypass" { Notice("工具可以直接执行操作。只在可信环境中使用。") }
+                        }
                     }
                 }
-            }.searchable(text: $search, prompt: "查找模型或提供商").navigationTitle("执行选项")
-                .navigationBarTitleDisplayMode(
-                    .inline
-                )
-                .toolbar {
-                    Button("完成") {
-                        model.save()
-                        dismiss()
-                    }
-                }
-                .task { do { try await model.catalog() } catch { self.error = error.localizedDescription } }
+            }
+            .navigationTitle("选择模型").navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .top, spacing: 0) { SheetSearch(text: $search, prompt: "查找模型或提供商") }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose() } }
+            .task { do { try await model.catalog() } catch { self.error = error.localizedDescription } }
         }.presentationDetents([.medium, .large])
     }
 }
@@ -811,9 +826,7 @@ private struct DraftEditor: View {
                 .background { GlassCanvas(context: .reading) }
                 .navigationTitle("编辑消息").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("完成") { dismiss() }
-                    }
+                    ToolbarItem(placement: .topBarTrailing) { SheetClose() }
                 }.onAppear { focused = true }
         }
     }

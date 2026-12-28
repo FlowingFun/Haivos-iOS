@@ -75,7 +75,7 @@ struct WebHandoff: View {
                 .inline
             )
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { SheetClose() }
                 ToolbarItem(placement: .confirmationAction) {
                     if busy {
                         ProgressView()

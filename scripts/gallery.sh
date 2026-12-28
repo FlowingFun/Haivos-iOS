@@ -15,9 +15,11 @@ xcrun simctl status_bar "$device" override --time "9:41" --batteryLevel 100 || t
 xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimulator/Haivos.app
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 rm -f "$container/Documents/motion-start"
-pages=(launch login register loginKeyboard registerKeyboard home havi haviChat agent quote tools keyboard homeKeyboard office
-       preferences projects desk directory reading devices models haviReduced search selection largeType dark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
-if [[ "${1:-}" = --essentials ]]; then
+pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
+       preferences projects desk directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
+if [[ "${1:-}" = --sheets ]]; then
+    pages=(avatar preferences picker search selection dark pickerDark)
+elif [[ "${1:-}" = --essentials ]]; then
     pages=(launch login register loginKeyboard registerKeyboard home homeKeyboard havi tools agent keyboard quote search selection preferences office dark launchDark composeDark loginDark agentDark toolsDark preferencesDark officeDark haviDark)
 fi
 xcrun simctl ui "$device" appearance light

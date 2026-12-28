@@ -341,7 +341,7 @@ struct Management: View {
         }.navigationTitle(kind.rawValue).searchable(text: $query)
             .toolbar { Button("新建", systemImage: "plus") { creating = true } }
             .task { await load() }.refreshable { await load() }
-            .sheet(isPresented: $creating, onDismiss: { Task { await load() } }) {
+            .appSheet(isPresented: $creating, onDismiss: { Task { await load() } }) {
                 Editor(manager: manager, kind: kind)
             }
     }
@@ -405,7 +405,7 @@ struct Editor: View {
                 ActionButton(title: "保存", busy: busy) { save() }.disabled(
                     name.trimmed.isEmpty || ((kind == .schedule || importing) && text.trimmed.isEmpty))
             }.navigationTitle(importing ? "导入资料" : (item.id.isEmpty ? "新建" : "编辑") + kind.rawValue)
-                .toolbar { Button("取消") { dismiss() }.disabled(busy) }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose().disabled(busy) } }
                 .task {
                     if !importing {
                         name = item.name.string
@@ -543,7 +543,7 @@ struct SchedulePage: View {
         }.disabled(busy).navigationTitle(item.name.string).task { await load() }.refreshable {
             await load()
         }
-        .sheet(isPresented: $edit, onDismiss: { update("") }) {
+        .appSheet(isPresented: $edit, onDismiss: { update("") }) {
             Editor(manager: manager, kind: .schedule, item: item)
         }
         .confirmationDialog("归档后不能恢复，保留历史记录。", isPresented: $archive, titleVisibility: .visible) {
@@ -666,7 +666,7 @@ struct LibraryPage: View {
                     }
                 }
             }
-            .sheet(isPresented: $editor, onDismiss: { Task { await load() } }) {
+            .appSheet(isPresented: $editor, onDismiss: { Task { await load() } }) {
                 Editor(manager: manager, kind: .library, item: item, importing: importing)
             }
     }

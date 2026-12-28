@@ -50,11 +50,16 @@
                     api.sample = Self.sample
                     session.demo = api
                     session.account = Account(server: api.server, user: "小林", userID: "demo-" + page, token: "preview")
+                    if ["picker", "pickerDark", "avatar", "preferences"].contains(page),
+                        let sample = UIImage(named: "HaviMark") {
+                        session.profile.uploaded(sample, url: "/sample?v=1")
+                        session.profile.rename("林一")
+                    }
                     if page == "directory" { session.togglePin("2") }
                     ready = true
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.
-                    if ["agent", "agentDark", "long", "quote", "keyboard", "search", "homeKeyboard", "composeDark"]
+                    if ["agent", "agentDark", "long", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark"]
                         .contains(page)
                     {
                         for _ in 0..<160 {

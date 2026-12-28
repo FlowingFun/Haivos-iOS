@@ -33,11 +33,15 @@ struct Home: View {
             .navigationDestination(isPresented: $showNew) {
                 if let submitted { Chat(continuing: submitted) }
             }
-            .sheet(isPresented: $options) { ModelOptions(model: compose) }
+            .appSheet(isPresented: $options, onDismiss: { compose.save() }) { ModelOptions(model: compose) }
             .onAppear { prepare() }
             #if DEBUG
                 .task {
-                    if ProcessInfo.processInfo.environment["GALLERY"] == "homeKeyboard" {
+                    if ["picker", "pickerDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                        try? await Task.sleep(for: .milliseconds(800))
+                        options = true
+                        Gallery.settled = true
+                    } else if ProcessInfo.processInfo.environment["GALLERY"] == "homeKeyboard" {
                         do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
                         suggest("帮我调研以下主题，列出对比和参考来源：")
                         Gallery.settled = true
@@ -462,11 +466,11 @@ struct Directory: View {
                 }
             }
         }
-        .sheet(isPresented: $settings, onDismiss: { if removed { dismiss() } else { Task { await load() } } }) {
+        .appSheet(isPresented: $settings, onDismiss: { if removed { dismiss() } else { Task { await load() } } }) {
             ProjectSettings(id: project, title: $updatedName, removed: $removed)
         }
         .task { await load() }.refreshable { await load() }
-        .sheet(item: $move, onDismiss: { Task { await load() } }) { MoveRoom(item: $0, device: device) }
+        .appSheet(item: $move, onDismiss: { Task { await load() } }) { MoveRoom(item: $0, device: device) }
         .alert(
             "修改会话名称", isPresented: .init(get: { rename != nil }, set: { if !$0 { rename = nil } }),
             presenting: rename
@@ -578,7 +582,7 @@ struct Projects: View {
             }
         }.navigationTitle("项目").searchable(text: $query, prompt: "搜索项目")
             .toolbar { Button("新建", systemImage: "plus") { creating = true }.disabled(busy) }
-            .sheet(isPresented: $importing, onDismiss: { Task { await load() } }) { ImportRepository() }
+            .appSheet(isPresented: $importing, onDismiss: { Task { await load() } }) { ImportRepository() }
             .alert("新建云端项目", isPresented: $creating) {
                 TextField("项目名称", text: $name)
                 Button("新建") { Task { await load(create: true) } }.disabled(name.trimmed.isEmpty)

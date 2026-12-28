@@ -351,7 +351,7 @@ struct Inventory: View {
                     Button("新建", systemImage: "plus") { compose = true }
                 }
             }
-            .sheet(isPresented: $compose, onDismiss: { Task { await load() } }) {
+            .appSheet(isPresented: $compose, onDismiss: { Task { await load() } }) {
                 HaviAssignment(recurring: mode == .commitments)
             }
             .refreshable { await load() }
@@ -701,7 +701,7 @@ struct HaviAssignment: View {
                 Notice(error)
             }.navigationTitle(recurring ? "新建长期委托" : "新建后台任务").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { SheetClose() }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(recurring ? "创建" : "开始") { submit() }
                             .disabled(content.trimmed.isEmpty || (recurring && title.trimmed.isEmpty))

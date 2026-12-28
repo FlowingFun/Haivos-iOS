@@ -60,7 +60,7 @@ struct ImportRepository: View {
                 if busy { ProgressView() }
             }.disabled(busy).searchable(text: $query)
                 .navigationTitle(repository.missing ? "GitHub 仓库" : "选择分支")
-                .toolbar { Button("取消") { dismiss() }.disabled(busy) }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose().disabled(busy) } }
                 .task { await load() }
         }
     }
@@ -125,7 +125,7 @@ struct MoveRoom: View {
                 ForEach(rows) { project in Button(project.name.string) { target = project } }
                 if rows.isEmpty && !busy { Text("请先新建项目") }
             }.disabled(busy).navigationTitle("添加到项目")
-                .toolbar { Button("取消") { dismiss() } }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose() } }
                 .confirmationDialog(
                     "迁移到「\(target?.name.string ?? "")」？将复制会话文件并切换工作目录，原目录保留备份。",
                     isPresented: .init(get: { target != nil }, set: { if !$0 { target = nil } }),

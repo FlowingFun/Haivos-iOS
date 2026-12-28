@@ -55,7 +55,7 @@ struct ProjectSettings: View {
             }.navigationTitle("项目设置").navigationBarTitleDisplayMode(.inline)
                 .disabled(busy).interactiveDismissDisabled(busy)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(busy) }
+                    ToolbarItem(placement: .cancellationAction) { SheetClose().disabled(busy) }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("保存") { save() }.disabled(
                             busy || initial == nil || name.trimmed.isEmpty || name.count > 500)

@@ -157,7 +157,7 @@ struct MessageRow: View {
             }.confirmationDialog("保留当前会话，另建一条会话分支？", isPresented: $fork, titleVisibility: .visible) {
                 Button("新建分支") { model.fork(line.id) }
             }
-            .sheet(
+            .appSheet(
                 isPresented: $selecting,
                 onDismiss: {
                     defer { pendingQuote = "" }
@@ -264,7 +264,7 @@ struct Attachment: View {
                     ZStack(alignment: .topTrailing) {
                         Color.black.ignoresSafeArea()
                         Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
-                        Button("关闭") { preview = false }.foregroundStyle(.white).padding()
+                        SheetClose().buttonStyle(GlassTile(radius: 22)).padding(12)
                     }
                 }
             } else if failure {
@@ -538,7 +538,7 @@ struct TextSelectionSheet: View {
                 .background { GlassCanvas(context: .reading) }
                 .navigationTitle("选择文本").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+                    ToolbarItem(placement: .topBarTrailing) { SheetClose() }
                 }
                 .safeAreaInset(edge: .bottom) {
                     HStack(spacing: 10) {

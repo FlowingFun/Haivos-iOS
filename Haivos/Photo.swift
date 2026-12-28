@@ -60,7 +60,7 @@ struct SelectedPhoto: View {
                             Color.black.ignoresSafeArea()
                             Image(uiImage: image).resizable().scaledToFit().frame(
                                 maxWidth: .infinity, maxHeight: .infinity)
-                            Button("关闭") { preview = false }.foregroundStyle(.white).padding()
+                            SheetClose().buttonStyle(GlassTile(radius: 22)).padding(12)
                         }
                     }
                 Button(action: remove) {
