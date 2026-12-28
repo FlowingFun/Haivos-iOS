@@ -55,10 +55,11 @@ struct Home: View {
                         Gallery.settled = true
                     } else if ProcessInfo.processInfo.environment["GALLERY"] == "homeKeyboard" {
                         do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
-                        suggest("帮我调研以下主题，列出对比和参考来源：")
+                        compose.draft.text = "帮我检查这份周报"
+                        typing = true
                         Gallery.settled = true
                     } else if ProcessInfo.processInfo.environment["GALLERY"] == "composeDark" {
-                        compose.draft.text = "帮我调研以下主题，列出对比和参考来源："
+                        compose.draft.text = "帮我检查这份周报"
                         Gallery.settled = true
                     }
                 }
@@ -110,12 +111,6 @@ struct Home: View {
                             Text("今天想做点什么？")
                                 .font(.title2.weight(.semibold)).foregroundStyle(Color.ink)
                                 .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: 8) { quickActions }
-                                VStack(spacing: 2) { quickActions }
-                            }.font(.subheadline).foregroundStyle(Color.subtext)
-                                .buttonStyle(GlassPress(radius: 18))
-                                .disabled(compose.sending || !compose.draft.pending.isEmpty)
                         }
                         if !error.isEmpty { Notice(error) }
                     }.frame(maxWidth: 390).padding(.horizontal, 20)
@@ -307,33 +302,6 @@ struct Home: View {
         if !compose.room.id.isEmpty { compose = ChatModel(room: Room(channel: .cloud), initial: "") }
         compose.configure(session.api, account: session.account)
         compose.writable = true
-    }
-
-    private func suggest(_ text: String) {
-        guard !compose.sending && compose.draft.pending.isEmpty else { return }
-        if compose.draft.text.trimmed.isEmpty {
-            compose.draft.text = text
-        } else {
-            compose.draft.text = text + compose.draft.text
-        }
-        typing = true
-    }
-
-    @ViewBuilder private var quickActions: some View {
-        prompt("调研", "globe.asia.australia", "帮我调研以下主题，列出对比和参考来源：")
-        prompt("整理", "doc.text", "整理以下材料，提炼结论和行动项：")
-        prompt("计划", "checklist", "请制定一个分步骤的计划，目标是：")
-    }
-
-    private func prompt(_ label: String, _ symbol: String, _ text: String) -> some View {
-        Button {
-            suggest(text)
-        } label: {
-            HStack(spacing: 7) {
-                Image(systemName: symbol)
-                Text(label)
-            }.fixedSize(horizontal: true, vertical: false).padding(.horizontal, 10).frame(minWidth: 74, minHeight: 44)
-        }
     }
 
     func projectName(_ item: JSON) -> String {
