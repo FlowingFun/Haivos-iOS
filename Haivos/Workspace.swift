@@ -128,7 +128,7 @@ struct Home: View {
     private func moreLabel(_ name: String) -> some View {
         HStack(spacing: 5) {
             Text(name).font(.subheadline)
-            Image(systemName: "chevron.right").font(.caption2.bold())
+            Image(systemName: "chevron.forward").font(.caption2.weight(.semibold))
         }.foregroundStyle(Color.subtext).frame(minWidth: 44, minHeight: 44)
     }
 
@@ -145,9 +145,7 @@ struct Home: View {
                             Circle().fill(Color.positive).frame(width: 6, height: 6)
                             Text(filter ? "显示全部" : "\(active) 个执行中")
                         }.font(.caption.weight(.medium)).foregroundStyle(Color.positive)
-                            .padding(.horizontal, 9).padding(.vertical, 6)
-
-                            .frame(minHeight: 44)
+                            .padding(.horizontal, 4).frame(minHeight: 44)
                     }
                 }
                 NavigationLink {
@@ -169,7 +167,7 @@ struct Home: View {
                             channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
                     } label: {
                         RoomRow(item: item, detail: projectName(item), pinned: session.pins.ids.contains(item.id))
-                            .padding(.vertical, 11)
+                            .padding(.vertical, 6)
                     }.buttonStyle(GlassPress())
                         .contextMenu {
                             PinRoomButton(id: item.id)
@@ -335,13 +333,13 @@ struct RoomRow: View {
     var pinned = false
     var query = ""
     var body: some View {
-        HStack(spacing: 13) {
+        HStack(spacing: 10) {
             if item.run_active.flag {
                 ProgressView().tint(.positive).controlSize(.small)
                     .frame(width: 18, height: 18)
                     .accessibilityLabel("执行中")
             }
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 3) {
                 SearchMatchText(text: item.title.string.or("新会话"), query: query).font(.body.weight(.medium)).lineLimit(2).foregroundStyle(Color.ink)
                 if !detail.isEmpty { SearchMatchText(text: detail, query: query).font(.footnote).foregroundStyle(Color.subtext).lineLimit(1) }
             }
@@ -352,7 +350,7 @@ struct RoomRow: View {
             if !item.shortDate.isEmpty {
                 Text(item.shortDate).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
             }
-        }.frame(minHeight: 40).contentShape(Rectangle()).accessibilityElement(children: .combine)
+        }.frame(minHeight: 32).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }
 
@@ -494,7 +492,7 @@ struct Directory: View {
             RoomRow(
                 item: row, detail: project.isEmpty ? row.project_name.string : "",
                 pinned: device.isEmpty && session.pins.ids.contains(row.id), query: term
-            ).padding(.vertical, 4)
+            )
         }.contextMenu {
             if device.isEmpty { PinRoomButton(id: row.id) }
             Button("复制标题", systemImage: "doc.on.doc") { UIPasteboard.general.string = row.title.string }

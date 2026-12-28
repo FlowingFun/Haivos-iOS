@@ -36,7 +36,6 @@ struct HaviHub: View {
             resources
         }.navigationTitle("Havi").navigationBarTitleDisplayMode(.inline)
             .contentMargins(.top, 0, for: .scrollContent)
-            .listSectionSpacing(14)
             .navigationDestination(item: $shortcut) { Inventory(mode: $0) }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -131,7 +130,7 @@ struct HaviHub: View {
                 Spacer()
                 Button("已归档", systemImage: "archivebox") { shortcut = .archived }
                     .font(.subheadline).foregroundStyle(Color.subtext)
-            }.buttonStyle(GlassPress()).padding(.vertical, 5)
+            }.buttonStyle(GlassPress()).padding(.vertical, 2)
             ForEach(
                 (boot.conversations.items + more).filter { $0.kind.string == "topic" && $0.archived_at.missing }
             ) { topic in
@@ -411,14 +410,14 @@ struct InventoryLabel: View {
     let row: JSON
     let title: String
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(title.or("任务")).font(.body.weight(.medium)).foregroundStyle(Color.ink).lineLimit(3)
             HStack {
                 StatusPill(status: row.status.string)
                 Spacer()
                 Text(row.shortDate).foregroundStyle(Color.quiet)
             }.font(.caption)
-        }.padding(.vertical, 5)
+        }.padding(.vertical, 2)
     }
 }
 

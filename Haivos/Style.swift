@@ -4,11 +4,10 @@ import SwiftUI
 extension View {
     fileprivate func workspacePage() -> some View {
         self.scrollContentBackground(.hidden)
-            .listSectionSpacing(20)
+            .listSectionSpacing(14)
             .listRowSeparatorTint(Color.line)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
-            .environment(\.defaultMinListRowHeight, 52)
             .scrollDismissesKeyboard(.interactively)
             .background { GlassCanvas() }
     }
@@ -71,23 +70,110 @@ struct Glyph: View {
     }
 }
 
+// NavigationLink owns the trailing navigation indicator. For in-place details
+// the indicator belongs to the title, before metadata and status.
+struct DetailChevron: View {
+    let expanded: Bool
+    @Environment(\.layoutDirection) private var direction
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.caption2.weight(.semibold)).foregroundStyle(Color.quiet)
+            .rotationEffect(.degrees(expanded ? 90 : direction == .rightToLeft ? 180 : 0))
+            .accessibilityHidden(true)
+    }
+}
+
+struct DetailFold<Content: View>: View {
+    let title: String
+    var icon = ""
+    var detail = ""
+    var status = ""
+    var changes: (added: Int, removed: Int)? = nil
+    var compact = false
+    var available = true
+    @ViewBuilder var content: () -> Content
+    @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        if available {
+            Button {
+                withAnimation(reduced ? nil : .snappy(duration: 0.2)) { expanded.toggle() }
+            } label: {
+                heading
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(expanded ? "已展开" : "已收起")
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            if expanded {
+                // Keep child controls as separate List rows so navigation,
+                // destructive buttons and text fields retain their own targets.
+                content()
+            }
+        } else {
+            heading
+        }
+    }
+
+    private var heading: some View {
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                if !icon.isEmpty {
+                    Image(systemName: icon).font(.callout).foregroundStyle(Color.graphite)
+                        .frame(width: 22).accessibilityHidden(true)
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(title).font(compact ? .footnote : .callout)
+                            .foregroundStyle(compact ? Color.subtext : Color.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if available { DetailChevron(expanded: expanded) }
+                    }
+                    if !detail.isEmpty {
+                        Text(detail).font(.footnote).foregroundStyle(Color.subtext).lineLimit(type.isAccessibilitySize ? nil : 2)
+                    }
+                }
+            }
+            if !status.isEmpty || changes != nil {
+                if !type.isAccessibilitySize { Spacer(minLength: 0) }
+                if let changes {
+                    HStack(spacing: 5) {
+                        Text("+\(changes.added)").foregroundStyle(Color.positive)
+                        Text("−\(changes.removed)").foregroundStyle(Color.issue)
+                    }.font(.caption.monospacedDigit()).layoutPriority(1)
+                } else {
+                    StatusPill(status: status).layoutPriority(1)
+                }
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.vertical, compact ? 0 : 7)
+        .frame(maxWidth: .infinity, minHeight: compact ? 32 : 44, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+}
+
 struct FeatureRow: View {
     var title: String
     var detail = ""
     var icon: String
     var tint: Color = .graphite
     var body: some View {
-        HStack(spacing: 13) {
+        HStack(spacing: 10) {
             Image(systemName: icon).font(.body.weight(.medium)).foregroundStyle(tint)
-                .frame(width: 25).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
+                .frame(width: 22).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.body).foregroundStyle(Color.ink)
                 if !detail.isEmpty {
                     Text(detail).font(.footnote).foregroundStyle(Color.subtext).lineLimit(3)
                 }
             }
             Spacer(minLength: 0)
-        }.padding(.vertical, 7).contentShape(Rectangle()).accessibilityElement(children: .combine)
+        }.padding(.vertical, detail.isEmpty ? 0 : 2).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }
 
@@ -122,7 +208,7 @@ struct StatusPill: View {
         HStack(spacing: 5) {
             Circle().fill(tint).frame(width: 6, height: 6)
             Text(statusName(status)).font(.caption.weight(.semibold)).foregroundStyle(tint)
-        }.padding(.horizontal, 9).padding(.vertical, 5)
+        }.padding(.horizontal, 7).padding(.vertical, 3)
             .background(tint.opacity(0.11), in: Capsule())
             .accessibilityElement(children: .combine)
     }
@@ -134,17 +220,17 @@ struct StatePanel: View {
     var symbol = "tray"
     var havi = false
     var body: some View {
-        VStack(spacing: 9) {
+        VStack(spacing: 6) {
             if havi {
                 HaviPortrait(size: 82)
             } else {
-                Glyph(symbol: symbol, color: .graphite, size: 54).padding(.bottom, 6)
+                Glyph(symbol: symbol, color: .graphite, size: 46).padding(.bottom, 2)
             }
-            Text(title).font(.headline).foregroundStyle(Color.ink)
+            Text(title).font(.callout.weight(.medium)).foregroundStyle(Color.ink)
             if !detail.isEmpty {
-                Text(detail).font(.subheadline).foregroundStyle(Color.subtext).multilineTextAlignment(.center)
+                Text(detail).font(.footnote).foregroundStyle(Color.subtext).multilineTextAlignment(.center)
             }
-        }.multilineTextAlignment(.center).padding(.vertical, 34).padding(.horizontal, 16).frame(maxWidth: .infinity)
+        }.multilineTextAlignment(.center).padding(.vertical, 22).padding(.horizontal, 16).frame(maxWidth: .infinity)
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
     }
 }

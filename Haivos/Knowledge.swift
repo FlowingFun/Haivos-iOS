@@ -22,7 +22,7 @@ struct KnowledgeCare: View {
             if !archived {
                 if !files.isEmpty {
                     Section {
-                        DisclosureGroup("选择原始资料 · \(paths.count) / 20") {
+                        DetailFold(title: "选择原始资料 · \(paths.count) / 20") {
                             ForEach(files, id: \.path.string) { file in
                                 let path = file.path.string
                                 let on = paths.contains(path)
@@ -55,7 +55,9 @@ struct KnowledgeCare: View {
                     StatePanel(title: "暂无维护记录", detail: "", symbol: "clock.arrow.circlepath")
                 }
                 ForEach(response.runs.items) { run in
-                    DisclosureGroup {
+                    DetailFold(title: run.action.string == "lint" ? "检查" : "整理资料",
+                               detail: run.shortDate, status: run.status.string,
+                               available: !run.conversation_id.string.isEmpty || !run.commit_sha.string.isEmpty) {
                         if !run.conversation_id.string.isEmpty {
                             NavigationLink("执行过程") { ExecutionTranscript(id: run.conversation_id.string) }
                         }
@@ -66,15 +68,6 @@ struct KnowledgeCare: View {
                                     Text(verbatim: item.diff.string).reading(code: true).textSelection(.enabled)
                                 }.navigationTitle("文档变更")
                             }
-                        }
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(run.action.string == "lint" ? "检查" : "整理资料")
-                                Text(run.shortDate).font(.caption).foregroundStyle(Color.subtext)
-                            }
-                            Spacer()
-                            StatusPill(status: run.status.string)
                         }
                     }
                 }
@@ -132,18 +125,14 @@ struct KnowledgeLinks: View {
                     let path = node.path.string
                     let links = outgoing[path] ?? []
                     let refs = incoming[path] ?? []
-                    DisclosureGroup {
+                    DetailFold(title: node.title.string.or(path),
+                               detail: "引用 \(links.count) · 被引用 \(refs.count)") {
                         document(path, "打开文档")
                         ForEach(links, id: \.target.string) { edge in
                             document(edge.target.string, "引用 · " + edge.target.string)
                         }
                         ForEach(refs, id: \.source.string) { edge in
                             document(edge.source.string, "来自 · " + edge.source.string)
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Text(node.title.string.or(path))
-                            Text("引用 \(links.count) · 被引用 \(refs.count)").font(.caption).foregroundStyle(Color.subtext)
                         }
                     }
                 }

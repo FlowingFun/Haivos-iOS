@@ -17,7 +17,9 @@ container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 rm -f "$container/Documents/motion-start"
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
        preferences projects desk directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
-if [[ "${1:-}" = --activity ]]; then
+if [[ "${1:-}" = --layout ]]; then
+    pages=(home tools computer directory projects office library schedule preferences reading models memories extensions extensionsLarge picker approval activityOpen haviReduced dark extensionsDark activityOpenDark)
+elif [[ "${1:-}" = --activity ]]; then
     pages=(activity activityOpen devices computer preferences projects directory agent office library schedule dark activityOpenDark)
 elif [[ "${1:-}" = --glass ]]; then
     pages=(home devices computer activity activityOpen tools projects office library schedule preferences login register haviReduced dark toolsDark activityDark loginDark)

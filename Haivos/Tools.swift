@@ -631,9 +631,10 @@ struct SchedulePage: View {
                             }
                         }
                     } else {
-                        DisclosureGroup(statusName(row.status.string) + "  " + row.created_at.string) {
-                            RichText(
-                                row.result_summary.string.or(row.failure_reason.string.or(row.human_reason.string)))
+                        let summary = row.result_summary.string.or(row.failure_reason.string.or(row.human_reason.string))
+                        DetailFold(title: statusName(row.status.string), detail: row.created_at.string,
+                                   available: !summary.isEmpty) {
+                            RichText(summary)
                         }
                     }
                 }

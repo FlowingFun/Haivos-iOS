@@ -54,13 +54,13 @@ struct GitChanges: View {
             Section(kind.title + " · \(entries.count)") {
                 ForEach(entries, id: \.path.string) { file in
                     let path = file.path.string
-                    HStack(spacing: 12) {
+                    HStack(spacing: 6) {
                         if !changes.readonly.flag {
                             Button {
                                 update(changes, path, kind)
                             } label: {
                                 Image(systemName: kind == .staged ? "minus.circle" : "plus.circle")
-                                    .font(.title3).frame(width: 34, height: 40)
+                                    .font(.body).frame(width: 44, height: 44)
                             }.accessibilityLabel(kind == .staged ? "取消暂存" : "暂存").buttonStyle(GlassPress()).disabled(
                                 busy)
                         }

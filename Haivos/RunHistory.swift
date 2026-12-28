@@ -88,15 +88,10 @@ struct RunDetails: View {
             if !run.verifications.items.isEmpty {
                 Section("验证") {
                     ForEach(run.verifications.items) { check in
-                        DisclosureGroup {
+                        DetailFold(title: check.name.string.or(check.kind.string), status: check.status.string,
+                                   available: !check.command.string.isEmpty || !check.output_preview.string.isEmpty) {
                             Text(verbatim: check.command.string).reading(code: true)
                             Text(verbatim: check.output_preview.string).reading(code: true).textSelection(.enabled)
-                        } label: {
-                            HStack {
-                                Text(check.name.string.or(check.kind.string))
-                                Spacer()
-                                StatusPill(status: check.status.string)
-                            }
                         }
                     }
                 }

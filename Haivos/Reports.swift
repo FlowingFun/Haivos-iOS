@@ -52,7 +52,7 @@ struct Reports: View {
                         .caption.weight(.medium))
                     RichText(item.content.string)
                     ReportLink(item: item)
-                }.padding(.vertical, 5)
+                }.padding(.vertical, 2)
             }
             if next > 0 { Button("更多进展") { Task { await load(next) } }.disabled(busy) }
             if busy { ProgressView() }
@@ -87,7 +87,7 @@ struct References: View {
     let summary: JSON
     var body: some View {
         if !summary.sources.items.isEmpty {
-            DisclosureGroup("参考来源 · \(summary.sources.items.count)") {
+            DetailFold(title: "参考来源 · \(summary.sources.items.count)", compact: true) {
                 ForEach(summary.sources.items, id: \.call_id.string) { item in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(item.scope.string.or(item.label.string)).foregroundStyle(Color.subtext)

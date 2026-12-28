@@ -130,7 +130,7 @@ struct HaivosApp: App {
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) {
                 _ in session.history.clear()
             }
-            .environment(\.defaultMinListRowHeight, 51)
+            .environment(\.defaultMinListRowHeight, 46)
             .buttonStyle(GlassPress())
             .tint(Palette.color(accent))
             .environment(
@@ -345,7 +345,7 @@ struct Preferences: View {
             }
             if matches(.security) {
                 Section("账号安全") {
-                    DisclosureGroup("更改密码") {
+                    DetailFold(title: "更改密码", icon: "lock") {
                         SecureField("当前密码", text: $original).textContentType(.password)
                         SecureField("新密码", text: $next).textContentType(.newPassword)
                         SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword)

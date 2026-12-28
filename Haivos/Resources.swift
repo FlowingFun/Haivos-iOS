@@ -113,13 +113,10 @@ struct ModelDirectory: View {
             }
             if models.isEmpty { StatePanel(title: "没有匹配的模型", detail: "", symbol: "cpu") }
             ForEach(models) { item in
-                DisclosureGroup {
+                DetailFold(title: item.display.string.or(item.id), icon: "cpu", detail: item.provider.string) {
                     LabeledContent("标识", value: item.id).textSelection(.enabled)
-                    if !item.provider.string.isEmpty { LabeledContent("提供方", value: item.provider.string) }
                     let options = item.supported_reasoning_efforts.items.map { $0.name.string.or($0.effort.string) }
                     if !options.isEmpty { LabeledContent("推理强度", value: options.joined(separator: " · ")) }
-                } label: {
-                    FeatureRow(title: item.display.string.or(item.id), detail: item.provider.string, icon: "cpu")
                 }
             }
             Section { Text("在会话输入栏选择模型。供应商和凭据由桌面端管理。").font(.footnote).foregroundStyle(Color.subtext) }
@@ -148,7 +145,9 @@ struct ExtensionCatalog: View {
             if results.isEmpty { StatePanel(title: "暂无匹配扩展", detail: "", symbol: "puzzlepiece.extension") }
             ForEach(results.indices, id: \.self) { i in
                 let item = results[i]
-                DisclosureGroup {
+                DetailFold(title: item.displayTitle,
+                           icon: ["puzzlepiece.extension", "cable.connector", "shippingbox"][selection],
+                           status: item.enabled.flag ? "enabled" : "disabled") {
                     if !item.description.string.isEmpty { Text(item.description.string).font(.callout) }
                     if selection == 0 {
                         NavigationLink("使用说明") {
@@ -169,13 +168,6 @@ struct ExtensionCatalog: View {
                     }
                     Notice(item.error.string)
                     Button(item.enabled.flag ? "停用" : "启用") { pending = item }.disabled(busy || item.busy.flag)
-                } label: {
-                    HStack {
-                        FeatureRow(
-                            title: item.displayTitle,
-                            icon: ["puzzlepiece.extension", "cable.connector", "shippingbox"][selection])
-                        StatusPill(status: item.enabled.flag ? "enabled" : "disabled")
-                    }
                 }
             }
         }
@@ -241,7 +233,7 @@ struct ToolSelection: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(item.displayTitle).font(.headline)
+                            Text(item.displayTitle).font(.callout.weight(.medium))
                             Text(item.description.string).font(.caption).foregroundStyle(Color.subtext).lineLimit(3)
                         }
                         Spacer()

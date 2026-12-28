@@ -431,8 +431,7 @@ private struct ActivitySummary: View {
                 HStack(spacing: 5) {
                     Image(systemName: "list.bullet.indent")
                     Text(count == 0 ? "执行过程" : "执行过程 · \(count) 项操作")
-                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
-                        .rotationEffect(.degrees(expanded ? 90 : 0))
+                    DetailChevron(expanded: expanded)
                 }.font(.subheadline).foregroundStyle(Color.subtext)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
@@ -489,7 +488,7 @@ private struct ConversationSearch: View {
                                     Text(result.mine ? "我" : model.room.channel.label)
                                         .font(.footnote.weight(.semibold)).foregroundStyle(Color.subtext)
                                     SearchMatchText(text: result.text, query: query).lineLimit(4)
-                                }.padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+                                }.padding(.vertical, 3).frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                     }
@@ -864,9 +863,10 @@ struct ModelOptions: View {
             HStack(spacing: 12) {
                 Text(title).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if selected { Image(systemName: "checkmark").font(.body.weight(.semibold)).accessibilityHidden(true) }
+                if selected { Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).accessibilityHidden(true) }
             }.frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(GlassPress()).accessibilityAddTraits(selected ? .isSelected : [])
+            .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
     }
 
     var body: some View {

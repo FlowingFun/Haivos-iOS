@@ -49,15 +49,15 @@ struct ApprovalPicker: View {
                             if mode == .bypass && !selected { confirming = true }
                             else { choose(mode) }
                         } label: {
-                            HStack(spacing: 12) {
-                                mode.icon.font(.title3).frame(width: 26).accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 10) {
+                                mode.icon.font(.body).frame(width: 22).accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 3) {
                                     Text(mode.title).font(.body.weight(.medium))
                                     Text(mode.detail).font(.footnote).foregroundStyle(Color.subtext)
                                 }
                                 Spacer(minLength: 0)
-                                if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
-                            }.padding(.vertical, 8).multilineTextAlignment(.leading)
+                                if selected { Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).accessibilityHidden(true) }
+                            }.padding(.vertical, 3).multilineTextAlignment(.leading)
                         }.buttonStyle(GlassPress()).accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 } footer: {

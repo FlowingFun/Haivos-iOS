@@ -132,7 +132,10 @@ private struct PlanList: View {
                         }
                     }.padding(.vertical, 4)
                     ForEach(tasks) { task in
-                        DisclosureGroup {
+                        DetailFold(title: task.title.string.or("任务"), status: task.status.string,
+                                   available: !task.description.string.isEmpty || !task.result.string.isEmpty
+                                       || !task.error.string.isEmpty || !task.verification_commands.items.isEmpty
+                                       || !task.shortDate.isEmpty) {
                             VStack(alignment: .leading, spacing: 10) {
                                 if !task.description.string.isEmpty {
                                     Text(task.description.string).foregroundStyle(Color.subtext)
@@ -146,11 +149,6 @@ private struct PlanList: View {
                                     Text(task.shortDate).font(.caption).foregroundStyle(Color.subtext)
                                 }
                             }.textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
-                        } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(task.title.string)
-                                StatusPill(status: task.status.string)
-                            }
                         }
                     }
                 }

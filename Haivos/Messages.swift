@@ -57,10 +57,7 @@ private struct ToolStepStyle: DisclosureGroupStyle {
             } label: {
                 HStack(spacing: 5) {
                     configuration.label
-                    Image(systemName: "chevron.forward")
-                        .font(.caption2.weight(.semibold)).foregroundStyle(Color.quiet)
-                        .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
-                        .accessibilityHidden(true)
+                    DetailChevron(expanded: configuration.isExpanded)
                 }
                 .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
                 .contentShape(Rectangle())
@@ -479,7 +476,8 @@ struct FileDiff: View {
                 let diff = file.diff.missing ? file : file.diff
                 let rows = diff.hunks.items.flatMap { $0.lines.items }
                 if !rows.isEmpty {
-                    DisclosureGroup {
+                    DetailFold(title: file.file_path.string.or("文件改动"),
+                               changes: (diff.additions.number, diff.deletions.number), compact: true) {
                         ScrollView([.horizontal, .vertical]) {
                             LazyVStack(alignment: .leading, spacing: 2) {
                                 ForEach(rows.indices, id: \.self) { i in
@@ -492,13 +490,6 @@ struct FileDiff: View {
                             }.reading(code: true).textSelection(.enabled)
                         }.frame(maxHeight: 360)
                         if diff.truncated.flag { Text("内容已截断，请在电脑上查看完整差异。").font(.caption) }
-                    } label: {
-                        HStack {
-                            Text(file.file_path.string.or("文件改动")).lineLimit(2)
-                            Spacer()
-                            Text("+\(diff.additions.number)").foregroundStyle(Color.positive)
-                            Text("−\(diff.deletions.number)").foregroundStyle(Color.issue)
-                        }.font(.caption.bold())
                     }
                 }
             }

@@ -51,7 +51,8 @@ struct MemoryList: View {
                 }
                 ForEach(rows, id: \.name.string) { item in
                     let info = havi ? item.spec : item
-                    DisclosureGroup {
+                    DetailFold(title: info.title.string.or(item.name.string), icon: "bookmark",
+                               detail: (item.expired.flag ? "已过期  " : "") + info.description.string) {
                         Text(info.content.string).textSelection(.enabled)
                         if !item.evidence.quote.string.isEmpty {
                             Text(item.evidence.quote.string).foregroundStyle(Color.subtext)
@@ -68,12 +69,6 @@ struct MemoryList: View {
                         }
                         Button("修改") { editing = item }.disabled(info.missing)
                         Button("忘记", role: .destructive) { removing = item }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 5) {
-                            Label(info.title.string.or(item.name.string), systemImage: "bookmark").font(.headline)
-                            Text(info.description.string).font(.subheadline).foregroundStyle(Color.subtext).lineLimit(2)
-                            if item.expired.flag { Text("已过期").font(.caption) }
-                        }.padding(.vertical, 5)
                     }.disabled(busy)
                 }
             }

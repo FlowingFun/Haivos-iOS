@@ -59,6 +59,9 @@
                     case "library": PushedPreview(page: page) { Management(kind: .library) }
                     case "schedule": PushedPreview(page: page) { Management(kind: .schedule) }
                     case "devices": PushedPreview(page: page) { Devices() }
+                    case "extensions", "extensionsDark", "extensionsLarge":
+                        PushedPreview(page: page) { ExtensionCatalog() }
+                    case "memories": PushedPreview(page: page) { MemoryList() }
                     case "models": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
@@ -77,7 +80,7 @@
                     default: MainTabs()
                     }
                 }
-            }.dynamicTypeSize(page == "largeType" ? .accessibility1 : .large)
+            }.dynamicTypeSize((page == "largeType" || page == "extensionsLarge") ? .accessibility1 : .large)
                 .task {
                     var api = Service(URL(string: "https://example.invalid")!)
                     api.sample = Self.sample
@@ -123,6 +126,17 @@
                     ["id": "1", "title": "梳理本周发布计划", "project_id": "p", "run_active": true] as Fields,
                     ["id": "2", "title": "整理客户访谈纪要", "project_id": "q"], ["id": "3", "title": "检查更新说明与版本号"],
                 ])
+            case "/haivos/resources/slash?include_disabled=true":
+                return JSON(["items": [
+                    ["id": "brief", "kind": "skill", "name": "整理会议纪要", "enabled": true] as Fields,
+                    ["id": "paper", "kind": "skill", "name": "核对产品发布说明和测试清单", "enabled": false],
+                    ["id": "chart", "kind": "skill", "name": "分析表格", "enabled": true],
+                ]])
+            case "/haivos/memories":
+                return JSON(["items": [
+                    ["name": "style", "title": "写作偏好", "description": "先给结论，再列出依据。", "content": "先给结论，再列出依据。"],
+                    ["name": "language", "title": "默认语言", "description": "简体中文", "content": "简体中文"],
+                ]])
             case "/haivos/models":
                 return JSON([
                     "models": [

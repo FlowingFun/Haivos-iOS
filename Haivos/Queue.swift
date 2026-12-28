@@ -38,11 +38,11 @@ struct QueueRow: View {
                             model.perform { try await model.queueAction("cancel", extra: ["id": item.id]) }
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle").font(.title3).frame(width: 36, height: 32)
+                        Image(systemName: "ellipsis.circle").font(.body).frame(width: 44, height: 44)
                     }
                     .disabled(model.sending).accessibilityLabel("队列操作")
                 }.font(.caption)
-            }.padding(.horizontal, 16).padding(.vertical, 10).surface(18)
+            }.padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 4).surface(18)
         }.alert("编辑排队消息", isPresented: $editing) {
             TextField("消息", text: $text)
             Button("保存") {
