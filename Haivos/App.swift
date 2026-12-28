@@ -230,7 +230,8 @@ struct ActionButton: View {
 private enum SettingsGroup: String, CaseIterable {
     case profile = "账号 个人资料与用量 头像 显示名称 昵称 模型用量"
     case appearance = "外观与布局 浅色模式 深色模式 跟随系统 主题 黑夜 白天 夜间 暗色"
-    case custom = "外观与布局 底栏快捷入口 标签栏 固定工具 强调色 颜色"
+    case custom = "外观与布局 底栏快捷入口 标签栏 固定工具"
+    case accent = "外观与布局 强调色 颜色 配色"
     case reading = "外观与布局 阅读与排版 字体 字号 字重 行距"
     case memories = "工作台 记忆管理 记忆库"
     case models = "工作台 可用模型 AI 模型列表"
@@ -269,16 +270,16 @@ struct Preferences: View {
                         ProfilePage()
                     } label: {
                         HStack(spacing: 16) {
-                            AccountAvatar(size: 58)
+                            AccountAvatar(size: 46)
                             VStack(alignment: .leading, spacing: 5) {
-                                Text(session.displayName).font(.title3.bold())
+                                Text(session.displayName).font(.headline)
                                 Text("个人资料与用量").foregroundStyle(Color.subtext).font(.subheadline)
                             }
-                        }.padding(.vertical, 14)
+                        }.padding(.vertical, 8)
                     }
                 }
             }
-            if matches(.appearance) || matches(.custom) || matches(.reading) {
+            if matches(.appearance) || matches(.custom) || matches(.accent) || matches(.reading) {
                 Section("外观与布局") {
                     if matches(.appearance) {
                         Picker("外观", selection: $appearance) {
@@ -287,8 +288,8 @@ struct Preferences: View {
                             Text("深色").tag(2)
                         }.pickerStyle(.segmented).padding(.vertical, 5)
                     }
-                    if matches(.custom) {
-                        Customization()
+                    if matches(.custom) || matches(.accent) {
+                        Customization(showPinned: matches(.custom), showAccent: matches(.accent))
                     }
                     if matches(.reading) {
                         NavigationLink {

@@ -47,7 +47,7 @@ struct MemoryList: View {
             }
             Section("已保存 · " + String(rows.count)) {
                 if rows.isEmpty && !data.missing {
-                    StatePanel(title: "没有匹配的记忆", detail: "", symbol: "brain", havi: havi)
+                    StatePanel(title: query.trimmed.isEmpty ? "还没有保存的记忆" : "没有匹配的记忆", detail: "", symbol: "brain", havi: havi)
                 }
                 ForEach(rows, id: \.name.string) { item in
                     let info = havi ? item.spec : item
@@ -77,7 +77,7 @@ struct MemoryList: View {
                     }.disabled(busy)
                 }
             }
-            if !blocked.isEmpty {
+            if !blocked.isEmpty && query.trimmed.isEmpty {
                 Section("不再记录") {
                     ForEach(blocked.indices, id: \.self) { i in
                         let row = blocked[i]

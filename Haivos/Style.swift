@@ -70,23 +70,6 @@ struct Glyph: View {
     }
 }
 
-struct PageHeading: View {
-    let title: String
-    var detail = ""
-    var symbol = ""
-    var color = Color.graphite
-    var body: some View {
-        HStack(spacing: 14) {
-            if !symbol.isEmpty { Glyph(symbol: symbol, color: color, size: 50) }
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title).font(.title2.bold()).foregroundStyle(Color.ink).accessibilityAddTraits(.isHeader)
-                if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(Color.subtext) }
-            }
-            Spacer(minLength: 0)
-        }.padding(.vertical, 8).coverRow()
-    }
-}
-
 struct FeatureRow: View {
     var title: String
     var detail = ""
@@ -94,9 +77,10 @@ struct FeatureRow: View {
     var tint: Color = .graphite
     var body: some View {
         HStack(spacing: 13) {
-            Glyph(symbol: icon, color: tint)
+            Image(systemName: icon).font(.body.weight(.medium)).foregroundStyle(tint)
+                .frame(width: 25).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                Text(title).font(.body).foregroundStyle(Color.ink)
                 if !detail.isEmpty {
                     Text(detail).font(.footnote).foregroundStyle(Color.subtext).lineLimit(3)
                 }

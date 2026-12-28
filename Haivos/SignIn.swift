@@ -63,10 +63,7 @@ struct SignIn: View {
         let size: CGFloat = inline ? 48 : compact ? 64 : min(96, height * 0.136)
         return stack {
             ChannelMark(channel: .cloud, size: size)
-                .overlay {
-                    RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)
-                        .strokeBorder(.white.opacity(0.54), lineWidth: 1)
-                }.shadow(color: .black.opacity(0.14), radius: 14, y: 7)
+                .shadow(color: .black.opacity(0.11), radius: 10, y: 5)
             Text(register ? "创建 Haivos 账号" : "Haivos")
                 .font(
                     register
@@ -82,7 +79,7 @@ struct SignIn: View {
 
     private func credentials(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            VStack(spacing: compact ? 10 : 12) {
+            VStack(spacing: 0) {
                 input(.username, "person") {
                     TextField("用户名", text: $user, prompt: Text("用户名").foregroundColor(.quiet)).textContentType(
                         .username
@@ -90,6 +87,7 @@ struct SignIn: View {
                     .focused($field, equals: .username).submitLabel(.next)
                     .onSubmit { field = .password }
                 }
+                Divider().padding(.leading, 52)
                 input(.password, "lock") {
                     Group {
                         if reveal {
@@ -109,6 +107,7 @@ struct SignIn: View {
                     }.accessibilityLabel(reveal ? "隐藏密码" : "显示密码")
                 }
                 if register {
+                    Divider().padding(.leading, 52)
                     input(.invitation, "ticket") {
                         TextField("邀请码", text: $invitation, prompt: Text("邀请码").foregroundColor(.quiet)).focused(
                             $field, equals: .invitation
@@ -116,7 +115,8 @@ struct SignIn: View {
                         .submitLabel(.go).onSubmit(submit)
                     }.transition(.opacity)
                 }
-            }.autocorrectionDisabled().textInputAutocapitalization(.never).disabled(busy)
+            }.glassPanel(24, clear: true, focused: field != nil)
+            .autocorrectionDisabled().textInputAutocapitalization(.never).disabled(busy)
             if !error.isEmpty { Notice(error).padding(.top, 12) }
             Button(action: submit) {
                 HStack(spacing: 10) {
@@ -130,10 +130,9 @@ struct SignIn: View {
                 field = nil
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { register.toggle() }
             } label: {
-                HStack(spacing: 5) {
-                    Text(register ? "已有账号？" : "没有账号？").foregroundStyle(Color.subtext)
-                    Text(register ? "返回登录" : "使用邀请码注册").fontWeight(.semibold).foregroundStyle(Color.graphite)
-                }.font(.subheadline).frame(maxWidth: .infinity, minHeight: 48)
+                Text(register ? "返回登录" : "使用邀请码注册")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.graphite)
+                    .frame(maxWidth: .infinity, minHeight: 48)
             }.disabled(busy).padding(.top, compact ? 5 : 12)
         }
     }
@@ -147,11 +146,7 @@ struct SignIn: View {
             content()
         }.foregroundStyle(Color.ink).padding(.leading, 17).padding(.trailing, key == .password ? 7 : 17)
             .frame(minHeight: 58)
-            .glassPanel(25, tint: selected ? Color.graphite.opacity(0.055) : .clear, clear: true)
-            .overlay(
-                shape.strokeBorder(selected ? Color.graphite.opacity(0.65) : .clear, lineWidth: 1.3).allowsHitTesting(
-                    false)
-            )
+            .background(selected ? Color.graphite.opacity(0.05) : .clear, in: shape)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
             .contentShape(shape).onTapGesture { field = key }
     }

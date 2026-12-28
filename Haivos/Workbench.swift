@@ -4,8 +4,7 @@ struct ConversationDesk: View {
     let room: Room
     var body: some View {
         GlassList {
-            PageHeading(title: room.title.or("当前会话"), detail: room.context, symbol: "text.bubble")
-            Section("执行") {
+            Section(room.title.or("当前会话")) {
                 entry("执行目标", "target", .slate) { Mission(path: room.desk + "/goal") }
                 entry("任务计划", "checklist", .graphite) { PlanList(path: room.desk + "/plans") }
             }

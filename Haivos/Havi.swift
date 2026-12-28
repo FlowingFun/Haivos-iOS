@@ -160,15 +160,14 @@ struct HaviHub: View {
     @ViewBuilder private var greeting: some View {
         if !boot.main_conversation_id.string.isEmpty {
             VStack(spacing: 12) {
-                HaviStage(size: 126)
-                Text("有什么事需要我跟进？").font(.title3.bold())
+                HaviStage(size: 104)
+                Text("今天想聊什么？").font(.title3.weight(.semibold))
                     .multilineTextAlignment(.center).foregroundStyle(Color.ink)
                 Button {
                     room = Room(channel: .havi, id: boot.main_conversation_id.string, title: "Havi")
                 } label: {
                     HStack(spacing: 14) {
-                        Text("与 Havi 对话").font(.headline)
-                        Image(systemName: "arrow.up.right").font(.subheadline.bold())
+                        Text("开始对话").font(.headline)
                     }.padding(.horizontal, 25).frame(minHeight: 50)
                 }.buttonStyle(GlassTile(radius: 25, prominent: true))
                     .padding(.top, 6)
@@ -182,7 +181,7 @@ struct HaviHub: View {
             HaviShortcut(selection: $shortcut, mode: .results, symbol: "tray.full", color: .graphite)
             HaviShortcut(
                 selection: $shortcut, mode: .commitments, symbol: "arrow.triangle.2.circlepath", color: .graphite)
-        }.padding(.vertical, 10).coverRow()
+        }.padding(.vertical, 4).glassPanel(22, clear: true).coverRow()
     }
 
     private var resources: some View {
@@ -190,17 +189,17 @@ struct HaviHub: View {
             NavigationLink {
                 OfficeHub()
             } label: {
-                FeatureRow(title: "办公与交付", icon: "doc.richtext")
+                Label("办公与交付", systemImage: "doc.richtext")
             }
             NavigationLink {
                 Inventory(mode: .books)
             } label: {
-                FeatureRow(title: "工作簿", icon: "tablecells", tint: .positive)
+                Label("工作簿", systemImage: "tablecells")
             }
             NavigationLink {
                 MemoryList(havi: true)
             } label: {
-                FeatureRow(title: "Havi 记忆", icon: "brain", tint: .slate)
+                Label("Havi 记忆", systemImage: "brain")
             }
         }
     }
@@ -658,8 +657,7 @@ private struct HaviShortcut: View {
         } label: {
             VStack(spacing: 9) {
                 Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(color)
-                    .frame(width: 52, height: 52).glassPanel(
-                        26, interactive: true, tint: color.opacity(0.09), clear: true)
+                    .frame(width: 36, height: 30)
                 Text(mode.rawValue).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
             }.frame(maxWidth: .infinity).padding(.vertical, 3)
         }.buttonStyle(GlassPress())

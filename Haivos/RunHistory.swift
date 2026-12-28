@@ -169,35 +169,20 @@ struct ExecutionTranscript: View {
     let id: String
     @Environment(Session.self) private var session
     @State private var model: ChatModel
-    init(id: String) {
+    let before: String?
+    init(id: String, before: String? = nil) {
         self.id = id
+        self.before = before
         _model = State(initialValue: ChatModel(room: Room(channel: .cloud, id: id), initial: ""))
     }
     var body: some View {
-        RemoteList(path: model.room.history(nil)) { page in
-            if !page.history.next_before.string.isEmpty {
-                NavigationLink("较早的执行记录") { EarlierActivity(room: model.room, before: page.history.next_before.string) }
+        RemoteList(path: model.room.history(before)) { page in
+            if !page.history.next_before.string.isEmpty && page.history.next_before.string != before {
+                NavigationLink("较早的执行记录") { ExecutionTranscript(id: id, before: page.history.next_before.string) }
             }
             if !model.warning.isEmpty { Notice(model.warning) }
-            ForEach(page.messages.items.compactMap(Line.history)) { line in
-                MessageRow(line: line, model: model, canFork: false)
-            }
+            TranscriptRows(lines: page.messages.items.compactMap(Line.history), model: model, inspection: true)
             if page.messages.items.isEmpty { StatePanel(title: "暂时没有记录", detail: "下拉刷新以查看最新进展。", symbol: "clock") }
         }.navigationTitle("执行过程").task { model.configure(session.api, account: nil) }
-    }
-}
-private struct EarlierActivity: View {
-    let room: Room
-    let before: String
-    var body: some View {
-        RemoteList(path: room.history(before)) { page in
-            if !page.history.next_before.string.isEmpty && page.history.next_before.string != before {
-                NavigationLink("较早的执行记录") { EarlierActivity(room: room, before: page.history.next_before.string) }
-            }
-            ForEach(page.messages.items.compactMap(Line.history)) { line in
-                if !line.tool.isEmpty { Label(line.tool, systemImage: "terminal") }
-                RichText(line.text)
-            }
-        }.navigationTitle("执行过程")
     }
 }

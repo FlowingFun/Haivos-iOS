@@ -5,8 +5,6 @@ struct Tools: View {
     @AppStorage("pinned") var pinned = Shortcut.none
     @State private var query = ""
     @State private var replacing: Shortcut?
-    @State private var selectedTool: Shortcut?
-    @Environment(\.dynamicTypeSize) private var type
     private let groups: [(String, [Shortcut])] = [
         ("常用", [.projects, .library, .schedule]),
         ("办公", [.office, .workbook, .results]),
@@ -26,13 +24,12 @@ struct Tools: View {
                     Button("查看全部工具") { query = "" }.glassButton()
                 }.frame(maxWidth: .infinity).coverRow()
             } else if query.trimmed.isEmpty {
-                tiles
+                ForEach(groups.indices, id: \.self) { i in toolGroup(groups[i]) }
             } else {
                 toolGroup(("搜索结果", matches))
             }
         }.navigationTitle("工具").contentMargins(.top, 12, for: .scrollContent)
             .safeAreaInset(edge: .top, spacing: 0) { GlassSearchField(text: $query, prompt: "搜索工具或用途") }
-            .navigationDestination(item: $selectedTool) { $0.screen }
             .sensoryFeedback(.selection, trigger: pinned)
             .confirmationDialog(
                 "要替换标签栏中的“\(pinned.rawValue)”吗？",
@@ -52,41 +49,6 @@ struct Tools: View {
             }
     }
 
-    private var tiles: some View {
-        let columns =
-            type.isAccessibilitySize
-            ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: 145, maximum: 290), spacing: 12)]
-        return VStack(alignment: .leading, spacing: 15) {
-            Label(
-                pinned == .none ? "长按工具，固定到底栏" : "已固定「" + pinned.rawValue + "」",
-                systemImage: pinned == .none ? "pin" : "pin.fill"
-            )
-            .font(.footnote).foregroundStyle(Color.subtext).padding(.leading, 4)
-            LazyVGrid(columns: columns, spacing: 12) {
-                ForEach(matches, id: \.self) { item in
-                    Button {
-                        selectedTool = item
-                    } label: {
-                        VStack(alignment: .leading, spacing: 13) {
-                            HStack {
-                                Image(systemName: item.symbol).symbolRenderingMode(.hierarchical)
-                                    .font(.title2.weight(.medium)).foregroundStyle(item.tone)
-                                    .frame(height: 28)
-                                Spacer(minLength: 4)
-                                pin(item)
-                            }
-                            Text(item.rawValue).font(.body.weight(.semibold))
-                        }.padding(16).frame(maxWidth: .infinity, minHeight: 99, alignment: .leading)
-                    }
-                    .buttonStyle(GlassTile(radius: 24, tint: item == pinned ? Color.slate.opacity(0.16) : .clear))
-                    .contextMenu { toggle(item) }
-                    .accessibilityHint(item.detail)
-                    .accessibilityActions { toggle(item) }
-                }
-            }
-        }.padding(.horizontal, 4).padding(.vertical, 10).coverRow()
-    }
-
     private func toolGroup(_ group: (String, [Shortcut])) -> some View {
         Section(group.0) {
             ForEach(group.1, id: \.self) { item in
@@ -94,10 +56,14 @@ struct Tools: View {
                     item.screen
                 } label: {
                     HStack {
-                        FeatureRow(title: item.rawValue, detail: item.detail, icon: item.symbol, tint: item.tone)
+                        FeatureRow(title: item.rawValue, detail: query.trimmed.isEmpty ? "" : item.detail,
+                                   icon: item.symbol, tint: .graphite)
                         pin(item)
                     }
                 }.contextMenu { toggle(item) }
+                    .swipeActions(edge: .leading, allowsFullSwipe: false) { toggle(item).tint(.graphite) }
+                    .accessibilityHint(item.detail)
+                    .accessibilityActions { toggle(item) }
             }
         }
     }
@@ -116,14 +82,6 @@ struct Tools: View {
 }
 
 extension Shortcut {
-    fileprivate var tone: Color {
-        switch self {
-        case .projects, .office, .computers, .models: .graphite
-        case .library, .memories, .workbook: .slate
-        case .schedule, .results, .extensions: .graphite
-        case .none: .subtext
-        }
-    }
     fileprivate var detail: String {
         switch self {
         case .projects: "管理项目、仓库和分支"
@@ -439,18 +397,20 @@ struct Management: View {
     var body: some View {
         GlassList {
             if !error.isEmpty { Notice(error) }
-            Picker("状态", selection: $archived) {
-                Text("当前").tag(false)
-                Text("已归档").tag(true)
-            }.pickerStyle(.segmented).coverRow()
+            if archived || rows.contains(where: { !$0.archived_at.missing }) {
+                Picker("状态", selection: $archived) {
+                    Text("当前").tag(false)
+                    Text("已归档").tag(true)
+                }.pickerStyle(.segmented).coverRow()
+            }
             if loading { ProgressView() }
             let visible = rows.filter {
                 $0.archived_at.missing != archived
                     && (query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query))
             }
-            if visible.isEmpty && !loading {
+            if visible.isEmpty && !loading && error.isEmpty {
                 StatePanel(
-                    title: query.isEmpty ? "暂无" + kind.rawValue : "没有匹配的记录",
+                    title: query.isEmpty ? (archived ? "暂无已归档记录" : "暂无" + kind.rawValue) : "没有匹配的记录",
                     detail: query.isEmpty && !archived ? "点右上角新建" + kind.rawValue : "",
                     symbol: kind == .library ? "books.vertical" : "calendar")
             }
@@ -466,7 +426,7 @@ struct Management: View {
                         FeatureRow(
                             title: item.name.string,
                             detail: "\(item.wiki_page_count.number) 篇文档 · \(item.raw_file_count.number) 份资料",
-                            icon: "books.vertical", tint: .positive)
+                            icon: "books.vertical", tint: .graphite)
                     } else {
                         FeatureRow(
                             title: item.name.string,
@@ -750,7 +710,7 @@ struct LibraryPage: View {
                     NavigationLink {
                         KnowledgeCare(id: item.id, files: files, archived: !item.archived_at.missing)
                     } label: {
-                        FeatureRow(title: "知识维护", icon: "books.vertical", tint: .positive)
+                        FeatureRow(title: "知识维护", icon: "books.vertical", tint: .graphite)
                     }
                     NavigationLink {
                         KnowledgeLinks(manager: manager, id: item.id)

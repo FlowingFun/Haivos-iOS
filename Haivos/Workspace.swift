@@ -83,13 +83,13 @@ struct Home: View {
     private var projectShelf: some View {
         VStack(spacing: 9) {
             HStack(spacing: 2) {
-                Text("项目").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text("项目").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 NavigationLink {
                     Projects(creating: true)
                 } label: {
                     Image(systemName: "plus").font(.body.weight(.medium)).frame(width: 44, height: 44)
-                }.buttonStyle(GlassTile(radius: 22)).padding(.trailing, 9).accessibilityLabel("新建项目")
+                }.buttonStyle(GlassPress(radius: 22)).padding(.trailing, 2).accessibilityLabel("新建项目")
                 NavigationLink {
                     Projects()
                 } label: {
@@ -135,7 +135,7 @@ struct Home: View {
     private var recent: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
-                Text(filter ? "执行中" : "最近会话").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(filter ? "执行中" : "最近会话").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if filter || active > 0 {
                     Button {
@@ -146,7 +146,7 @@ struct Home: View {
                             Text(filter ? "显示全部" : "\(active) 个执行中")
                         }.font(.caption.weight(.medium)).foregroundStyle(Color.positive)
                             .padding(.horizontal, 9).padding(.vertical, 6)
-                            .glassPanel(16, interactive: true, tint: Color.positive.opacity(0.1))
+
                             .frame(minHeight: 44)
                     }
                 }
@@ -231,10 +231,11 @@ struct Home: View {
     var hero: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                ChannelMark(channel: .cloud, size: 34)
-                Text("Haivos").font(.title3.weight(.semibold)).tracking(-0.55).foregroundStyle(Color.ink)
+                ChannelMark(channel: .cloud, size: 32)
+                Text(greeting + "，" + String(session.displayName.prefix(12)))
+                    .font(.title3.weight(.semibold)).foregroundStyle(Color.ink).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
-                Spacer()
+                Spacer(minLength: 0)
                 NavigationLink {
                     Directory(focusSearch: true)
                 } label: {
@@ -246,21 +247,11 @@ struct Home: View {
                     AccountAvatar(size: 36).padding(4)
                 }.buttonStyle(GlassTile(radius: 22)).accessibilityLabel("设置")
             }
-            VStack(alignment: .leading, spacing: 5) {
-                Text(greeting + "，" + String(session.displayName.prefix(12)))
-                    .font(.largeTitle.weight(.semibold)).tracking(-0.7).foregroundStyle(Color.ink).lineLimit(2)
-                let today = Date.now
-                HStack(spacing: 8) {
-                    Text(today, format: .dateTime.month(.abbreviated).day())
-                    Text(today, format: .dateTime.weekday(.wide))
-                }.environment(\.locale, Locale(identifier: "zh_CN"))
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.subtext)
-                    .accessibilityElement(children: .combine)
-            }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 10) { quickActions }
                 VStack(spacing: 8) { quickActions }
-            }.font(.subheadline.weight(.medium)).buttonStyle(GlassTile(radius: 23))
+            }.font(.subheadline.weight(.medium)).buttonStyle(GlassPress(radius: 18))
+                .glassPanel(22, clear: true)
                 .disabled(compose.sending || !compose.draft.pending.isEmpty)
         }.padding(.horizontal, 21).padding(.top, 3).frame(maxWidth: 790)
             .frame(maxWidth: .infinity)
@@ -313,20 +304,16 @@ private struct ProjectCover: View {
     let count: Int
     private var tint: Color { item.source.missing ? .slate : .graphite }
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Image(systemName: "folder.fill").symbolRenderingMode(.hierarchical)
-                    .font(.system(size: 23)).foregroundStyle(tint)
-                Spacer()
-                if !item.source.missing { Image(systemName: "arrow.triangle.branch").foregroundStyle(tint) }
-            }.padding(.bottom, 4)
-            Text(item.name.string).font(.headline).lineLimit(1)
-            Text(
-                !item.source.missing && item.source.status.string != "ready"
-                    ? statusName(item.source.status.string) : "\(count) 个会话"
-            )
-            .font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
-        }.padding(.horizontal, 16).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 10) {
+            Image(systemName: item.source.missing ? "folder" : "arrow.triangle.branch")
+                .font(.body.weight(.medium)).foregroundStyle(tint)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.name.string).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(!item.source.missing && item.source.status.string != "ready"
+                     ? statusName(item.source.status.string) : "\(count) 个会话")
+                    .font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
+            }
+        }.padding(14).frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
     }
 }
@@ -583,12 +570,7 @@ struct Projects: View {
         GlassList {
             if !error.isEmpty { Notice(error) }
             if busy { ProgressView() }
-            Button {
-                importing = true
-            } label: {
-                FeatureRow(title: "从 GitHub 导入", detail: "选择仓库与分支", icon: "arrow.down.circle", tint: .ink)
-            }
-            Section("我的项目") {
+            Section {
                 ForEach(rows.filter { query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query) }) {
                     row in
                     NavigationLink {
@@ -597,7 +579,7 @@ struct Projects: View {
                         VStack(alignment: .leading, spacing: 6) {
                             FeatureRow(
                                 title: row.name.string,
-                                detail: row.source.missing ? "云端项目" : row.source.full_name.string, icon: "folder.fill")
+                                detail: row.source.missing ? "" : row.source.full_name.string, icon: row.source.missing ? "folder" : "arrow.triangle.branch")
                             if !row.source.missing {
                                 Text(
                                     row.source.branch.string + " · "
@@ -629,7 +611,14 @@ struct Projects: View {
                 }
             }
         }.navigationTitle("项目").searchable(text: $query, prompt: "搜索项目")
-            .toolbar { Button("新建", systemImage: "plus") { creating = true }.disabled(busy) }
+            .toolbar {
+                Menu {
+                    Button("新建项目", systemImage: "folder.badge.plus") { creating = true }
+                    Button("从 GitHub 导入", systemImage: "arrow.down.circle") { importing = true }
+                } label: {
+                    Label("添加项目", systemImage: "plus")
+                }.disabled(busy)
+            }
             .appSheet(isPresented: $importing, onDismiss: { Task { await load() } }) { ImportRepository() }
             .alert("新建云端项目", isPresented: $creating) {
                 TextField("项目名称", text: $name)

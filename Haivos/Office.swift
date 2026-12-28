@@ -19,20 +19,17 @@ extension LocalFile {
 struct OfficeHub: View {
     var body: some View {
         GlassList {
-            PageHeading(title: "从模板开始", detail: "选择要处理的文件类型")
-            Section {
+            Section("从模板开始") {
                 ForEach(["docx", "pptx", "xlsx"], id: \.self) { kind in
                     NavigationLink {
                         OfficeJob(kind: kind)
                     } label: {
-                        HStack(spacing: 15) {
-                            document(kind)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(OfficeJob.label(kind)).font(.headline)
-                                Text(kind == "docx" ? "按字段填入内容" : (kind == "pptx" ? "按标题和要点生成幻灯片" : "按列排序或分组汇总"))
-                                    .foregroundStyle(Color.subtext).font(.footnote)
-                            }
-                        }.padding(.vertical, 10)
+                        HStack {
+                            Label(OfficeJob.label(kind), systemImage: kind == "docx" ? "doc.text" :
+                                  (kind == "pptx" ? "rectangle.on.rectangle" : "tablecells"))
+                            Spacer()
+                            Text(kind.uppercased()).font(.caption).foregroundStyle(Color.subtext)
+                        }
                     }
                 }
             }
@@ -65,15 +62,7 @@ struct OfficeHub: View {
             }
         }.navigationTitle("办公与交付")
     }
-    private func document(_ kind: String) -> some View {
-        let tint: Color = kind == "docx" ? .graphite : (kind == "pptx" ? .slate : .positive)
-        return ZStack {
-            RoundedRectangle(cornerRadius: 9).fill(tint.opacity(0.18)).rotationEffect(.degrees(-10))
-            RoundedRectangle(cornerRadius: 9).fill(tint.gradient)
-            Text(kind.uppercased()).font(.system(size: 11, weight: .bold, design: .rounded)).foregroundStyle(
-                Color.paper)
-        }.frame(width: 44, height: 54).accessibilityHidden(true)
-    }
+
 }
 
 private struct OfficeJob: View {

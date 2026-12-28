@@ -31,6 +31,8 @@
                         NavigationStack {
                             Chat(room: Room(channel: .computer("mac"), id: "1", title: "梳理本周发布计划", context: "MacBook Pro"))
                         }
+                    case "library": NavigationStack { Management(kind: .library) }
+                    case "schedule": NavigationStack { Management(kind: .schedule) }
                     case "devices": NavigationStack { Devices() }
                     case "models": NavigationStack { ModelDirectory() }
                     case "keyboard":
@@ -106,6 +108,11 @@
             case "/remote/devices":
                 return JSON([["id": "mac", "name": "MacBook Pro", "online": true] as Fields,
                              ["id": "pc", "name": "工作室电脑", "online": false]])
+            case "/haivos/knowledge-bases?include_archived=true":
+                return JSON([["id": "kb", "name": "产品手册", "wiki_page_count": 12, "raw_file_count": 6] as Fields])
+            case "/haivos/loops?include_archived=true":
+                return JSON([["id": "schedule", "name": "每周进度汇总", "enabled": true] as Fields,
+                             ["id": "next", "name": "整理访谈记录", "enabled": false]])
             case "/haivos/projects": return JSON([["id": "p", "name": "移动端"], ["id": "q", "name": "产品研究"]])
             case "/havi/bootstrap":
                 return JSON(

@@ -381,10 +381,11 @@ private struct HistoryRows: View, Equatable {
     }
 }
 
-private struct TranscriptRows: View {
+struct TranscriptRows: View {
     let lines: [Line]
     let model: ChatModel
     var streaming = false
+    var inspection = false
     var highlight = ""
     var focus: (() -> Void)?
     @AppStorage("showTools") private var showTools = true
@@ -392,12 +393,12 @@ private struct TranscriptRows: View {
     var body: some View {
         ForEach(TranscriptBlock.group(lines)) { block in
             if block.activity {
-                if showTools || block.lines.contains(where: { $0.id == highlight || $0.commentary }) {
+                if inspection || showTools || block.lines.contains(where: { $0.id == highlight || $0.commentary }) {
                     ActivitySummary(block: block, model: model, streaming: streaming, highlight: highlight,
-                                    showTools: showTools).id(block.id)
+                                    showTools: inspection || showTools).id(block.id)
                 }
             } else if let line = block.lines.first {
-                MessageRow(line: line, model: model, streaming: streaming, focus: focus)
+                MessageRow(line: line, model: model, streaming: streaming, canFork: !inspection, focus: focus)
                     .background {
                         if highlight == line.id {
                             RoundedRectangle(cornerRadius: 19, style: .continuous)

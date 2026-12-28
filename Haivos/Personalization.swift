@@ -75,44 +75,50 @@ struct Palette {
 }
 
 struct Customization: View {
+    let showPinned: Bool
+    let showAccent: Bool
     @AppStorage("pinned") var pinned = Shortcut.none
     @AppStorage("accent") var accent = "默认"
     var body: some View {
-        Picker(selection: $pinned) {
-            ForEach(Shortcut.allCases, id: \.self) { key in Label(key.rawValue, systemImage: key.symbol).tag(key) }
-        } label: {
-            Label("底栏快捷入口", systemImage: "pin")
+        if showPinned {
+            Picker(selection: $pinned) {
+                ForEach(Shortcut.allCases, id: \.self) { key in Label(key.rawValue, systemImage: key.symbol).tag(key) }
+            } label: {
+                Label("底栏快捷入口", systemImage: "pin")
+            }
         }
-        NavigationLink {
-            ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 14)], spacing: 20) {
-                    ForEach(Palette.choices.indices, id: \.self) { i in
-                        let label = Palette.choices[i].0
-                        Button {
-                            accent = label
-                        } label: {
-                            VStack(spacing: 10) {
-                                Circle().fill(Palette.fill(label)).frame(width: 45, height: 45)
-                                    .overlay {
-                                        if label == accent {
-                                            Image(systemName: "checkmark").font(.headline.bold()).foregroundStyle(
-                                                Palette.foreground(label))
+        if showAccent {
+            NavigationLink {
+                ScrollView {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 14)], spacing: 20) {
+                        ForEach(Palette.choices.indices, id: \.self) { i in
+                            let label = Palette.choices[i].0
+                            Button {
+                                accent = label
+                            } label: {
+                                VStack(spacing: 10) {
+                                    Circle().fill(Palette.fill(label)).frame(width: 45, height: 45)
+                                        .overlay {
+                                            if label == accent {
+                                                Image(systemName: "checkmark").font(.headline.bold()).foregroundStyle(
+                                                    Palette.foreground(label))
+                                            }
                                         }
-                                    }
-                                Text(label == "默认" ? "石墨 · 默认" : label).font(.footnote).fontWeight(
-                                    label == accent ? .bold : .regular)
-                            }.padding(8).frame(maxWidth: .infinity)
-                        }.buttonStyle(GlassTile(radius: 22, tint: Palette.color(label).opacity(0.09)))
-                            .accessibilityAddTraits(label == accent ? .isSelected : [])
-                    }
-                }.padding(22).frame(maxWidth: 700)
-            }.background { GlassCanvas() }.navigationTitle("强调色")
-        } label: {
-            HStack {
-                Label("强调色", systemImage: "paintpalette")
-                Spacer()
-                Circle().fill(Palette.color(accent)).frame(width: 17, height: 17)
-                Text(accent == "默认" ? "石墨" : accent).foregroundStyle(Color.subtext)
+                                    Text(label == "默认" ? "石墨 · 默认" : label).font(.footnote).fontWeight(
+                                        label == accent ? .bold : .regular)
+                                }.padding(8).frame(maxWidth: .infinity)
+                            }.buttonStyle(GlassPress(radius: 20))
+                                .accessibilityAddTraits(label == accent ? .isSelected : [])
+                        }
+                    }.padding(22).frame(maxWidth: 700)
+                }.background { GlassCanvas() }.navigationTitle("强调色")
+            } label: {
+                HStack {
+                    Label("强调色", systemImage: "paintpalette")
+                    Spacer()
+                    Circle().fill(Palette.color(accent)).frame(width: 17, height: 17)
+                    Text(accent == "默认" ? "石墨" : accent).foregroundStyle(Color.subtext)
+                }
             }
         }
     }
