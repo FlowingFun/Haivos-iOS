@@ -25,13 +25,14 @@ extension Color {
     static let inset = adaptive(0xececf2, 0x303139)
     static let line = adaptive(0xdedee5, 0x414249)
     static let canvas = adaptive(0xf8f9fb, 0x16171b)
-    static let canvasEdge = adaptive(0xeef1f7, 0x1d2027)
+    static let silverLight = adaptive(0xb6c7e3, 0x394969)
+    static let pearlLight = adaptive(0xefd7df, 0x443443)
     static let sheetSurface = adaptive(0xffffff, 0x282930)
     static let silver = adaptive(0x98abce, 0x536c92)
     static let pearl = adaptive(0xf5dfe4, 0x503e4c)
 }
 
-/// Reading surfaces stay flat. Keep the workspace tint near the navigation bars.
+/// Echo the two panes of the icon at opposite edges, leaving the text column clear.
 struct GlassCanvas: View {
     enum Context { case workspace, welcome, reading }
     var context: Context = .workspace
@@ -39,21 +40,40 @@ struct GlassCanvas: View {
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        Group {
-            if context == .reading || solid || contrast == .increased {
+        ZStack {
+            if solid || contrast == .increased {
                 Color.paper
             } else if context == .welcome {
-                Color.canvas.overlay { Image("LaunchBackdrop").resizable().opacity(0.22) }
+                Color.canvas
+                Image("LaunchBackdrop").resizable().opacity(0.54)
             } else {
-                LinearGradient(
-                    stops: [
-                        .init(color: .canvasEdge, location: 0),
-                        .init(color: .canvas, location: 0.22),
-                        .init(color: .canvas, location: 0.84),
-                        .init(color: .canvasEdge, location: 1),
-                    ], startPoint: .top, endPoint: .bottom)
+                let reading = context == .reading
+                if reading { Color.paper } else { Color.canvas }
+                GeometryReader { proxy in
+                    // A height cap keeps both reflections apart in landscape and split view.
+                    let height = min(proxy.size.height * (reading ? 0.22 : 0.40), reading ? 194 : 370)
+                    VStack(spacing: 0) {
+                        reflection(intensity: reading ? 0.46 : 0.96)
+                            .frame(height: height)
+                        Spacer(minLength: 0)
+                        reflection(intensity: reading ? 0.38 : 0.74)
+                            .rotationEffect(.degrees(180))
+                            .frame(height: height * 0.87)
+                    }
+                }
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    private func reflection(intensity: Double) -> some View {
+        ZStack {
+            EllipticalGradient(
+                colors: [.pearlLight.opacity(intensity * 0.82), .pearlLight.opacity(0)],
+                center: UnitPoint(x: 0.06, y: -0.08), endRadiusFraction: 0.86)
+            EllipticalGradient(
+                colors: [.silverLight.opacity(intensity), .silverLight.opacity(0)],
+                center: UnitPoint(x: 0.91, y: -0.06), endRadiusFraction: 1.02)
+        }
     }
 }
 
