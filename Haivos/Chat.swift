@@ -106,9 +106,12 @@ struct Chat: View {
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
                     case "search": searching = true
                     case "agent", "agentDark", "keyboard", "long": Gallery.settled = true
-                    case "stopping":
-                        typing = false
+                    case "stopping", "stopExpanded":
+                        typing = ProcessInfo.processInfo.environment["GALLERY"] == "stopExpanded"
                         model.run = "sample"
+                        Gallery.settled = true
+                    case "emptyExpanded":
+                        typing = true
                         Gallery.settled = true
                     case "compactDraft":
                         typing = false
@@ -493,7 +496,7 @@ struct Composer: View {
     private var compact: Bool {
         !typing.wrappedValue && model.draft.quotation == nil && !longDraft && model.files.isEmpty
             && model.sheet == nil
-            && model.documents.isEmpty && model.selectedTools.isEmpty && model.draft.reply.isEmpty && !locked
+            && model.documents.isEmpty && model.selectedTools.isEmpty && model.draft.reply.isEmpty
             && !typeSize.isAccessibilitySize
     }
     @ViewBuilder private var attachments: some View {
@@ -606,13 +609,23 @@ struct Composer: View {
         }
     }
 
+    // The trailing slot never disappears or changes width. A follow-up can
+    // be queued to its left without moving the stop target under the finger.
     @ViewBuilder private var actions: some View {
-        if model.sending || processing {
-            ProgressView().frame(width: 44, height: 44)
-        } else {
-            if !model.run.isEmpty { StopButton(model: model) }
-            if model.run.isEmpty || canSend {
+        if !model.run.isEmpty && canSend {
+            SendButton(send: send).accessibilityLabel("发送补充消息")
+        }
+        Group {
+            if model.run.isEmpty {
                 SendButton(send: send).disabled(!canSend)
+            } else {
+                StopButton(model: model)
+            }
+        }
+        .frame(width: 44, height: 44)
+        .overlay(alignment: .topTrailing) {
+            if model.sending || processing {
+                ProgressView().controlSize(.mini).allowsHitTesting(false)
             }
         }
     }
@@ -663,7 +676,7 @@ struct Composer: View {
             if !model.draft.reply.isEmpty { Button("正在补充信息，点此取消") { model.draft.reply = "" }.disabled(locked) }
             inputLine
             if !compact { controls }
-        }.padding(.horizontal, compact ? 6 : 8).padding(.top, compact ? 5 : 10).padding(.bottom, compact ? 5 : 7)
+        }.padding(.horizontal, 6).padding(.top, compact ? 5 : 10).padding(.bottom, 5)
             .glassPanel(
                 compact ? 27 : 29, tint: Color.silver.opacity(typing.wrappedValue ? 0.16 : 0.06),
                 focused: typing.wrappedValue
