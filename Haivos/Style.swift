@@ -5,6 +5,7 @@ extension View {
     fileprivate func workspacePage() -> some View {
         self.scrollContentBackground(.hidden)
             .listSectionSpacing(14)
+            .contentMargins(.top, 10, for: .scrollContent)
             .listRowSeparatorTint(Color.line)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
@@ -72,14 +73,20 @@ struct Glyph: View {
 
 // NavigationLink owns the trailing navigation indicator. For in-place details
 // the indicator belongs to the title, before metadata and status.
-struct DetailChevron: View {
+struct DetailTitle: View {
+    let title: String
     let expanded: Bool
-    @Environment(\.layoutDirection) private var direction
+    var available = true
+
     var body: some View {
-        Image(systemName: "chevron.right")
-            .font(.caption2.weight(.semibold)).foregroundStyle(Color.quiet)
-            .rotationEffect(.degrees(expanded ? 90 : direction == .rightToLeft ? 180 : 0))
-            .accessibilityHidden(true)
+        // Inline, nonbreaking separation keeps the symbol on the last line
+        // of a wrapped title, even with accessibility text sizes.
+        let arrow = Text(Image(systemName: expanded ? "chevron.down" : "chevron.forward"))
+            .font(.caption2.weight(.semibold)).foregroundColor(.quiet)
+        let label = Text(verbatim: title)
+        return (available ? Text("\(label)\u{00a0}\(arrow)") : label)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(Text(verbatim: title))
     }
 }
 
@@ -92,6 +99,7 @@ struct DetailFold<Content: View>: View {
     var compact = false
     var available = true
     @ViewBuilder var content: () -> Content
+    @ScaledMetric(relativeTo: .callout) private var iconWidth: CGFloat = 22
     @State private var expanded = false
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.dynamicTypeSize) private var type
@@ -106,6 +114,13 @@ struct DetailFold<Content: View>: View {
             .buttonStyle(.plain)
             .accessibilityValue(expanded ? "已展开" : "已收起")
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            #if DEBUG
+            .onAppear {
+                if ProcessInfo.processInfo.environment["GALLERY"] == "modelsOpen" && title == "通用助手" {
+                    expanded = true
+                }
+            }
+            #endif
             if expanded {
                 // Keep child controls as separate List rows so navigation,
                 // destructive buttons and text fields retain their own targets.
@@ -124,15 +139,12 @@ struct DetailFold<Content: View>: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 if !icon.isEmpty {
                     Image(systemName: icon).font(.callout).foregroundStyle(Color.graphite)
-                        .frame(width: 22).accessibilityHidden(true)
+                        .frame(width: iconWidth).accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(title).font(compact ? .footnote : .callout)
-                            .foregroundStyle(compact ? Color.subtext : Color.ink)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if available { DetailChevron(expanded: expanded) }
-                    }
+                    DetailTitle(title: title, expanded: expanded, available: available)
+                        .font(compact ? .footnote : .callout)
+                        .foregroundStyle(compact ? Color.subtext : Color.ink)
                     if !detail.isEmpty {
                         Text(detail).font(.footnote).foregroundStyle(Color.subtext).lineLimit(type.isAccessibilitySize ? nil : 2)
                     }
@@ -147,6 +159,7 @@ struct DetailFold<Content: View>: View {
                     }.font(.caption.monospacedDigit()).layoutPriority(1)
                 } else {
                     StatusPill(status: status).layoutPriority(1)
+                        .padding(.leading, type.isAccessibilitySize && !icon.isEmpty ? iconWidth + 10 : 0)
                 }
             }
         }
@@ -162,10 +175,11 @@ struct FeatureRow: View {
     var detail = ""
     var icon: String
     var tint: Color = .graphite
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 22
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: icon).font(.body.weight(.medium)).foregroundStyle(tint)
-                .frame(width: 22).accessibilityHidden(true)
+                .frame(width: iconWidth).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.body).foregroundStyle(Color.ink)
                 if !detail.isEmpty {

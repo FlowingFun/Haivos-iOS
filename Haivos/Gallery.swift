@@ -62,7 +62,7 @@
                     case "extensions", "extensionsDark", "extensionsLarge":
                         PushedPreview(page: page) { ExtensionCatalog() }
                     case "memories": PushedPreview(page: page) { MemoryList() }
-                    case "models": PushedPreview(page: page) { ModelDirectory() }
+                    case "models", "modelsOpen": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
                     case "agent", "agentDark", "long", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":

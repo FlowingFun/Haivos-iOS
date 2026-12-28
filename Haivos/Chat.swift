@@ -430,8 +430,7 @@ private struct ActivitySummary: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "list.bullet.indent")
-                    Text(count == 0 ? "执行过程" : "执行过程 · \(count) 项操作")
-                    DetailChevron(expanded: expanded)
+                    DetailTitle(title: count == 0 ? "执行过程" : "执行过程 · \(count) 项操作", expanded: expanded)
                 }.font(.subheadline).foregroundStyle(Color.subtext)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())

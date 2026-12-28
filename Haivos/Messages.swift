@@ -55,12 +55,9 @@ private struct ToolStepStyle: DisclosureGroupStyle {
                     configuration.isExpanded.toggle()
                 }
             } label: {
-                HStack(spacing: 5) {
-                    configuration.label
-                    DetailChevron(expanded: configuration.isExpanded)
-                }
-                .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
-                .contentShape(Rectangle())
+                configuration.label
+                    .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityValue(configuration.isExpanded ? "已展开" : "已收起")
@@ -116,7 +113,7 @@ struct MessageRow: View {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.left.forwardslash.chevron.right")
                             .font(.caption2).foregroundStyle(Color.quiet).accessibilityHidden(true)
-                        Text(line.tool).font(stepFont).foregroundStyle(Color.subtext)
+                        DetailTitle(title: line.tool, expanded: expanded).font(stepFont).foregroundStyle(Color.subtext)
                         if line.failed {
                             Label("未完成", systemImage: "exclamationmark.circle")
                                 .font(.caption).foregroundStyle(Color.issue)
