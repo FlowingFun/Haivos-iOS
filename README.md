@@ -44,6 +44,8 @@ HAIVOS_API_BASE_URL=https://example.org python3 scripts/configure-ipa.py Haivos.
 
 ## 流式会话性能
 
+生成回复时，已完成的段落保持 Markdown 排版。向上翻看历史会暂停跟随，接近顶部自动预取一页，顶部按钮可手动重试。滑到底部或点向下箭头恢复跟随。
+
 `scripts/benchmark.sh` 使用优化编译，分别生成 100、1,000 和 10,000 条唯一历史记录（两页重叠 5 条），回放 240 段相同的已解码文本事件。旧路径在首帧和每次事件后调用 `Line.merge`，新路径在加载分页时构建 `Timeline`，后续复用历史记录。两组都包括首次合并、增量文本拼接和逐帧抽样。先逐条核对历史 ID、文本和回放校验值，再交替测量，预热一次，记录五次中位数。基准不含网络、模型、JSON 解码、Markdown 排版、SwiftUI 渲染或磁盘读写，不能用来推算整机加速倍数。
 
 真机验收时使用同一账号和数据集，分别录制冷启动、暖启动、长会话回滚、连续流式输出、图片导入和前后台恢复。通过 Instruments 的 Animation Hitches 和 Time Profiler 对比相同路径的卡顿、主线程时间、内存以及首条消息出现时间。

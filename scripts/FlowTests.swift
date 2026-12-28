@@ -140,6 +140,29 @@ import Foundation
         let foreign = JSON(["id": "one", "opts": ["targetAgentId": "agent"]] as Fields)
         precondition((try? Service.dispatchBody(room, item: foreign)) == nil)
         print("Office operations, batch limits, document history and tool selection passed")
+        let near = TranscriptViewport(top: 199, height: 600, content: 1300)
+        precondition(near.nearStart && !near.atEnd)
+        precondition(near == TranscriptViewport(top: 107, height: 600, content: 1300))
+        precondition(!TranscriptViewport(top: 300, height: 600, content: 1300).nearStart)
+        precondition(TranscriptViewport(top: 690, height: 600, content: 1300).atEnd)
+        precondition(!TranscriptViewport(top: 690, height: 600, content: 1400).atEnd)
+        precondition(TranscriptViewport(top: 0, height: 600, content: 200).atEnd)
+        var stream = StreamingReply()
+        let prefix = "**先检查** 🧭\r\n\r\n"
+        let code = "```swift\nlet x = 1\n\nprint(x)\n```"
+        var incoming = ""
+        for character in prefix + code {
+            incoming.append(character)
+            stream.update(incoming)
+        }
+        precondition(stream.sections == ["**先检查** 🧭"] && stream.tail == code)
+        stream.update(incoming + "\n\n最后一段")
+        precondition(stream.sections == ["**先检查** 🧭", code] && stream.tail == "最后一段")
+        stream.update("替换后的内容\n\n新段落")
+        precondition(stream.sections == ["替换后的内容"] && stream.tail == "新段落")
+        stream.update("")
+        precondition(stream.sections.isEmpty && stream.tail.isEmpty)
+        print("Transcript edge thresholds and streaming Markdown boundaries passed")
         let partsMD = ReplyBlock.split(
             "# 标题\n\n> 引用\n- [x] 任务\n```swift\nlet a = 2\n```\n| a | b |\n| --- | --- |\n| 1 | 2 |")
         guard partsMD.count == 5, case .code("swift", "let a = 2") = partsMD[3], case .table(let rows) = partsMD.last,
@@ -223,6 +246,13 @@ import Foundation
         precondition(model.writable && model.before == "older")
         await model.more()
         precondition(model.timeline.rows.first?.text == "旧消息" && model.before.isEmpty)
+        var stalled = api
+        stalled.sample = { _ in JSON(["messages": [Fields](), "history": ["next_before": "same"]] as Fields) }
+        let repeated = ChatModel(room: room, initial: "")
+        repeated.configure(stalled, account: nil)
+        repeated.before = "same"
+        await repeated.more()
+        precondition(!repeated.fetching && repeated.before.isEmpty)
         model.send()
         model.send()
         while model.sending { await Task.yield() }

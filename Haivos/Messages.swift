@@ -7,19 +7,20 @@ struct RichText: View {
     var body: some View { FormattedReply(source: text).equatable() }
 }
 
-// Render incoming tokens without re-parsing an unfinished Markdown document.
-// Switch to formatted content when the stream pauses or history takes over.
+// Keep completed Markdown on screen when generation resumes after a pause.
 struct StreamingText: View {
     let text: String
-    @State private var formatted = false
+    @State private var reply = StreamingReply()
+
     var body: some View {
-        Group {
-            if formatted { RichText(text) } else { Text(verbatim: text).reading().textSelection(.enabled) }
-        }.task(id: text.utf8.count) {
-            formatted = false
-            do { try await Task.sleep(for: .milliseconds(380)) } catch { return }
-            formatted = true
-        }
+        VStack(alignment: .leading, spacing: 13) {
+            ForEach(reply.sections.indices, id: \.self) { index in
+                FormattedReply(source: reply.sections[index]).equatable()
+            }
+            if !reply.tail.isEmpty {
+                FormattedReply(source: reply.tail).equatable()
+            }
+        }.onChange(of: text, initial: true) { reply.update(text) }
     }
 }
 

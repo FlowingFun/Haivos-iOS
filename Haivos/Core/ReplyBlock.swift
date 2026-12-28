@@ -94,3 +94,35 @@ enum ReplyBlock {
         return output
     }
 }
+
+/// Seal complete paragraphs as separate views. Only the open paragraph changes
+/// between frames. Blank lines inside fenced code must stay in the same block.
+struct StreamingReply {
+    private(set) var sections = [String]()
+    private(set) var tail = ""
+    private var source = ""
+    private var lineStart = 0
+    private var sectionStart = 0
+    private var inCode = false
+
+    mutating func update(_ text: String) {
+        let bytes = text.utf8
+        if !bytes.starts(with: source.utf8) { self = Self() }
+        var offset = source.utf8.count
+        source = text
+        for byte in bytes.dropFirst(offset) {
+            offset += 1
+            guard byte == 10 else { continue }
+            let line = String(decoding: bytes.dropFirst(lineStart).prefix(offset - lineStart - 1), as: UTF8.self).trimmed
+            lineStart = offset
+            let fence = line.hasPrefix("```")
+            if fence { inCode.toggle() }
+            guard !inCode, (line.isEmpty || fence), sections.count < 250 else { continue }
+            let segment = String(decoding: bytes.dropFirst(sectionStart).prefix(offset - sectionStart), as: UTF8.self)
+                .trimmingCharacters(in: .newlines)
+            if !segment.trimmed.isEmpty { sections.append(segment) }
+            sectionStart = offset
+        }
+        tail = String(decoding: bytes.dropFirst(sectionStart), as: UTF8.self)
+    }
+}

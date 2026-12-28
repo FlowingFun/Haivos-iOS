@@ -10,6 +10,10 @@ struct Chat: View {
     @State private var options = false
     @AppStorage("wideChat") private var wide = false
     @State private var follow = true
+    @State private var visibleRow: String?
+    @State private var viewport: TranscriptViewport?
+    @State private var lookingBack = false
+    @State private var requestedPage = true
     @State private var forget = false
     @FocusState private var typing: Bool
 
@@ -197,14 +201,16 @@ struct Chat: View {
                     if locating { Text("正在定位消息…").font(.footnote).foregroundStyle(Color.subtext) }
                     if model.loading { ProgressView().frame(maxWidth: .infinity) }
                     if !model.before.isEmpty {
-                        Button(model.fetching ? "正在读取" : "更早的记录") {
+                        Button {
                             follow = false
-                            let anchor = model.timeline.rows.first?.id
-                            Task {
-                                await model.more()
-                                if let anchor { reader.scrollTo(scrollTarget(anchor), anchor: .top) }
-                            }
-                        }.frame(maxWidth: .infinity).disabled(model.fetching)
+                            Task { await model.more() }
+                        } label: {
+                            HStack(spacing: 6) {
+                                if model.fetching { ProgressView().controlSize(.small) }
+                                Text(model.fetching ? "正在加载…" : "加载更早消息")
+                            }.font(.footnote).foregroundStyle(Color.subtext)
+                                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(GlassPress()).disabled(model.fetching || locating)
                     }
                     if model.timeline.rows.isEmpty && model.haviDelta.isEmpty && model.live == nil && !model.loading {
                         emptyRoom
@@ -228,10 +234,28 @@ struct Chat: View {
                         }
                     }
                     Color.clear.frame(height: 1).id("bottom")
-                        .onAppear { if target.isEmpty { follow = true } }
-                }.frame(maxWidth: wide ? .infinity : 740).padding(.horizontal, 20).padding(.top, 17).padding(.bottom, 5)
+                }.scrollTargetLayout().frame(maxWidth: wide ? .infinity : 740).padding(.horizontal, 20).padding(.top, 17).padding(.bottom, 5)
                     .frame(maxWidth: .infinity)
-            }.scrollDismissesKeyboard(.interactively)
+                    .onGeometryChange(for: TranscriptViewport?.self) { proxy in
+                        guard let rect = proxy.bounds(of: .scrollView(axis: .vertical)), rect.height > 0 else { return nil }
+                        return TranscriptViewport(top: rect.minY, height: rect.height, content: proxy.size.height)
+                    } action: { next in
+                        guard let next else { return }
+                        let previous = viewport
+                        viewport = next
+                        guard !searching, !locating, target.isEmpty else { return }
+                        if next.atEnd && previous?.atEnd == false && !lookingBack {
+                            follow = true
+                        }
+                        if follow && next.extent > 0 && previous?.extent != next.extent {
+                            reader.scrollTo("bottom", anchor: .bottom)
+                        }
+                        if next.nearStart && !next.atEnd && !follow { prefetchHistory() }
+                    }
+            }
+                // Preserve the upper visible message by ID when older rows arrive.
+                .scrollPosition(id: $visibleRow)
+                .scrollDismissesKeyboard(.interactively)
                 .appSheet(
                     isPresented: $searching,
                     onDismiss: {
@@ -244,23 +268,54 @@ struct Chat: View {
                 ) {
                     ConversationSearch(model: model, matchID: $matchID)
                 }
+                #if DEBUG
+                .task(id: model.loading) {
+                    guard !model.loading, let page = ProcessInfo.processInfo.environment["GALLERY"] else { return }
+                    if page == "streamPreview" {
+                        var live = LiveRun(conversation: model.room.id, run: "sample")
+                        var content = ""
+                        for chunk in ["**补充检查**\n\n", "先保存草稿。\n\n", "```swift\n", "save()\n\n", "verify()\n```\n", "正在核对附件…"] {
+                            content += chunk
+                            live.lines = [Line(id: "preview", text: content)]
+                            model.live = live
+                            try? await Task.sleep(for: .milliseconds(180))
+                        }
+                        Gallery.settled = true
+                    } else if ["historyStart", "historyAdded"].contains(page) {
+                        try? await Task.sleep(for: .milliseconds(650))
+                        follow = false
+                        reader.scrollTo("history-1", anchor: .top)
+                        try? await Task.sleep(for: .milliseconds(700))
+                        if page == "historyAdded" { await model.more() }
+                        Gallery.settled = true
+                    }
+                }
+                #endif
                 .task(id: highlight) {
                     guard !highlight.isEmpty else { return }
                     do { try await Task.sleep(for: .seconds(1.8)) } catch { return }
                     withAnimation(reduced ? nil : .easeOut(duration: 0.3)) { highlight = "" }
                 }
-                .simultaneousGesture(DragGesture().onChanged { if $0.translation.height > 10 { follow = false } })
+                .simultaneousGesture(
+                    DragGesture().onChanged { value in
+                        guard value.translation.height > max(10, abs(value.translation.width)), !lookingBack else { return }
+                        lookingBack = true
+                        follow = false
+                        requestedPage = false
+                        if viewport?.nearStart == true { prefetchHistory() }
+                    }.onEnded { _ in
+                        lookingBack = false
+                        if viewport?.atEnd == true { follow = true }
+                    })
                 .task(id: model.writable) {
                     guard model.writable, !target.isEmpty else { return }
                     await locate(reader)
                 }
-                .onChange(of: model.haviDelta.utf8.count) { if follow { reader.scrollTo("bottom") } }
-                .onChange(of: model.queue.messages.items.last?.id) { if follow { reader.scrollTo("bottom") } }
-                .onChange(of: model.timeline.rows.last?.id) { if follow { reader.scrollTo("bottom") } }
-                .onChange(of: model.live?.sequence) { if follow { reader.scrollTo("bottom") } }
-                .onChange(of: typing) { if typing && follow { reader.scrollTo("bottom") } }
+                .onChange(of: model.timeline.rows.last?.id, initial: true) {
+                    if follow && !model.timeline.rows.isEmpty { reader.scrollTo("bottom", anchor: .bottom) }
+                }
                 .overlay(alignment: .bottom) {
-                    if !follow && !locating && !model.timeline.rows.isEmpty {
+                    if !follow && !locating && viewport?.atEnd == false {
                         Button {
                             follow = true
                             withAnimation(reduced ? nil : .snappy(duration: 0.25)) {
@@ -299,6 +354,13 @@ struct Chat: View {
             }
         }.frame(maxWidth: .infinity).multilineTextAlignment(.center).padding(
             .top, model.room.channel == .cloud ? (typing ? 64 : 108) : (typing ? 5 : 48))
+    }
+
+    private func prefetchHistory() {
+        guard !requestedPage, model.writable, !model.fetching, !model.loading, !model.before.isEmpty,
+            !searching, !locating, target.isEmpty else { return }
+        requestedPage = true
+        Task { await model.more() }
     }
 
     private func scrollTarget(_ id: String) -> String {

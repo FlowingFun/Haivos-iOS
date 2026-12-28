@@ -447,26 +447,32 @@ final class ChatModel {
     }
 
     func more() async {
-        guard !fetching && !before.isEmpty else { return }
+        let cursor = before
+        guard !fetching, !cursor.isEmpty, api != nil else { return }
         fetching = true
         defer { fetching = false }
         do {
             let lines: [Line]
+            let next: String
             if room.channel.agent {
-                let page = try await snapshot(before)
+                let page = try await snapshot(cursor)
                 lines = try page.messages.rows().compactMap(Line.history)
-                before = page.history.next_before.string
+                next = page.history.next_before.string
             } else {
                 let book = room.channel == .workbook
                 let path =
                     book
                     ? "/assistant/conversations/" + room.id.escaped + "/messages?"
                     : "/havi/messages?conversation_id=" + room.id.escaped + "&limit=50&"
-                let rows = try await api.call(path + "before=" + before.escaped).rows()
+                let rows = try await api.call(path + "before=" + cursor.escaped).rows()
                 lines = Self.turns(rows, book: book)
-                before = Self.cursor(rows, limit: book ? 30 : 50)
+                next = Self.cursor(rows, limit: book ? 30 : 50)
             }
+            guard !Task.isCancelled, before == cursor else { return }
+            before = next == cursor ? "" : next
             timeline.prepend(lines)
+        } catch is CancellationError {
+            return
         } catch { self.warning = error.localizedDescription }
     }
 

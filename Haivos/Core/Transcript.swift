@@ -483,3 +483,16 @@ struct RecentSearches {
 
     mutating func remove(_ term: String) { terms.removeAll { $0 == term } }
 }
+
+/// Project geometry to thresholds so a scroll does not invalidate the chat on every pixel.
+struct TranscriptViewport: Equatable, Sendable {
+    let nearStart: Bool
+    let atEnd: Bool
+    let extent: Int
+
+    init(top: CGFloat, height: CGFloat, content: CGFloat) {
+        nearStart = top <= min(240, height * 0.4)
+        atEnd = content - (top + height) <= 24
+        extent = Int((content - height).rounded())
+    }
+}

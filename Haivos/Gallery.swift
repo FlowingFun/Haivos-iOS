@@ -68,7 +68,7 @@
                     case "models", "modelsOpen": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
-                    case "agent", "agentDark", "long", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
+                    case "agent", "agentDark", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
@@ -106,7 +106,7 @@
                     ready = true
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.
-                    if ["activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "long", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
+                    if ["activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {
                         for _ in 0..<160 {
@@ -170,6 +170,12 @@
             case "/havi/updates?conversation_id=main": return JSON(["items": [Fields]()])
             case "/havi/conversations?archived=false": return JSON(["topics": []])
             case let s where s.contains("/bootstrap?"):
+                if s.contains("before_message_id=older") {
+                    let page: [Fields] = (0..<40).map { i in
+                        ["message_id": "older-\(i)", "display_type": "user", "data": ["content": "上一页第 \(i + 1) 条消息"]]
+                    }
+                    return JSON(["messages": page] as Fields)
+                }
                 var rows: [Fields] = [
                     ["message_id": "a", "display_type": "user", "data": ["content": "帮我整理本周的发布计划，列出上线前还需要确认的事情。"]],
                     ["message_id": "hint", "display_type": "commentary", "data": ["content": "我会先核对周报和测试清单。"]],
@@ -184,7 +190,7 @@
                         ],
                     ],
                 ]
-                if ["long", "search"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                if ["long", "search", "historyStart", "historyAdded"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                     let earlier: [Fields] = (0..<96).map { i in
                         [
                             "message_id": "history-\(i)", "display_type": i % 2 == 0 ? "user" : "assistant",
@@ -196,6 +202,9 @@
                     rows = earlier + rows
                 }
                 let page = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
+                if ["historyStart", "historyAdded"].contains(page) {
+                    return JSON(["messages": rows, "run": ["active": false], "history": ["next_before": "older"]] as Fields)
+                }
                 let active = ["stopping", "stopExpanded"].contains(page)
                 let run: Fields = ["active": active, "run_id": active ? "preview-run" : ""]
                 return JSON(["messages": rows, "run": run] as Fields)
