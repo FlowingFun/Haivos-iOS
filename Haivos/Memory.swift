@@ -95,7 +95,7 @@ struct MemoryList: View {
                     }
                 }
             }
-        }.navigationTitle(havi ? "Havi 记忆" : "记忆管理").searchable(text: $query)
+        }.navigationTitle(havi ? "Havi 记忆" : "用户与项目记忆").searchable(text: $query)
             .toolbar { if havi { Button("添加", systemImage: "plus") { editing = JSON() } } }
             .task { if !havi { projects = (try? await session.api.call("/haivos/projects").rows()) ?? [] } }
             .task(id: scope) {

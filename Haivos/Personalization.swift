@@ -1,5 +1,22 @@
 import SwiftUI
 
+struct PersonalizationSettings: View {
+    var body: some View {
+        GlassList {
+            NavigationLink {
+                MemoryList()
+            } label: {
+                FeatureRow(title: "用户与项目记忆", detail: "查看和修正不同范围的记忆", icon: "brain")
+            }
+            NavigationLink {
+                MemoryList(havi: true)
+            } label: {
+                FeatureRow(title: "Havi 记忆", detail: "管理已保存的内容和自动记忆", icon: "bubble.left.and.text.bubble.right")
+            }
+        }.navigationTitle("个性化")
+    }
+}
+
 enum Shortcut: String, CaseIterable {
     case none = "不固定"
     case projects = "项目"

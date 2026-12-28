@@ -195,11 +195,6 @@ struct HaviHub: View {
             } label: {
                 Label("工作簿", systemImage: "tablecells")
             }
-            NavigationLink {
-                MemoryList(havi: true)
-            } label: {
-                Label("Havi 记忆", systemImage: "brain")
-            }
         }
     }
 

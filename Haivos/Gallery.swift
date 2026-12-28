@@ -20,7 +20,8 @@
                 DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"]))
             case "computer", "computerDark": Devices()
             case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
-            case "reading": Preferences()
+            case "reading", "personalization", "personalizationDark": Preferences()
+            case "memories", "memoriesDark", "haviMemories": PersonalizationSettings()
             case "haviChat": HaviHub()
             default: Home()
             }
@@ -61,6 +62,8 @@
                     case "devices": PushedPreview(page: page) { Devices() }
                     case "extensions", "extensionsDark", "extensionsLarge":
                         PushedPreview(page: page) { ExtensionCatalog() }
+                    case "personalization", "personalizationDark": PushedPreview(page: page) { PersonalizationSettings() }
+                    case "haviMemories": PushedPreview(page: page) { MemoryList(havi: true) }
                     case "memories", "memoriesDark": PushedPreview(page: page) { MemoryList() }
                     case "models", "modelsOpen": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
@@ -132,6 +135,10 @@
                     ["id": "paper", "kind": "skill", "name": "核对产品发布说明和测试清单", "enabled": false],
                     ["id": "chart", "kind": "skill", "name": "分析表格", "enabled": true],
                 ]])
+            case "/havi/preferences": return JSON(["auto_memory": true, "version": 1] as Fields)
+            case "/havi/memory-blocks": return JSON([])
+            case "/havi/memories":
+                return JSON([["id": "a", "name": "summary", "spec": ["title": "周报格式", "description": "先列进展，再写下周安排。"]] as Fields])
             case "/haivos/memories":
                 return JSON(["items": [
                     ["name": "style", "title": "写作偏好", "description": "先给结论，再列出依据。", "content": "先给结论，再列出依据。"],

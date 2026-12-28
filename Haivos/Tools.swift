@@ -8,7 +8,7 @@ struct Tools: View {
     private let groups: [(String, [Shortcut])] = [
         ("常用", [.projects, .library, .schedule]),
         ("办公", [.office, .workbook, .results]),
-        ("连接与能力", [.computers, .extensions, .models, .memories]),
+        ("连接与能力", [.computers, .extensions, .models]),
     ]
     private var matches: [Shortcut] {
         groups.flatMap { $0.1 }.filter {

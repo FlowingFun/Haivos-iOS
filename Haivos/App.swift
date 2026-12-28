@@ -233,7 +233,7 @@ private enum SettingsGroup: String, CaseIterable {
     case custom = "外观与布局 底栏快捷入口 标签栏 固定工具"
     case accent = "外观与布局 强调色 颜色 配色"
     case reading = "外观与布局 阅读与排版 字体 字号 字重 行距"
-    case memories = "工作台 记忆管理 记忆库"
+    case personalization = "工作台 个性化 记忆管理 记忆库 用户与项目记忆 用户记忆 项目记忆 Havi 记忆 Havi记忆 自动记忆 长期偏好"
     case models = "工作台 可用模型 AI 模型列表"
     case browser = "Havi 网页接管 清除云端网页登录状态"
     case security = "账号安全 更改密码"
@@ -300,13 +300,14 @@ struct Preferences: View {
                     }
                 }
             }
-            if matches(.memories) || matches(.models) {
+            if matches(.personalization) || matches(.models) {
                 Section("工作台") {
-                    if matches(.memories) {
+                    if matches(.personalization) {
                         NavigationLink {
-                            MemoryList()
+                            PersonalizationSettings()
                         } label: {
-                            FeatureRow(title: "记忆管理", icon: "brain", tint: .slate)
+                            FeatureRow(title: "个性化", detail: query.trimmed.isEmpty ? "" : "用户与项目记忆、Havi 记忆",
+                                       icon: "slider.horizontal.3")
                         }
                     }
                     if matches(.models) {
