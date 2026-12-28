@@ -419,7 +419,7 @@ private struct ConversationSearch: View {
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text(result.mine ? "我" : model.room.channel.label)
                                         .font(.footnote.weight(.semibold)).foregroundStyle(Color.subtext)
-                                    Text(verbatim: result.text).lineLimit(4)
+                                    SearchMatchText(text: result.text, query: query).lineLimit(4)
                                 }.padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }

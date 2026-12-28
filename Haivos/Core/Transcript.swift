@@ -417,3 +417,18 @@ struct HistorySection: Identifiable {
         }
     }
 }
+
+// Only explicit submissions from global history, never keystrokes or persisted data.
+struct RecentSearches {
+    private(set) var terms = [String]()
+
+    mutating func submit(_ text: String) {
+        let term = text.trimmed
+        guard !term.isEmpty, term.unicodeScalars.count <= 200 else { return }
+        terms.removeAll { $0.localizedCaseInsensitiveCompare(term) == .orderedSame }
+        terms.insert(term, at: 0)
+        if terms.count > 5 { terms.removeLast() }
+    }
+
+    mutating func remove(_ term: String) { terms.removeAll { $0 == term } }
+}

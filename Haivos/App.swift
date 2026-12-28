@@ -51,6 +51,7 @@ final class Session {
         }
     }
 
+    var recentSearches = RecentSearches()
     private(set) var pins = RoomPins()
     private var pinsKey: String? {
         guard let account else { return nil }
@@ -100,6 +101,7 @@ final class Session {
         reader.stop()
         history.clear()
         profile = AccountProfile<UIImage>()
+        recentSearches = RecentSearches()
         account = next
         restorePins()
     }
@@ -227,11 +229,14 @@ struct ActionButton: View {
 
 private enum SettingsGroup: String, CaseIterable {
     case profile = "账号 个人资料与用量 头像 显示名称 昵称 模型用量"
-    case appearance = "外观与布局 浅色模式 深色模式 跟随系统 主题 底栏快捷入口 强调色 颜色 阅读与排版 字体 字号 字重 行距"
-    case workspace = "工作台 记忆管理 可用模型"
+    case appearance = "外观与布局 浅色模式 深色模式 跟随系统 主题 黑夜 白天 夜间 暗色"
+    case custom = "外观与布局 底栏快捷入口 标签栏 固定工具 强调色 颜色"
+    case reading = "外观与布局 阅读与排版 字体 字号 字重 行距"
+    case memories = "工作台 记忆管理 记忆库"
+    case models = "工作台 可用模型 AI 模型列表"
     case browser = "Havi 网页接管 清除云端网页登录状态"
     case security = "账号安全 更改密码"
-    case logout = "退出登录"
+    case logout = "退出登录 注销登录 登出"
 }
 
 struct Preferences: View {
@@ -273,32 +278,42 @@ struct Preferences: View {
                     }
                 }
             }
-            if matches(.appearance) {
+            if matches(.appearance) || matches(.custom) || matches(.reading) {
                 Section("外观与布局") {
-                    Picker("外观", selection: $appearance) {
-                        Text("跟随系统").tag(0)
-                        Text("浅色").tag(1)
-                        Text("深色").tag(2)
-                    }.pickerStyle(.segmented).padding(.vertical, 5)
-                    Customization()
-                    NavigationLink {
-                        ReadingSettings()
-                    } label: {
-                        Label("阅读与排版", systemImage: "text.alignleft")
+                    if matches(.appearance) {
+                        Picker("外观", selection: $appearance) {
+                            Text("跟随系统").tag(0)
+                            Text("浅色").tag(1)
+                            Text("深色").tag(2)
+                        }.pickerStyle(.segmented).padding(.vertical, 5)
+                    }
+                    if matches(.custom) {
+                        Customization()
+                    }
+                    if matches(.reading) {
+                        NavigationLink {
+                            ReadingSettings()
+                        } label: {
+                            Label("阅读与排版", systemImage: "text.alignleft")
+                        }
                     }
                 }
             }
-            if matches(.workspace) {
+            if matches(.memories) || matches(.models) {
                 Section("工作台") {
-                    NavigationLink {
-                        MemoryList()
-                    } label: {
-                        FeatureRow(title: "记忆管理", icon: "brain", tint: .slate)
+                    if matches(.memories) {
+                        NavigationLink {
+                            MemoryList()
+                        } label: {
+                            FeatureRow(title: "记忆管理", icon: "brain", tint: .slate)
+                        }
                     }
-                    NavigationLink {
-                        ModelDirectory()
-                    } label: {
-                        FeatureRow(title: "可用模型", icon: "cpu")
+                    if matches(.models) {
+                        NavigationLink {
+                            ModelDirectory()
+                        } label: {
+                            FeatureRow(title: "可用模型", icon: "cpu")
+                        }
                     }
                 }
             }

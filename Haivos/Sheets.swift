@@ -35,6 +35,7 @@ struct GlassSearchField: View {
     @Binding var text: String
     let prompt: String
     var autofocus = false
+    var submit: () -> Void = {}
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -42,7 +43,7 @@ struct GlassSearchField: View {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.subtext).accessibilityHidden(true)
             TextField(prompt, text: $text)
                 .focused($focused).textInputAutocapitalization(.never).autocorrectionDisabled()
-                .submitLabel(.search).onSubmit { focused = false }
+                .submitLabel(.search).onSubmit { submit(); focused = false }
             if !text.isEmpty {
                 Button { text = "" } label: {
                     Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
@@ -52,5 +53,33 @@ struct GlassSearchField: View {
         .padding(.leading, 14).padding(.trailing, text.isEmpty ? 14 : 0).frame(minHeight: 44)
         .glassPanel(22, focused: focused).padding(.horizontal, 20).padding(.vertical, 6)
         .onAppear { if autofocus { focused = true } }
+    }
+}
+
+// Keep user and server text literal, including Markdown punctuation.
+struct SearchMatchText: View {
+    let text: String
+    let query: String
+
+    var body: some View {
+        if query.isEmpty { Text(verbatim: text) } else { Text(highlighted) }
+    }
+
+    private var highlighted: AttributedString {
+        let term = query.trimmed
+        guard !term.isEmpty else { return AttributedString(text) }
+        var result = AttributedString()
+        var rest = text[...]
+        while let range = rest.range(of: term, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]),
+              !range.isEmpty {
+            result += AttributedString(String(rest[..<range.lowerBound]))
+            var match = AttributedString(String(rest[range]))
+            match.backgroundColor = Color.adaptive(0xacc9ff, 0x435d87).opacity(0.64)
+            match.foregroundColor = Color.ink
+            result += match
+            rest = rest[range.upperBound...]
+        }
+        result += AttributedString(String(rest))
+        return result
     }
 }

@@ -2,6 +2,13 @@ import Foundation
 
 @main struct Tests {
     static func main() throws {
+        var recent = RecentSearches()
+        for term in ["  ", "一", "二", "三", "四", "五", "Haivos", "  HAIVOS  ", String(repeating: "a", count: 201)] {
+            recent.submit(term)
+        }
+        precondition(recent.terms == ["HAIVOS", "五", "四", "三", "二"])
+        recent.remove("四")
+        precondition(recent.terms == ["HAIVOS", "五", "三", "二"])
         for address in [
             "", "http://example.org", "https://user:pass@example.org", "example.org?token=123",
             "https://example.org/#secret", "https://example.org/../x",

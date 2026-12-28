@@ -346,6 +346,7 @@ struct RoomRow: View {
     let item: JSON
     var detail = ""
     var pinned = false
+    var query = ""
     var body: some View {
         HStack(spacing: 13) {
             if item.run_active.flag {
@@ -356,8 +357,8 @@ struct RoomRow: View {
                 Glyph(symbol: "text.bubble", color: .subtext, size: 38)
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text(item.title.string.or("新会话")).font(.body.weight(.medium)).lineLimit(2).foregroundStyle(Color.ink)
-                if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(Color.subtext).lineLimit(1) }
+                SearchMatchText(text: item.title.string.or("新会话"), query: query).font(.body.weight(.medium)).lineLimit(2).foregroundStyle(Color.ink)
+                if !detail.isEmpty { SearchMatchText(text: detail, query: query).font(.footnote).foregroundStyle(Color.subtext).lineLimit(1) }
             }
             Spacer(minLength: 0)
             if pinned {
@@ -388,6 +389,32 @@ struct Directory: View {
     @State private var updatedName = ""
     @State private var removed = false
     @Environment(\.dismiss) private var dismiss
+    private var globalSearch: Bool { device.isEmpty && project.isEmpty }
+    private var term: String { query.trimmed }
+    private var searchesMessages: Bool { device.isEmpty && term.unicodeScalars.count >= 2 }
+    private var recent: some View {
+        Section {
+            ForEach(session.recentSearches.terms, id: \.self) { word in
+                HStack {
+                    Button { query = word } label: {
+                        Label(word, systemImage: "clock").lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    }
+                    Button { session.recentSearches.remove(word) } label: {
+                        Image(systemName: "xmark").font(.footnote).foregroundStyle(Color.subtext)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.accessibilityLabel("移除搜索“\(word)”")
+                }.buttonStyle(.plain)
+            }
+        } header: {
+            HStack {
+                Text("最近搜索")
+                Spacer()
+                Button("清空") { session.recentSearches = RecentSearches() }
+                    .accessibilityLabel("清空最近搜索")
+            }
+        }
+    }
     var projectTitle: String { updatedName.or(title) }
     var channel: Channel { device.isEmpty ? .cloud : .computer(device) }
     var body: some View {
@@ -396,6 +423,7 @@ struct Directory: View {
                 Notice(error)
                 Button("重新加载", systemImage: "arrow.clockwise") { Task { await load() } }
             }
+            if globalSearch && focusSearch && term.isEmpty && !session.recentSearches.terms.isEmpty { recent }
             if !device.isEmpty && !project.isEmpty { BranchPicker(device: device, project: project) }
             if device.isEmpty && query.trimmed.isEmpty {
                 NavigationLink {
@@ -404,7 +432,7 @@ struct Directory: View {
                     Label("新建会话", systemImage: "square.and.pencil").foregroundStyle(Color.brand)
                 }
             }
-            if !project.isEmpty && device.isEmpty && query.isEmpty {
+            if !project.isEmpty && device.isEmpty && term.isEmpty {
                 NavigationLink {
                     ProjectBranches(project: project, name: projectTitle)
                 } label: {
@@ -414,16 +442,16 @@ struct Directory: View {
             if loading { ProgressView() }
             let results = rows.filter {
                 (project.isEmpty || $0.project_id.string == project)
-                    && (query.isEmpty
-                        || ($0.title.string + $0.project_name.string).localizedCaseInsensitiveContains(query))
+                    && (term.isEmpty
+                        || ($0.title.string.localizedCaseInsensitiveContains(term) || $0.project_name.string.localizedCaseInsensitiveContains(term)))
             }
             if results.isEmpty && !loading && error.isEmpty {
-                if query.isEmpty {
+                if term.isEmpty {
                     StatePanel(
                         title: "还没有会话", detail: device.isEmpty ? "新建会话后，记录会保存在这里。" : "请先在电脑端新建会话。",
                         symbol: "text.bubble")
-                } else {
-                    Text("没有匹配的标题").foregroundStyle(Color.subtext)
+                } else if !searchesMessages {
+                    StatePanel(title: "没有匹配的会话", detail: device.isEmpty ? "输入至少两个字符可搜索消息内容。" : "换个关键词试试。", symbol: "magnifyingglass")
                 }
             }
             ForEach(HistorySection.group(results, pinned: device.isEmpty ? session.pins : RoomPins(), searching: !query.trimmed.isEmpty)) { section in
@@ -431,14 +459,16 @@ struct Directory: View {
                     ForEach(section.rows) { row in roomLink(row) }
                 }
             }
-            if device.isEmpty && query.trimmed.unicodeScalars.count >= 2 {
+            if searchesMessages {
                 MessageHits(
-                    query: query.trimmed,
+                    query: term, hasTitles: !results.isEmpty,
                     allowed: project.isEmpty ? nil : Set(rows.filter { $0.project_id.string == project }.map(\.id)))
             }
         }.navigationTitle(projectTitle)
         .safeAreaInset(edge: .top, spacing: 0) {
-            GlassSearchField(text: $query, prompt: device.isEmpty ? "搜索标题、项目或消息内容" : "搜索会话或项目", autofocus: focusSearch)
+            GlassSearchField(text: $query, prompt: device.isEmpty ? "搜索标题、项目或消息内容" : "搜索会话或项目", autofocus: focusSearch) {
+                if globalSearch { session.recentSearches.submit(term) }
+            }
         }
         .sensoryFeedback(.selection, trigger: session.pins)
         .toolbar {
@@ -478,7 +508,7 @@ struct Directory: View {
         } label: {
             RoomRow(
                 item: row, detail: project.isEmpty ? row.project_name.string : "",
-                pinned: device.isEmpty && session.pins.ids.contains(row.id)
+                pinned: device.isEmpty && session.pins.ids.contains(row.id), query: term
             ).padding(.vertical, 4)
         }.contextMenu {
             if device.isEmpty { PinRoomButton(id: row.id) }
@@ -634,6 +664,7 @@ struct Projects: View {
 
 private struct MessageHits: View {
     let query: String
+    let hasTitles: Bool
     let allowed: Set<String>?
     @Environment(Session.self) private var session
     @State private var hits = [JSON]()
@@ -649,7 +680,9 @@ private struct MessageHits: View {
                 Notice(error)
             } else {
                 let matches = hits.filter { allowed?.contains($0.conversation_id.string) ?? true }
-                if matches.isEmpty { Text("未找到相关消息").foregroundStyle(Color.subtext) }
+                if matches.isEmpty {
+                    Text(hasTitles ? "未找到相关消息" : "没有匹配的会话或消息，换个关键词试试。").foregroundStyle(Color.subtext)
+                }
                 ForEach(Array(matches.enumerated()), id: \.offset) { _, hit in
                     NavigationLink {
                         Chat(
@@ -657,8 +690,8 @@ private struct MessageHits: View {
                             anchor: hit.message_id.string)
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(hit.title.string.or("新会话")).font(.subheadline.weight(.semibold))
-                            Text(verbatim: hit.excerpt.string).font(.callout).foregroundStyle(Color.subtext).lineLimit(
+                            SearchMatchText(text: hit.title.string.or("新会话"), query: query).font(.subheadline.weight(.semibold))
+                            SearchMatchText(text: hit.excerpt.string, query: query).font(.callout).foregroundStyle(Color.subtext).lineLimit(
                                 4)
                         }.padding(.vertical, 3)
                     }
