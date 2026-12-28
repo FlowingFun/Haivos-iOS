@@ -363,7 +363,6 @@ private struct HaviSuggestions: View {
                         Image(systemName: "arrow.up.left").font(.footnote).foregroundStyle(Color.quiet)
                     }.padding(.horizontal, 18).frame(minHeight: 56)
                 }.buttonStyle(GlassPress())
-                if index < examples.count - 1 { Divider().padding(.leading, 52) }
             }
         }.glassPanel(22).frame(maxWidth: 330).padding(.top, 11)
     }
@@ -870,7 +869,7 @@ struct ModelOptions: View {
 
     var body: some View {
         NavigationStack {
-            GlassForm {
+            GlassForm(fieldDividers: false) {
                 if !error.isEmpty { Notice(error) }
                 Section {
                     if search.trimmed.isEmpty || "使用默认模型".contains(search.trimmed) {

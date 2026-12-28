@@ -42,7 +42,7 @@ struct GlassList<Rows: View>: View {
     @ViewBuilder var rows: () -> Rows
     var body: some View {
         List {
-            rows().listRowBackground(Color.clear).listSectionSeparator(.hidden)
+            rows().listRowBackground(Color.clear).listRowSeparator(.hidden).listSectionSeparator(.hidden)
         }
         .listStyle(.grouped)
         .workspacePage()
@@ -50,10 +50,14 @@ struct GlassList<Rows: View>: View {
 }
 
 struct GlassForm<Rows: View>: View {
+    // Separate adjacent editable fields; choices already have labels and checkmarks.
+    var fieldDividers = true
     @ViewBuilder var rows: () -> Rows
     var body: some View {
         Form {
-            rows().listRowBackground(Color.clear).listSectionSeparator(.hidden)
+            rows().listRowBackground(Color.clear)
+                .listRowSeparator(fieldDividers ? .automatic : .hidden)
+                .listSectionSeparator(.hidden)
         }
         .workspacePage()
     }
@@ -261,7 +265,7 @@ struct ReadingSettings: View {
     @AppStorage("showTools") var showTools = true
     @AppStorage("wideChat") var wide = false
     var body: some View {
-        GlassForm {
+        GlassForm(fieldDividers: false) {
             Section("预览") {
                 Text("明天的日程已整理好。上午核对项目进展，下午留给文档和复盘。")
                     .font(.system(size: size)).lineSpacing(spacing)

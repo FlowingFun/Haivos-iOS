@@ -41,7 +41,7 @@ struct ApprovalPicker: View {
 
     var body: some View {
         NavigationStack {
-            GlassForm {
+            GlassForm(fieldDividers: false) {
                 Section {
                     ForEach(ApprovalMode.allCases, id: \.rawValue) { mode in
                         let selected = mode.rawValue == model.draft.permission

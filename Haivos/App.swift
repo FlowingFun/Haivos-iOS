@@ -260,7 +260,7 @@ struct Preferences: View {
     }
 
     var body: some View {
-        GlassForm {
+        GlassForm(fieldDividers: false) {
             if !SettingsGroup.allCases.contains(where: matches) {
                 StatePanel(title: "没有匹配的设置", detail: "可以搜索头像、深色模式或密码。", symbol: "magnifyingglass").coverRow()
             }
@@ -346,9 +346,13 @@ struct Preferences: View {
             if matches(.security) {
                 Section("账号安全") {
                     DetailFold(title: "更改密码", icon: "lock") {
-                        SecureField("当前密码", text: $original).textContentType(.password)
-                        SecureField("新密码", text: $next).textContentType(.newPassword)
-                        SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword)
+                        VStack(spacing: 0) {
+                            SecureField("当前密码", text: $original).textContentType(.password).frame(minHeight: 44)
+                            Divider()
+                            SecureField("新密码", text: $next).textContentType(.newPassword).frame(minHeight: 44)
+                            Divider()
+                            SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword).frame(minHeight: 44)
+                        }
                         if !repeatPassword.isEmpty && next != repeatPassword { Notice("两次密码不一致") }
                         Button("保存并重新登录") { finish(change: true) }.disabled(
                             original.isEmpty || next.isEmpty || next != repeatPassword || busy)
