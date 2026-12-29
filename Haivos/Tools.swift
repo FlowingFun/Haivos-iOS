@@ -501,7 +501,7 @@ struct DeviceSpace: View {
             .navigationDestination(item: $target) { Chat(room: $0) }
             .alert("新建电脑项目", isPresented: $create) {
                 TextField("项目名", text: $name)
-                Button("新建") { submit(.project(name: name.trimmed)) }.disabled(name.trimmed.isEmpty || busy)
+                Button("新建") { createProject() }.disabled(name.trimmed.isEmpty || busy)
                 Button("取消", role: .cancel) {}
             }
     }
@@ -565,33 +565,24 @@ struct DeviceSpace: View {
 
     @ViewBuilder private func projectRows(_ project: JSON, items: [JSON]) -> some View {
         let open = expanded.contains(project.id)
-        HStack(spacing: 0) {
-            Button {
-                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
-                    if open { expanded.remove(project.id) } else { expanded.insert(project.id) }
-                }
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: open ? "folder.fill" : "folder")
-                        .font(.title3).foregroundStyle(Color.graphite).frame(width: 24, height: 24)
-                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                    Text(project.name.string.or("未命名项目")).font(.callout).foregroundStyle(Color.ink)
-                        .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
-                    Spacer(minLength: 0)
-                    if !open && items.first?.run_active.flag == true { runningMark }
-                    Image(systemName: "chevron.forward").font(.caption.weight(.medium))
-                        .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(.secondary)
-                        .frame(width: 24, height: 24)
-                }.frame(minHeight: 44).contentShape(Rectangle())
-            }.accessibilityValue(open ? "已展开" : "已收起")
-                .contextMenu {
-                    Button("在项目中新建会话", systemImage: "square.and.pencil") { startDraft(in: project.id) }.disabled(busy)
-                }
-            Button { startDraft(in: project.id) } label: {
-                Image(systemName: "square.and.pencil").font(.body).foregroundStyle(Color.subtext)
-                    .frame(width: 44, height: 44)
-            }.accessibilityLabel("在" + project.name.string + "中新建会话").disabled(busy).padding(.trailing, -10)
-        }
+        Button {
+            withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
+                if open { expanded.remove(project.id) } else { expanded.insert(project.id) }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: open ? "folder.fill" : "folder")
+                    .font(.title3).foregroundStyle(Color.graphite).frame(width: 24, height: 24)
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                Text(project.name.string.or("未命名项目")).font(.callout).foregroundStyle(Color.ink)
+                    .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
+                Spacer(minLength: 0)
+                if !open && items.first?.run_active.flag == true { runningMark }
+                Image(systemName: "chevron.forward").font(.caption.weight(.medium))
+                    .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(.secondary)
+                    .frame(width: 24, height: 24)
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }.accessibilityValue(open ? "已展开" : "已收起")
         if open {
             conversationRows(items, project: project.id)
             if items.isEmpty && !loadingRooms {
@@ -699,18 +690,8 @@ struct DeviceSpace: View {
         return model
     }
 
-    private func startDraft(in project: String) {
-        guard let compose, !busy else { return }
-        if project != compose.draft.computerProject {
-            compose.draft.computerProject = project
-            compose.draft.computerBranch = nil
-            compose.save()
-        }
-        typing = true
-    }
-
-    private func submit(_ kind: RemoteCreation.Kind) {
-        let operation = RemoteCreation(host: device.id, kind: kind)
+    private func createProject() {
+        let operation = RemoteCreation(host: device.id, kind: .project(name: name.trimmed))
         guard session.deviceWrites.begin(operation) else { return }
         Task { await execute(operation, recover: false) }
     }
