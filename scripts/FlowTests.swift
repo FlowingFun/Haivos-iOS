@@ -239,6 +239,14 @@ import Foundation
     }
 
     private static func testPageDetails() {
+        for value in ["", "  ", "\u{3000}\n", "\t\r\n", "草稿", String(repeating: "长文本", count: 5000)] {
+            precondition(Draft(text: value).hasText == !value.trimmed.isEmpty)
+        }
+        for separator in ["\n", "\r\n", "\r", "\u{2028}"] {
+            precondition(Draft(text: "行一" + separator + "行二").needsMultilineInput)
+        }
+        precondition(!Draft(text: String(repeating: "a", count: 112)).needsMultilineInput)
+        precondition(Draft(text: String(repeating: "a", count: 113)).needsMultilineInput)
         let local = "2026-12-01T09:15:00+08:00".serverDate
         precondition(local != nil && local == "2026-12-01T01:15:00.000Z".serverDate)
         precondition("".serverDate == nil && "尚未安排".serverDate == nil)

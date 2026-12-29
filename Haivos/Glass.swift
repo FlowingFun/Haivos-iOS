@@ -327,32 +327,44 @@ private struct ComposerActionStyle: ButtonStyle {
     }
 }
 
-struct StopButton: View {
-    let model: ChatModel
-
-    var body: some View {
-        Button { model.stop() } label: {
-            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                .fill(Color.paper).frame(width: 14, height: 14)
-                .frame(width: 36, height: 36).background(Color.ink, in: Circle())
-        }.buttonStyle(ComposerActionStyle()).accessibilityLabel("停止执行")
-            .disabled(model.sending || model.run.isEmpty)
+// The buttons have separate actions and shortcuts. Only their symbols
+// cross-fade, leaving a single continuous disk behind both states.
+struct ComposerAction: View {
+    enum Action {
+        case send(() -> Void)
+        case stop(ChatModel)
     }
-}
-
-struct SendButton: View {
+    let action: Action
     @Environment(\.isEnabled) private var enabled
-    let send: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage("accent") private var accent = "默认"
 
+    private var stopping: Bool {
+        if case .stop = action { return true }
+        return false
+    }
+
     var body: some View {
-        Button(action: send) {
-            Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold))
-                .foregroundStyle(enabled ? Palette.foreground(accent) : Color.quiet)
-                .frame(width: 36, height: 36)
-                .background(enabled ? Palette.fill(accent) : Color.ink.opacity(0.10), in: Circle())
-        }.buttonStyle(ComposerActionStyle())
-            .accessibilityLabel("发送")
-            .keyboardShortcut(.return, modifiers: .command)
+        ZStack {
+            Circle().fill(stopping ? Color.ink : (enabled ? Palette.fill(accent) : Color.ink.opacity(0.10)))
+                .frame(width: 36, height: 36).allowsHitTesting(false)
+            switch action {
+            case .stop(let model):
+                Button { model.stop() } label: {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                        .fill(Color.paper).frame(width: 14, height: 14)
+                }.accessibilityLabel("停止执行").disabled(model.sending || model.run.isEmpty)
+                    .transition(reduced ? .identity : .opacity)
+            case .send(let send):
+                Button(action: send) {
+                    Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold))
+                        .foregroundStyle(enabled ? Palette.foreground(accent) : Color.quiet)
+                }.accessibilityLabel("发送").keyboardShortcut(.return, modifiers: .command)
+                    .transition(reduced ? .identity : .opacity)
+            }
+        }
+        .buttonStyle(ComposerActionStyle())
+        .frame(width: 44, height: 44)
+        .animation(reduced ? nil : .easeInOut(duration: 0.15), value: stopping)
     }
 }

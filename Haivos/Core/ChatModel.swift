@@ -13,6 +13,13 @@ struct PendingPhoto: Identifiable {
 
 struct Draft: Codable {
     var text = ""
+    // Avoid trimming and copying a long paste just to update the send button.
+    var hasText: Bool {
+        text.unicodeScalars.contains { !CharacterSet.whitespacesAndNewlines.contains($0) }
+    }
+    var needsMultilineInput: Bool {
+        text.utf8.count > 112 || text.contains(where: { $0.isNewline })
+    }
     // Keep the quote out of the editable prompt until the request is encoded.
     // Optional for drafts saved by earlier releases.
     var quotation: String?

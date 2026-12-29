@@ -247,7 +247,7 @@ struct Chat: View {
                     Text((model.live?.requests.isEmpty ?? true) && model.requests.isEmpty ? "执行中" : "等待你确认").font(
                         .callout)
                     Spacer()
-                    if model.selectedAgent { StopButton(model: model) }
+                    if model.selectedAgent { ComposerAction(action: .stop(model)) }
                 }.frame(minHeight: 36).padding(.horizontal, 20).frame(maxWidth: 760)
             }
             if model.selectedAgent {
@@ -889,7 +889,7 @@ struct Composer: View {
     @State private var expandedEditor = false
     @State private var readingQuote = false
     @State private var approval = false
-    private var longDraft: Bool { model.draft.text.utf8.count > 112 || model.draft.text.contains("\n") }
+    private var longDraft: Bool { model.draft.needsMultilineInput }
     private var formats: [String] {
         switch model.room.channel {
         case .havi: ["txt", "md", "csv", "json"]
@@ -981,7 +981,7 @@ struct Composer: View {
     }
     private var canSend: Bool {
         !locked && model.writable && (model.room.channel.agent || model.run.isEmpty)
-            && (!model.draft.text.trimmed.isEmpty || !model.files.isEmpty
+            && (model.draft.hasText || !model.files.isEmpty
                 || (model.room.channel.agent && !model.documents.isEmpty))
     }
     private var locked: Bool {
@@ -1046,19 +1046,10 @@ struct Composer: View {
     // be queued to its left without moving the stop target under the finger.
     @ViewBuilder private var actions: some View {
         if model.executing && canSend {
-            SendButton(send: send).accessibilityLabel("发送补充消息")
+            ComposerAction(action: .send(send)).accessibilityLabel("发送补充消息")
         }
-        Group {
-            if !model.executing {
-                SendButton(send: send).disabled(!canSend)
-                    .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.82)))
-            } else {
-                StopButton(model: model)
-                    .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.82)))
-            }
-        }
-        .frame(width: 44, height: 44)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: model.executing)
+        ComposerAction(action: model.executing ? .stop(model) : .send(send))
+        .disabled(!model.executing && !canSend)
         .overlay(alignment: .topTrailing) {
             if (model.sending && model.submission == nil) || processing {
                 ProgressView().controlSize(.mini).allowsHitTesting(false)
