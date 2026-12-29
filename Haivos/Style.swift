@@ -396,12 +396,17 @@ extension View {
 
 extension JSON {
     var displayTitle: String { self.display_name.string.or(self.title.string.or(self.name.string.or(id))) }
+    var scheduleSummary: String {
+        guard enabled.flag else { return "已暂停" }
+        let raw = next_fire_at.string.trimmed
+        guard !raw.isEmpty else { return "已启用" }
+        let local = raw.serverDate?.formatted(date: .abbreviated, time: .shortened) ?? raw
+        return "已启用 · 下次执行 " + local
+    }
+
     var shortDate: String {
         let raw = self.updated_at.string.or(self.created_at.string)
-        if let date = (try? Date(raw, strategy: .iso8601)) ??
-            (try? Date(raw, strategy: .iso8601.time(includingFractionalSeconds: true))) {
-            return date.formatted(.relative(presentation: .named))
-        }
+        if let date = raw.serverDate { return date.formatted(.relative(presentation: .named)) }
         return String(raw.prefix(16)).replacingOccurrences(of: "T", with: " ")
     }
 }
@@ -414,10 +419,12 @@ struct RemoteList<Rows: View>: View {
     @State private var response: JSON?
     @State private var error = ""
     @State private var loadedPath = ""
+    @State private var errorPath = ""
     @State private var generation = 0
     var body: some View {
-        GlassList(loading: (response == nil || loadedPath != path) && error.isEmpty, placeholder: true) {
-            if !error.isEmpty {
+        let failed = errorPath == path && !error.isEmpty
+        GlassList(loading: (response == nil || loadedPath != path) && !failed, placeholder: true) {
+            if failed {
                 Notice(error)
                 Button("重新加载") { Task { await fetch() } }.glassButton()
             }
@@ -429,12 +436,17 @@ struct RemoteList<Rows: View>: View {
     func fetch() async {
         generation += 1
         let ticket = generation
+        error = ""
         do {
             let value = try await session.api.call(path)
             guard !Task.isCancelled, ticket == generation else { return }
             response = value
             loadedPath = path
             error = ""
-        } catch { if !Task.isCancelled && ticket == generation { self.error = error.localizedDescription } }
+        } catch {
+            guard !Task.isCancelled && ticket == generation else { return }
+            errorPath = path
+            self.error = error.localizedDescription
+        }
     }
 }

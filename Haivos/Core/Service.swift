@@ -8,6 +8,11 @@ typealias Fields = [String: Any]
 
 extension String {
     var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
+    var serverDate: Date? {
+        guard !isEmpty else { return nil }
+        return (try? Date(self, strategy: .iso8601)) ??
+            (try? Date(self, strategy: .iso8601.time(includingFractionalSeconds: true)))
+    }
     var escaped: String {
         addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_~"))) ?? ""
     }

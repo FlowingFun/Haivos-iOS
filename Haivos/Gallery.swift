@@ -231,7 +231,7 @@
             case "/haivos/knowledge-bases?include_archived=true":
                 return JSON([["id": "kb", "name": "产品手册", "wiki_page_count": 12, "raw_file_count": 6] as Fields])
             case "/haivos/loops?include_archived=true":
-                return JSON([["id": "schedule", "name": "每周进度汇总", "enabled": true] as Fields,
+                return JSON([["id": "schedule", "name": "每周进度汇总", "enabled": true, "next_fire_at": "2027-01-04T09:15:00+08:00"] as Fields,
                              ["id": "next", "name": "整理访谈记录", "enabled": false]])
             case "/haivos/projects": return JSON([["id": "p", "name": "移动端"], ["id": "q", "name": "产品研究"]])
             case "/assistant/bootstrap": return JSON(Fields())

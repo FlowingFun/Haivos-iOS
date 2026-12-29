@@ -239,6 +239,9 @@ import Foundation
     }
 
     private static func testPageDetails() {
+        let local = "2026-12-01T09:15:00+08:00".serverDate
+        precondition(local != nil && local == "2026-12-01T01:15:00.000Z".serverDate)
+        precondition("".serverDate == nil && "尚未安排".serverDate == nil)
         precondition(ListSearch(" cafe ").matches("CAFÉ"))
         precondition(ListSearch("Havi").matches("Ｈａｖｉ"))
         precondition(ListSearch(" \n ").matches(""))

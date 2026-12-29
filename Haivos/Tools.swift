@@ -7,6 +7,7 @@ struct Tools: View {
     var openSidebar: () -> Void = {}
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var replacing: Shortcut?
+    @Environment(\.accessibilityReduceMotion) private var reduced
     private let features: [Shortcut] = [.projects, .library, .schedule, .computers, .extensions, .models]
 
     var body: some View {
@@ -23,19 +24,21 @@ struct Tools: View {
                     if search.term.isEmpty {
                         Text("长按卡片可固定到底栏").font(.footnote).foregroundStyle(.secondary)
                     }
-                    LazyVGrid(columns: columns, spacing: 16) {
+                    LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
                         ForEach(matches, id: \.self) { item in
                             NavigationLink {
                                 item.screen
                             } label: {
                                 card(item, search: search)
                             }.buttonStyle(GlassTile(radius: 24))
+                                .transition(reduced ? .identity : .opacity)
                                 .contextMenu { toggle(item) }
                                 .accessibilityHint(item.detail)
                                 .accessibilityActions { toggle(item) }
                         }
                     }
                 }.frame(maxWidth: 740).padding(.horizontal, 18).padding(.vertical, 14)
+                    .animation(reduced ? nil : .easeOut(duration: 0.16), value: matches)
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -812,13 +815,13 @@ struct Management: View {
                     } else {
                         FeatureRow(
                             title: item.name.string,
-                            detail: (item.enabled.flag ? "已启用" : "已暂停") + "  " + item.next_fire_at.string,
+                            detail: item.scheduleSummary,
                             icon: item.enabled.flag ? "calendar" : "pause.circle",
                             tint: item.enabled.flag ? .graphite : .quiet, query: search.term)
                     }
                 }
             }
-        }.navigationTitle(kind.rawValue).searchable(text: $query)
+        }.navigationTitle(kind.rawValue).searchable(text: $query, prompt: kind == .library ? "搜索知识库" : "搜索定时任务")
             .toolbar { Button("新建", systemImage: "plus") { creating = true } }
             .task { await load() }.refreshable { await load() }
             .appSheet(isPresented: $creating, onDismiss: { Task { await load() } }) {
