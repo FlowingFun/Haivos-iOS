@@ -2,7 +2,7 @@ import SwiftUI
 
 // Isolate keystrokes from the project list. Selecting a target is local.
 // A change to the shared checkout requires confirmation at send time.
-private struct ComputerInput: View {
+struct ComputerInput: View {
     @Environment(Session.self) private var session
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var size
