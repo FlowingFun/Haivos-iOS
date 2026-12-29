@@ -577,16 +577,16 @@ struct DeviceSpace: View {
                     .contentTransition(reduceMotion ? .identity : .opacity)
                     .accessibilityHidden(true)
                 HStack(spacing: 6) {
-                    Text(project.name.string.or("未命名项目")).font(.callout).foregroundStyle(Color.ink)
+                    Text(project.name.string.or("未命名项目")).font(.callout.weight(.medium)).foregroundStyle(Color.ink)
                         .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
-                    Image(systemName: "chevron.forward").font(.caption.weight(.medium))
+                    Image(systemName: "chevron.forward").font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary).fixedSize()
                         .rotationEffect(.degrees(open ? (layoutDirection == .rightToLeft ? -90 : 90) : 0))
-                        .accessibilityHidden(true)
+                        .frame(minWidth: 14, minHeight: 24).accessibilityHidden(true)
                 }
                 Spacer(minLength: 0)
                 if !open && items.first?.run_active.flag == true { runningMark }
-            }.frame(minHeight: 44).contentShape(Rectangle())
+            }.frame(minHeight: 48).contentShape(Rectangle())
         }.accessibilityValue(open ? "已展开" : "已收起")
         if open {
             conversationRows(items, project: project.id)
