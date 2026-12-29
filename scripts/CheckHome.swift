@@ -7,6 +7,23 @@ for path in CommandLine.arguments.dropFirst() {
     guard let image = NSBitmapImageRep(data: data) else { fatalError("Unreadable screenshot: \(path)") }
     let width = image.pixelsWide
     let height = image.pixelsHigh
+    if path.hasSuffix("/sidebarAccent.png") || path.hasSuffix("/sidebarAccentDark.png") {
+        // Check the lower leading action, not another tinted control elsewhere.
+        let purple = path.hasSuffix("/sidebarAccentDark.png")
+        var matches = 0
+        for y in stride(from: height * 87 / 100, to: height, by: 5) {
+            for x in stride(from: width / 12, to: width / 3, by: 5) {
+                guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                let r = color.redComponent, g = color.greenComponent, b = color.blueComponent
+                let tealFill = g > 0.35 && g > r + 0.25 && abs(g - b) < 0.15
+                let purpleFill = b > 0.65 && b > r + 0.15 && r > g + 0.12
+                if purple ? purpleFill : tealFill { matches += 1 }
+            }
+        }
+        guard matches > width * height / 10_000 else { fatalError("Missing new chat accent in \(path)") }
+        print("Checked sidebar accent in \(path) (\(matches) samples)")
+        continue
+    }
     var yellow = 0
     var sampled = 0
     // Sample the lower half to cover both the docked and keyboard-raised composer.

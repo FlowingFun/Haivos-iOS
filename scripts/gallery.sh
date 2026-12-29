@@ -21,7 +21,7 @@ if [[ "${1:-}" = --settings ]]; then
 elif [[ "${1:-}" = --pages ]]; then
     pages=(havi haviLarge haviReduced haviDark haviActivity haviActivityLarge haviActivityDark tools toolsLarge toolsSearch toolsDark devices computer computerOpen computerLarge computerLoading computerDark activity activityOpen activityOpenDark)
 elif [[ "${1:-}" = --sidebar ]]; then
-    pages=(home sidebar sidebarMotion sidebarMotionSlow tools homeKeyboard sidebarLarge toolsLarge toolsSearch homeLoadingDark dark sidebarDark toolsDark composeDark)
+    pages=(home sidebar sidebarAccent sidebarMotion sidebarMotionSlow tools homeKeyboard sidebarLarge toolsLarge toolsSearch homeLoadingDark dark sidebarDark sidebarAccentDark toolsDark composeDark)
 elif [[ "${1:-}" = --chat ]]; then
     pages=(flowStart flowStream flowDone streamPreview richReply richReplyLarge historyStart historyAdded activityOpen send stopping dark richReplyDark activityOpenDark sendDark)
 elif [[ "${1:-}" = --layout ]]; then
@@ -47,7 +47,10 @@ for page in "${pages[@]}"; do
     ready="$container/Documents/ready-$page"
     rm -f "$ready"
     accent=默认
-    if [[ "$page" = sendAccent ]]; then accent=松石青; fi
+    case "$page" in
+        sendAccent|sidebarAccent) accent=松石青 ;;
+        sidebarAccentDark) accent=鸢尾花紫 ;;
+    esac
     rm -f "$container/Documents/motion-start" "$container/Documents/sidebar-done"
     SIMCTL_CHILD_GALLERY="$page" xcrun simctl launch --terminate-running-process "$device" app.haivos.ios -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN -appearance 0 -accent "$accent"
     for n in {1..180}; do
@@ -87,5 +90,5 @@ for page in "${pages[@]}"; do
     fi
 done
 if [[ "${1:-}" = --sidebar ]]; then
-    swift scripts/CheckHome.swift build/screens/{home,homeKeyboard,homeLoadingDark,dark,composeDark}.png
+    swift scripts/CheckHome.swift build/screens/{home,homeKeyboard,homeLoadingDark,dark,composeDark,sidebarAccent,sidebarAccentDark}.png
 fi

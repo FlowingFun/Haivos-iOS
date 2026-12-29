@@ -11,6 +11,7 @@ struct MenuGlyph: View {
 
 struct MainTabs: View {
     @State private var selected: Int
+    @AppStorage("accent") private var accent = "默认"
 
     init(selected: Int = 0) {
         _selected = State(initialValue: selected)
@@ -92,7 +93,7 @@ struct MainTabs: View {
                 .task {
                     if ["homeOpen", "homeOpenDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         expandedRecent = true
-                    } else if ["sidebar", "sidebarDark", "sidebarLarge"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                    } else if ["sidebar", "sidebarDark", "sidebarLarge", "sidebarAccent", "sidebarAccentDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         sidebar = true
                     } else if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("flow") {
                         do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
@@ -336,9 +337,10 @@ struct MainTabs: View {
                 HStack(spacing: 8) {
                     Image(systemName: "square.and.pencil").font(.system(size: 18, weight: .medium))
                     Text("新建").font(.body.weight(.medium)).lineLimit(1)
-                }.foregroundStyle(.white).padding(.horizontal, 16).frame(minWidth: 100, minHeight: 45)
+                }.foregroundStyle(Palette.foreground(accent))
+                    .padding(.horizontal, 16).frame(minWidth: 100, minHeight: 45)
                     .contentShape(Capsule())
-            }.background(Color.adaptive(0x00a6f4, 0x0099eb), in: Capsule())
+            }.background(Palette.fill(accent), in: Capsule())
                 .overlay { Capsule().strokeBorder(.white.opacity(0.32), lineWidth: 1).allowsHitTesting(false) }
                 .accessibilityLabel("新建聊天")
             Spacer(minLength: 0)
