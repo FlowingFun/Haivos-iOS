@@ -79,8 +79,9 @@ struct GlassSearchField: View {
                 .submitLabel(.search).onSubmit { submit(); focused = false }
             if !text.isEmpty {
                 Button { text = ""; focused = true } label: {
-                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
-                }.accessibilityLabel("清空搜索").transition(.opacity)
+                    Image(systemName: "xmark.circle.fill").font(.body).foregroundStyle(Color.subtext)
+                        .frame(width: 44, height: 44)
+                }.buttonStyle(IconPress()).accessibilityLabel("清空搜索").transition(.opacity)
             }
         }
         .padding(.leading, 12).padding(.trailing, text.isEmpty ? 12 : 0).frame(minHeight: 44)
@@ -104,13 +105,14 @@ struct SearchMatchText: View {
     private var highlighted: AttributedString {
         let term = query.trimmed
         guard !term.isEmpty else { return AttributedString(text) }
+        let highlight = Palette.color(accent).opacity(0.20)
         var result = AttributedString()
         var rest = text[...]
         while let range = rest.range(of: term, options: ListSearch.options),
               !range.isEmpty {
             result += AttributedString(String(rest[..<range.lowerBound]))
             var match = AttributedString(String(rest[range]))
-            match.backgroundColor = Palette.color(accent).opacity(0.20)
+            match.backgroundColor = highlight
             match.foregroundColor = Color.ink
             match.inlinePresentationIntent = .stronglyEmphasized
             result += match

@@ -602,6 +602,18 @@ import Foundation
         precondition(MessageMatch.excerpt(longTitle, match: longTitle.range(of: "命中词")) == "…前前前前前前前前命中词")
         let shortTitle = String(longTitle.dropFirst())
         precondition(MessageMatch.excerpt(shortTitle, match: shortTitle.range(of: "命中词")) == shortTitle)
+        let formatted = [
+            MessageMatch(id: "answer", mine: false, text: "两项更新，**离线草稿**和**文件预览**。"),
+            MessageMatch(id: "question", mine: true, text: "保留**草稿**"),
+            MessageMatch(id: "source", mine: false, text: "`**草稿**`"),
+            MessageMatch(id: "cut", mine: false, text: "**草稿"),
+            MessageMatch(id: "math", mine: false, text: "草稿 2 ** 3 ** 4"),
+        ]
+        let previews = await MessageMatch.search(formatted, for: "草稿")
+        precondition(previews.last?.text == "两项更新，离线草稿和文件预览。")
+        precondition(previews.dropLast().map(\.text) == formatted.dropFirst().reversed().map(\.text))
+        let literal = await MessageMatch.search(formatted, for: "**草稿**")
+        precondition(literal.map(\.text) == ["`**草稿**`", "保留**草稿**"])
         let blank = await MessageMatch.search(sample.searchableMessages, for: " ")
         precondition(blank.isEmpty)
 
