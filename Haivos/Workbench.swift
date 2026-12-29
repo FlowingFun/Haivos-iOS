@@ -64,8 +64,9 @@ private struct Mission: View {
             }
             if goal.missing || goal.status.string == "complete" {
                 Section {
-                    TextField("描述目标和完成条件", text: $text, axis: .vertical).lineLimit(4...14)
+                    TextField("描述目标和完成条件", text: $text, axis: .vertical).lineLimit(4...14).glassInput()
                     Button("创建并开始执行", systemImage: "play.fill") { submit(nil, "create") }
+                        .glassButton(primary: true)
                         .disabled(text.trimmed.isEmpty || text.unicodeScalars.count > 4000 || busy)
                 } header: {
                     Text("新目标")
@@ -74,14 +75,16 @@ private struct Mission: View {
                 }
             } else {
                 Section {
-                    TextField("补充说明（可选）", text: $text, axis: .vertical).lineLimit(2...8)
+                    TextField("补充说明（可选）", text: $text, axis: .vertical).lineLimit(2...8).glassInput()
                     if goal.status.string == "active" {
                         Button("暂停执行", systemImage: "pause.circle") { submit(goal, "pause") }
+                            .glassButton()
                     } else {
                         Button("继续执行", systemImage: "play.circle") { submit(goal, "resume") }
+                            .glassButton(primary: true)
                             .disabled(!goal.active_run_id.string.isEmpty || goal.status.string == "budget_limited")
                     }
-                    Button("标记为完成", systemImage: "checkmark.circle") { complete = goal }
+                    Button("标记为完成", systemImage: "checkmark.circle") { complete = goal }.glassButton()
                 }.disabled(busy)
             }
             if busy { ProgressView().frame(maxWidth: .infinity) }

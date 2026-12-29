@@ -57,7 +57,7 @@ struct HaviHub: View {
             } else if !error.isEmpty {
                 VStack {
                     Notice(error)
-                    Button("重试") { Task { await start() } }
+                    Button("重试") { Task { await start() } }.glassButton()
                 }.padding()
             } else {
                 PageLoading()
@@ -552,9 +552,9 @@ struct WorkDetail: View {
                 }
             }
             if ["queued", "running", "waiting"].contains(row.status.string) {
-                Button("停止任务", role: .destructive) { update("stop") }.disabled(busy)
+                Button("停止任务", role: .destructive) { update("stop") }.glassButton().disabled(busy)
             } else if book && ["failed", "interrupted", "cancelled"].contains(row.status.string) {
-                Button("重新执行") { update("retries") }.disabled(busy)
+                Button("重新执行") { update("retries") }.glassButton().disabled(busy)
             }
         }.navigationTitle("任务详情").task(id: "\(phase)-\(row.id)-\(revision)-\(busy)") {
             guard phase == .active, !busy else { return }
@@ -628,11 +628,12 @@ struct ResultPage: View {
                     Label("版本历史", systemImage: "clock.arrow.circlepath")
                 }
                 ShareLink(item: content)
-                Button("复制 Markdown") { UIPasteboard.general.string = content }
+                Button("复制 Markdown") { UIPasteboard.general.string = content }.glassButton()
                 if result.latest_version.id == version {
                     Section("继续修改") {
-                        TextField("说明修改要求", text: $instruction, axis: .vertical)
-                        Button("提交修改") { revise() }.disabled(busy || instruction.trimmed.isEmpty)
+                        TextField("说明修改要求", text: $instruction, axis: .vertical).glassInput()
+                        Button("提交修改") { revise() }
+                            .glassButton(primary: true).disabled(busy || instruction.trimmed.isEmpty)
                         if !info.isEmpty { Text(info) }
                     }
                 }
@@ -687,12 +688,12 @@ struct Commitment: View {
             Text(row.spec.instruction.string)
             if !error.isEmpty { Notice(error) }
             if row.status.string == "active" {
-                Button("暂停委托") { change("pause") }
-                Button("立即执行") { change("run") }
+                Button("暂停委托") { change("pause") }.glassButton()
+                Button("立即执行") { change("run") }.glassButton(primary: true)
             }
-            if row.status.string == "paused" { Button("恢复委托") { change("resume") } }
+            if row.status.string == "paused" { Button("恢复委托") { change("resume") }.glassButton() }
             if ["active", "paused"].contains(row.status.string) {
-                Button("结束委托", role: .destructive) { confirm = true }
+                Button("结束委托", role: .destructive) { confirm = true }.glassButton()
             }
             Section("执行记录") {
                 ForEach(runs) { item in
@@ -786,8 +787,8 @@ struct HaviAssignment: View {
     var body: some View {
         NavigationStack {
             GlassForm {
-                if recurring { TextField("委托名称", text: $title).followedByInput() }
-                TextField("需要完成的事情、交付要求和注意事项", text: $content, axis: .vertical).lineLimit(4...16)
+                if recurring { TextField("委托名称", text: $title).glassInput() }
+                TextField("需要完成的事情、交付要求和注意事项", text: $content, axis: .vertical).lineLimit(4...16).glassInput()
                 if recurring {
                     Section("执行安排") {
                         Picker("频率", selection: $schedule) {
@@ -797,7 +798,7 @@ struct HaviAssignment: View {
                         }
                         if schedule == "once" { DatePicker("执行时间", selection: $planned, in: Date()...) }
                         if schedule == "cron" {
-                            TextField("五字段 Cron 表达式", text: $cron)
+                            TextField("五字段 Cron 表达式", text: $cron).glassInput()
                             Text("按 \(TimeZone.current.identifier) 执行，至少间隔 15 分钟。").font(.caption).foregroundStyle(
                                 Color.subtext)
                         }

@@ -530,7 +530,7 @@ struct Decision: View {
                     }
                     TextField(
                         "其他回答", text: Binding(get: { notes[key] ?? "" }, set: { notes[key] = $0 }), axis: .vertical
-                    ).textFieldStyle(.roundedBorder)
+                    ).glassInput()
                 }
                 HStack {
                     Button("取消") { submit(["answers": Fields(), "cancelled": true]) }

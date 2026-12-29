@@ -29,7 +29,7 @@ struct Tools: View {
                                 item.screen
                             } label: {
                                 card(item, search: search)
-                            }.buttonStyle(.plain)
+                            }.buttonStyle(GlassTile(radius: 24))
                                 .contextMenu { toggle(item) }
                                 .accessibilityHint(item.detail)
                                 .accessibilityActions { toggle(item) }
@@ -90,8 +90,6 @@ struct Tools: View {
                 .accessibilityHidden(true)
         }.padding(19).frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
             .foregroundStyle(.primary).multilineTextAlignment(.leading)
-            .background { shape.fill(Color.sheetSurface).shadow(color: .black.opacity(0.045), radius: 12, y: 4) }
-            .overlay { shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
             .contentShape(shape)
     }
 
@@ -180,7 +178,7 @@ struct Devices: View {
             }
             if !error.isEmpty {
                 Notice(error)
-                Button("重试", systemImage: "arrow.clockwise") { Task { await update() } }
+                Button("重试", systemImage: "arrow.clockwise") { Task { await update() } }.glassButton()
             }
             if !busy && loaded && rows.isEmpty && !waiting && error.isEmpty {
                 VStack(spacing: 18) {
@@ -292,9 +290,10 @@ private struct PairComputer: View {
                     TextField("八位配对码", text: $code).textInputAutocapitalization(.characters)
                         .autocorrectionDisabled().multilineTextAlignment(.center).font(.title2.monospaced())
                         .focused($focused).disabled(busy).onSubmit { connect() }
+                        .padding(12).frame(minHeight: 48).glassPanel(16, focused: focused)
                 } header: { Text("在同一账号的电脑上打开 Haivos 设置，进入「手机接入」获取配对码。") }
                 if !error.isEmpty { Notice(error) }
-                Button(busy ? "正在连接…" : "连接电脑") { connect() }
+                Button(busy ? "正在连接…" : "连接电脑") { connect() }.glassButton(primary: true)
                     .disabled(normalized.count != 8 || busy)
             }.navigationTitle("连接电脑")
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose().disabled(busy) } }
@@ -358,11 +357,13 @@ struct DeviceSpace: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     if !error.isEmpty {
                         Notice(error)
-                        Button("重新加载项目") { Task { await loadProjects() } }.frame(minHeight: 44)
+                        Button("重新加载项目") { Task { await loadProjects() } }
+                            .glassButton().frame(minHeight: 44)
                     }
                     if !roomError.isEmpty {
                         Notice(roomError)
-                        Button("重新加载会话") { Task { await loadRooms() } }.frame(minHeight: 44)
+                        Button("重新加载会话") { Task { await loadRooms() } }
+                            .glassButton().frame(minHeight: 44)
                     }
                     HStack(spacing: 0) {
                         sectionTitle("项目")
@@ -419,7 +420,7 @@ struct DeviceSpace: View {
                         Text(device.name.string.or("电脑")).font(.callout.weight(.medium)).lineLimit(1)
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.subtext)
                     }.foregroundStyle(Color.ink).padding(.horizontal, 12).frame(minHeight: 36)
-                        .background(.thinMaterial, in: Capsule()).frame(minHeight: 44)
+                        .glassPanel(18, interactive: true).frame(minHeight: 44)
                 }.accessibilityLabel(device.name.string + "，更多操作")
                     .disabled(session.deviceWrites.busy(device.id))
             }
@@ -764,10 +765,10 @@ struct Editor: View {
     var body: some View {
         NavigationStack {
             GlassForm {
-                TextField(importing ? "文件名，如 notes.md" : "名称", text: $name).followedByInput()
+                TextField(importing ? "文件名，如 notes.md" : "名称", text: $name).glassInput()
                 TextField(kind == .schedule ? "任务要求" : (importing ? "资料内容" : "简介"), text: $text, axis: .vertical)
-                    .lineLimit(4...12)
-                if importing { Button("从文件导入") { picker = true } }
+                    .lineLimit(4...12).glassInput()
+                if importing { Button("从文件导入") { picker = true }.glassButton() }
                 if kind == .schedule {
                     Picker("项目", selection: $project) {
                         Text("无项目").tag("")

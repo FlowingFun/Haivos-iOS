@@ -125,7 +125,7 @@ struct RunDetails: View {
                 } else {
                     choice("cancel", run)
                 }
-                TextField("继续执行的补充要求", text: $note, axis: .vertical)
+                TextField("继续执行的补充要求", text: $note, axis: .vertical).glassInput()
                 choice("resume", run).disabled(review && note.trimmed.isEmpty)
             }.disabled(busy)
         } else if ["pending", "preparing", "running", "verifying", "retrying"].contains(run.status.string) {
@@ -136,7 +136,7 @@ struct RunDetails: View {
         Button(labels[key] ?? key, role: key == "cancel" || key == "reject" ? .destructive : nil) {
             action = key
             version = run.state_version.number
-        }
+        }.glassButton(primary: key == "resume")
     }
     private func respond(_ number: Int) {
         guard !busy else { return }

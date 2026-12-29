@@ -381,15 +381,13 @@ struct Preferences: View {
             }.foregroundStyle(Color.ink)
         }.disabled(busy).accessibilityValue(changingPassword ? "已展开" : "已收起")
         if changingPassword {
-            VStack(spacing: 0) {
-                SecureField("当前密码", text: $original).textContentType(.password).frame(minHeight: 44)
-                Divider()
-                SecureField("新密码", text: $next).textContentType(.newPassword).frame(minHeight: 44)
-                Divider()
-                SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword).frame(minHeight: 44)
+            VStack(spacing: 12) {
+                SecureField("当前密码", text: $original).textContentType(.password).glassInput()
+                SecureField("新密码", text: $next).textContentType(.newPassword).glassInput()
+                SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword).glassInput()
             }
             if !repeatPassword.isEmpty && next != repeatPassword { Notice("两次密码不一致") }
-            Button("保存并重新登录") { finish(change: true) }.disabled(
+            Button("保存并重新登录") { finish(change: true) }.glassButton(primary: true).disabled(
                 original.isEmpty || next.isEmpty || next != repeatPassword || busy)
         }
     }

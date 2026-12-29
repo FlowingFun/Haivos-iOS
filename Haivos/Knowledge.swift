@@ -33,7 +33,8 @@ struct KnowledgeCare: View {
                                 }.disabled(!on && paths.count >= 20)
                             }
                         }
-                        Button("整理选中资料", systemImage: "books.vertical") { start("ingest") }.disabled(paths.isEmpty)
+                        Button("整理选中资料", systemImage: "books.vertical") { start("ingest") }
+                            .glassButton(primary: true).disabled(paths.isEmpty)
                     } header: {
                         Text("更新知识文档")
                     } footer: {
@@ -42,8 +43,9 @@ struct KnowledgeCare: View {
                     .disabled(busy || running)
                 }
                 Section {
-                    TextField("检查重点（可选）", text: $focus, axis: .vertical)
+                    TextField("检查重点（可选）", text: $focus, axis: .vertical).glassInput()
                     Button("检查知识库", systemImage: "doc.text.magnifyingglass") { start("lint") }
+                        .glassButton(primary: true)
                         .disabled(focus.utf8.count > 4096)
                 } footer: {
                     Text("检查文档关联和内容质量，可能消耗模型额度。")

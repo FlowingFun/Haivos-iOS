@@ -18,11 +18,6 @@ extension View {
         return self.background { GroupSurface().clipShape(shape) }
     }
 
-    // Only the boundary between consecutive free-text inputs needs a rule.
-    func followedByInput() -> some View {
-        listRowSeparator(.visible, edges: .bottom)
-    }
-
     func coverRow() -> some View {
         listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
     }

@@ -229,11 +229,11 @@ struct Chat: View {
                         .font(.callout).foregroundStyle(Color.issue)
                     HStack {
                         if model.room.channel.agent {
-                            Button("查询回执") { model.reload += 1 }
+                            Button("查询回执") { model.reload += 1 }.glassButton()
                         } else {
-                            Button("用原编号重试") { model.send() }
+                            Button("用原编号重试") { model.send() }.glassButton()
                         }
-                        Button("解除锁定", role: .destructive) { forget = true }
+                        Button("解除锁定", role: .destructive) { forget = true }.glassButton()
                     }
                 }.padding(12).frame(maxWidth: 728, alignment: .leading)
                     .background(Color.issue.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
@@ -558,8 +558,9 @@ struct Chat: View {
             }
             if model.queue.paused.flag {
                 Button("继续队列") { model.perform { try await model.queueAction("resume") } }
+                    .glassButton()
             } else if model.run.isEmpty && !model.sending && model.activeInput == nil {
-                Button("核对状态并继续") { model.retryQueue() }
+                Button("核对状态并继续") { model.retryQueue() }.glassButton()
             }
         }
     }
@@ -1255,7 +1256,8 @@ private struct DraftEditor: View {
     var body: some View {
         NavigationStack {
             TextEditor(text: $text).scrollContentBackground(.hidden)
-                .font(.body).lineSpacing(5).focused($focused).padding(.horizontal, 17)
+                .font(.body).lineSpacing(5).focused($focused).padding(10)
+                .glassPanel(20, focused: focused).padding(12)
                 .background { GlassCanvas(context: .reading) }
                 .navigationTitle("编辑消息").navigationBarTitleDisplayMode(.inline)
                 .toolbar {

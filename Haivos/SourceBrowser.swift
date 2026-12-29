@@ -113,15 +113,17 @@ private struct SourceViewer: View {
                 if editor {
                     TextEditor(text: $draft).reading(code: true).autocorrectionDisabled().textInputAutocapitalization(
                         .never
-                    ).disabled(busy).padding(.horizontal, 12)
+                    ).disabled(busy).scrollContentBackground(.hidden).padding(10)
+                        .glassPanel(20).padding(.horizontal, 12)
                 } else if file.text.isEmpty {
                     StatePanel(title: "空文件", detail: "", symbol: "doc")
                 } else {
                     SourceText(text: file.text, line: line)
                 }
             } else if !busy && !error.isEmpty {
-                Button("重新读取") { Task { await load() } }.padding(.horizontal)
-                Button("系统预览", systemImage: "eye") { Task { await openMedia() } }.padding(.horizontal)
+                Button("重新读取") { Task { await load() } }.glassButton().padding(.horizontal)
+                Button("系统预览", systemImage: "eye") { Task { await openMedia() } }
+                    .glassButton().padding(.horizontal)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .overlay { if busy { PageLoading() } }

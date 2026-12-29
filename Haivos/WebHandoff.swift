@@ -109,7 +109,8 @@ struct WebHandoff: View {
         VStack(spacing: 6) {
             HStack {
                 SecureField("先点网页输入框，再在这里输入", text: $typing)
-                    .focused($keyboard).textFieldStyle(.plain).padding(10).glassPanel(16).autocorrectionDisabled()
+                    .focused($keyboard).textFieldStyle(.plain).padding(10).frame(minHeight: 44)
+                    .glassPanel(16, focused: keyboard).autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                 Button("输入") { perform("text", ["text": typing]) }.disabled(typing.isEmpty)
             }

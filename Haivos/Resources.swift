@@ -21,9 +21,9 @@ struct ProfilePage: View {
                         Text("更换头像").font(.callout).foregroundStyle(Color.graphite)
                     }.frame(maxWidth: .infinity)
                 }
-                TextField("显示名称", text: $name).textContentType(.nickname)
+                TextField("显示名称", text: $name).textContentType(.nickname).glassInput()
                 if name.trimmed != original {
-                    Button("保存名称") { Task { await profile(save: true) } }
+                    Button("保存名称") { Task { await profile(save: true) } }.glassButton(primary: true)
                         .disabled(name.trimmed.isEmpty)
                 }
                 if !error.isEmpty { Notice(error) }

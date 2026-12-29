@@ -32,8 +32,9 @@ struct GitChanges: View {
             }
             if !changes.readonly.flag && changes.files.items.contains(where: FileChange.staged.contains) {
                 Section("暂存区") {
-                    TextField("提交说明", text: $message, axis: .vertical).lineLimit(2...8)
+                    TextField("提交说明", text: $message, axis: .vertical).lineLimit(2...8).glassInput()
                     Button("提交已暂存的文件", systemImage: "checkmark.circle") { confirmation = changes }
+                        .glassButton(primary: true)
                         .disabled(message.trimmed.isEmpty || busy)
                 }
             }

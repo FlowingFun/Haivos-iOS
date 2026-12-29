@@ -56,6 +56,7 @@ private struct GlassPanel: ViewModifier {
     let pressed: Bool
     let clear: Bool
     let focused: Bool
+    let dye: Color?
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
@@ -68,7 +69,7 @@ private struct GlassPanel: ViewModifier {
             content
             .background {
                 if opaque {
-                    shape.fill(Color.sheetSurface)
+                    shape.fill(dye ?? Color.sheetSurface)
                 } else {
                     // Bound the system shadow to the lens. Nearby tiles in horizontal
                     // scroll views otherwise form a rectangular band around the row.
@@ -77,11 +78,12 @@ private struct GlassPanel: ViewModifier {
                             shape.fill(reflection)
                                 .animation(reduced ? nil : .easeInOut(duration: 0.24), value: focused)
                             shape.fill(glaze)
+                            shape.strokeBorder(rim, lineWidth: focused ? 1.4 : 1)
                         }
                         .clipShape(shape)
                         .shadow(
                             color: Color.black.opacity(
-                                scheme == .dark ? 0.22 : focused ? 0.12 : 0.07),
+                                scheme == .dark ? 0.30 : focused ? 0.16 : 0.105),
                             radius: pressed ? 2 : focused ? 13 : 7, y: pressed ? 1 : 4)
                 }
             }
@@ -92,16 +94,29 @@ private struct GlassPanel: ViewModifier {
             }
     }
 
+    // Keep a readable edge even when there is little detail behind the lens.
+    private var rim: LinearGradient {
+        let dark = scheme == .dark
+        return LinearGradient(
+            colors: [
+                .white.opacity(pressed || focused ? 0.85 : dark ? 0.44 : 0.76),
+                Color.ink.opacity(dark ? 0.12 : 0.08),
+                .white.opacity(dark ? 0.26 : 0.6),
+                Color.ink.opacity(dark ? 0.15 : 0.16),
+            ],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
     private var reflection: LinearGradient {
         let shift: CGFloat = reduced ? 0 : pressed ? 0.16 : focused ? 0.08 : 0
         return LinearGradient(
-            colors: [.white.opacity(scheme == .dark ? 0.06 : 0.40), .clear, .black.opacity(0.025)],
+            colors: [.white.opacity(dye != nil ? 0.09 : scheme == .dark ? 0.09 : 0.40), .clear, .black.opacity(0.025)],
             startPoint: UnitPoint(x: shift, y: 0), endPoint: UnitPoint(x: 1 + shift, y: 1))
     }
 
     private var glaze: LinearGradient {
         // Native glass already provides an edge. Keep extra light off the lower lip.
-        let shine = scheme == .dark ? 0.055 : 0.18
+        let shine = dye != nil ? 0.10 : scheme == .dark ? 0.075 : 0.22
         return LinearGradient(
             stops: [
                 .init(color: .white.opacity(pressed ? (scheme == .dark ? 0.16 : 0.35) : shine), location: 0),
@@ -116,14 +131,19 @@ private struct GlassPanel: ViewModifier {
         if #available(iOS 26.0, *) {
             // Use clear glass only over our own background. Floating text controls
             // above scrolling content need the system's adaptive regular material.
-            if clear {
+            if let dye {
+                shape.fill(dye.opacity(0.63))
+                    .glassEffect(.regular.tint(dye).interactive(interactive && !reduced), in: shape)
+            } else if clear {
                 let veil = Color.sheetSurface.opacity(scheme == .dark ? 0.24 : 0.055)
                 shape.fill(veil).glassEffect(.clear.interactive(interactive && !reduced), in: shape)
             } else {
                 Color.clear.glassEffect(.regular.interactive(interactive && !reduced), in: shape)
             }
         } else {
-            if clear && scheme == .light {
+            if let dye {
+                shape.fill(.thinMaterial).overlay { shape.fill(dye.opacity(0.90)) }
+            } else if clear && scheme == .light {
                 shape.fill(.ultraThinMaterial)
             } else {
                 shape.fill(.thinMaterial)
@@ -132,16 +152,34 @@ private struct GlassPanel: ViewModifier {
     }
 }
 
+// Standalone fields only. Search, sign-in and the composer each share one
+// surface with their inline controls. System alerts keep their native styling.
+private struct GlassInput: ViewModifier {
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content.focused($focused).textFieldStyle(.plain)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .glassPanel(16, focused: focused)
+    }
+}
+
 extension View {
+    func glassInput() -> some View {
+        modifier(GlassInput())
+    }
+
     func glassPanel(
         _ radius: CGFloat = 22, interactive: Bool = false, tint: Color = .clear, pressed: Bool = false,
-        clear: Bool = false, focused: Bool = false
+        clear: Bool = false, focused: Bool = false, dye: Color? = nil
     )
         -> some View
     {
         modifier(
             GlassPanel(
-                radius: radius, interactive: interactive, tint: tint, pressed: pressed, clear: clear, focused: focused))
+                radius: radius, interactive: interactive, tint: tint, pressed: pressed,
+                clear: clear, focused: focused, dye: dye))
     }
 
     @ViewBuilder func glassButton(primary: Bool = false) -> some View {
@@ -204,8 +242,6 @@ struct GlassTile: ButtonStyle {
     var tint: Color = .clear
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.accessibilityReduceTransparency) private var solid
-    @Environment(\.colorSchemeContrast) private var contrast
     @AppStorage("accent") private var accent = "默认"
 
     func makeBody(configuration: Configuration) -> some View {
@@ -216,29 +252,11 @@ struct GlassTile: ButtonStyle {
             .foregroundStyle(prominent ? Palette.foreground(accent) : color)
             .padding(.horizontal, padded ? 13 : 0)
             .padding(.vertical, padded ? 8 : 0)
+            .frame(minHeight: padded ? 44 : nil)
             .contentShape(shape)
-            .background {
-                if prominent {
-                    let dye = Palette.fill(accent)
-                    if solid || contrast == .increased {
-                        shape.fill(dye)
-                    } else {
-                        shape.fill(
-                            LinearGradient(
-                                colors: [dye.opacity(0.94), dye, dye.opacity(0.97)],
-                                startPoint: .topLeading, endPoint: .bottomTrailing))
-                        shape.fill(
-                            LinearGradient(
-                                colors: [
-                                    .white.opacity(pressed ? 0.24 : 0.115), .clear, .black.opacity(0.055),
-                                ],
-                                startPoint: .top, endPoint: .bottom))
-                    }
-                }
-            }
             .glassPanel(
-                radius, interactive: enabled, tint: pressed ? Color.graphite.opacity(0.20) : tint, pressed: pressed,
-                clear: true
+                radius, interactive: enabled, tint: pressed ? Color.graphite.opacity(0.12) : tint,
+                pressed: pressed, clear: !prominent, dye: prominent ? Palette.fill(accent) : nil
             )
             .opacity(enabled ? 1 : 0.48)
             .scaleEffect(reduced || !pressed ? 1 : 0.966)
@@ -267,7 +285,7 @@ struct StopButton: View {
         Button { model.stop() } label: {
             RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .fill(Color.paper).frame(width: 14, height: 14)
-                .frame(width: 36, height: 36).background(Color.ink, in: Circle())
+                .frame(width: 36, height: 36).glassPanel(18, interactive: true, dye: Color.ink)
         }.buttonStyle(ComposerActionStyle()).accessibilityLabel("停止执行")
             .disabled(model.sending || model.run.isEmpty)
     }
@@ -283,7 +301,8 @@ struct SendButton: View {
             Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold))
                 .foregroundStyle(enabled ? Palette.foreground(accent) : Color.quiet)
                 .frame(width: 36, height: 36)
-                .background(enabled ? Palette.fill(accent) : Color.ink.opacity(0.08), in: Circle())
+                .glassPanel(18, interactive: enabled, tint: enabled ? .clear : Color.ink.opacity(0.10),
+                            dye: enabled ? Palette.fill(accent) : nil)
         }.buttonStyle(ComposerActionStyle())
             .accessibilityLabel("发送")
             .keyboardShortcut(.return, modifiers: .command)

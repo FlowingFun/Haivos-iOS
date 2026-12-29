@@ -11,7 +11,6 @@ struct MenuGlyph: View {
 
 struct MainTabs: View {
     @State private var selected: Int
-    @AppStorage("accent") private var accent = "默认"
 
     init(selected: Int = 0) {
         _selected = State(initialValue: selected)
@@ -337,25 +336,21 @@ struct MainTabs: View {
                 HStack(spacing: 8) {
                     Image(systemName: "square.and.pencil").font(.system(size: 18, weight: .medium))
                     Text("新建").font(.body.weight(.medium)).lineLimit(1)
-                }.foregroundStyle(Palette.foreground(accent))
-                    .padding(.horizontal, 16).frame(minWidth: 100, minHeight: 45)
+                }.padding(.horizontal, 16).frame(minWidth: 100, minHeight: 45)
                     .contentShape(Capsule())
-            }.background(Palette.fill(accent), in: Capsule())
-                .overlay { Capsule().strokeBorder(.white.opacity(0.32), lineWidth: 1).allowsHitTesting(false) }
+            }.buttonStyle(GlassTile(radius: 100, prominent: true))
                 .accessibilityLabel("新建聊天")
             Spacer(minLength: 0)
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
                 Button { visit(.search) } label: {
-                    Image(systemName: "magnifyingglass").frame(width: 44, height: 44).contentShape(Circle())
+                    Image(systemName: "magnifyingglass").frame(width: 45, height: 45).contentShape(Circle())
                 }.accessibilityLabel("搜索聊天")
                 Button { visit(.preferences) } label: {
                     SidebarSettingsIcon().stroke(style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                        .frame(width: 22, height: 22).frame(width: 44, height: 44).contentShape(Circle())
+                        .frame(width: 22, height: 22).frame(width: 45, height: 45).contentShape(Circle())
                 }.accessibilityLabel("设置")
-            }.font(.system(size: 20, weight: .medium)).padding(.horizontal, 2)
-                .frame(height: 45)
-                .background { SidebarActionGlass() }
-        }.buttonStyle(IconPress()).padding(.horizontal, typeSize.isAccessibilitySize ? 20 : 33)
+            }.font(.system(size: 20, weight: .medium)).buttonStyle(GlassTile(radius: 22.5))
+        }.padding(.horizontal, typeSize.isAccessibilitySize ? 20 : 33)
     }
 
     private var dock: some View {
@@ -463,22 +458,6 @@ private struct SidebarSettingsIcon: Shape {
         let hole = radius * 0.36
         path.addEllipse(in: rect.insetBy(dx: rect.midX - hole, dy: rect.midY - hole))
         return path
-    }
-}
-
-private struct SidebarActionGlass: View {
-    @Environment(\.accessibilityReduceTransparency) private var opaque
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    @ViewBuilder var body: some View {
-        if opaque || contrast == .increased {
-            Capsule().fill(Color.sheetSurface).overlay { Capsule().strokeBorder(Color.line) }
-        } else if #available(iOS 26.0, *) {
-            Color.clear.glassEffect(.clear, in: Capsule())
-                .overlay { Capsule().strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75) }
-        } else {
-            Capsule().fill(.thinMaterial).overlay { Capsule().strokeBorder(Color.primary.opacity(0.1)) }
-        }
     }
 }
 

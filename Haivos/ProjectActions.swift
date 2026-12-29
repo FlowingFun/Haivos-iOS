@@ -28,9 +28,10 @@ struct ImportRepository: View {
                 }
                 if !branch.isEmpty {
                     FeatureRow(title: branch, detail: "导入分支", icon: "arrow.triangle.branch", tint: .positive)
-                    TextField("项目名称", text: $name)
+                    TextField("项目名称", text: $name).glassInput()
                     Text("导入到新的云端项目，保留原仓库不变。").foregroundStyle(Color.subtext)
-                    Button("确认导入") { submit() }.disabled(name.trimmed.isEmpty || name.count > 100)
+                    Button("确认导入") { submit() }
+                        .glassButton(primary: true).disabled(name.trimmed.isEmpty || name.count > 100)
                 } else {
                     ForEach(
                         rows.filter {

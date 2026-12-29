@@ -84,7 +84,8 @@ private struct OfficeJob: View {
             if receipt.missing {
                 Section("模板与任务") {
                     Button(file?.name ?? "选择 .\(kind) 文件", systemImage: "paperclip") { picking = true }
-                    TextField("描述要生成的内容", text: $title, axis: .vertical).lineLimit(2...5)
+                        .glassButton()
+                    TextField("描述要生成的内容", text: $title, axis: .vertical).lineLimit(2...5).glassInput()
                 }
                 ForEach($outputs) { $item in
                     Section("输出设置") {
@@ -97,12 +98,12 @@ private struct OfficeJob: View {
                         }
                     }
                 }
-                if outputs.count < 4 { Button("添加一份输出", systemImage: "plus") { outputs.append(OfficeOutput()) } }
+                if outputs.count < 4 { Button("添加一份输出", systemImage: "plus") { outputs.append(OfficeOutput()) }.glassButton() }
                 Section {
                     Toggle("定期执行", isOn: $scheduled)
                     if scheduled {
                         DatePicker("首次执行", selection: $start, in: Date()...)
-                        TextField("间隔分钟数", text: $interval).keyboardType(.numberPad)
+                        TextField("间隔分钟数", text: $interval).keyboardType(.numberPad).glassInput()
                         Picker("交付方式", selection: $delivery) {
                             Text("直接交付").tag("result")
                             Text("每日汇总").tag("digest")
@@ -179,13 +180,12 @@ private struct OutputEditor: View {
                 Text("排序").tag(false)
                 Text("汇总").tag(true)
             }
-            TextField("工作表名称", text: $item.sheet).followedByInput()
-            TextField("区域，如 A1:D100", text: $item.cells).followedByInput()
-            TextField(item.group ? "分组列，如 A" : "排序列，如 C", text: $item.column)
-                .listRowSeparator(item.group ? .visible : .hidden, edges: .bottom)
+            TextField("工作表名称", text: $item.sheet).glassInput()
+            TextField("区域，如 A1:D100", text: $item.cells).glassInput()
+            TextField(item.group ? "分组列，如 A" : "排序列，如 C", text: $item.column).glassInput()
             if item.group {
-                TextField("数值列，如 B", text: $item.value).followedByInput()
-                TextField("输出表名", text: $item.output)
+                TextField("数值列，如 B", text: $item.value).glassInput()
+                TextField("输出表名", text: $item.output).glassInput()
             } else {
                 Toggle("降序", isOn: $item.descending)
             }
@@ -194,7 +194,7 @@ private struct OutputEditor: View {
             Text(kind == "docx" ? "每行一个字段，例如 name=陈晨。" : "每行一页，用 | 分隔标题与要点，例如 计划 | 调研 | 验收。")
                 .font(.footnote).foregroundStyle(Color.subtext)
             TextField(kind == "docx" ? "字段名=内容" : "标题 | 要点", text: $item.specification, axis: .vertical)
-                .lineLimit(4...15).textInputAutocapitalization(.never).autocorrectionDisabled()
+                .lineLimit(4...15).textInputAutocapitalization(.never).autocorrectionDisabled().glassInput()
         }
     }
 }
@@ -261,7 +261,7 @@ struct WriteDestination: View {
     var body: some View {
         RemoteList(path: "/assistant/document-targets") { data in
             Section("写入位置") {
-                TextField("文件名", text: $filename)
+                TextField("文件名", text: $filename).glassInput()
                 if data.items.isEmpty { Text("服务端尚未配置文档位置。").foregroundStyle(Color.subtext) }
                 ForEach(data.items, id: \.kind.string) { target in
                     Button(target[dynamicMember: "label"].string.or(target.kind.string)) { prepare(target) }.disabled(

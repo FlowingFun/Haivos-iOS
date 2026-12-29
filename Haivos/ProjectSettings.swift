@@ -22,8 +22,8 @@ struct ProjectSettings: View {
                 if busy && initial != nil { ProgressView().frame(maxWidth: .infinity) }
                 if let initial {
                     Section("基本信息") {
-                        TextField("项目名称", text: $name).followedByInput()
-                        TextField("描述项目用途与背景", text: $summary, axis: .vertical).lineLimit(3...10)
+                        TextField("项目名称", text: $name).glassInput()
+                        TextField("描述项目用途与背景", text: $summary, axis: .vertical).lineLimit(3...10).glassInput()
                     }
                     if !initial.source.missing {
                         Section("来源") {
@@ -50,7 +50,7 @@ struct ProjectSettings: View {
                         }
                     }
                 } else if !busy {
-                    Button("重新加载") { Task { await load() } }
+                    Button("重新加载") { Task { await load() } }.glassButton()
                 }
             }.navigationTitle("项目设置").navigationBarTitleDisplayMode(.inline)
                 .disabled(busy).interactiveDismissDisabled(busy)
@@ -171,16 +171,17 @@ struct ProjectBranches: View {
                     }
                 }.onAppear { if target.isEmpty { target = data.current_branch.string } }
                 Section {
-                    TextField("工作树名称（可选）", text: $tree).textInputAutocapitalization(.never).autocorrectionDisabled()
+                    TextField("工作树名称（可选）", text: $tree).textInputAutocapitalization(.never).autocorrectionDisabled().glassInput()
                     Button("创建独立工作树会话", systemImage: "plus.square.on.square") { run(create: true) }
+                        .glassButton(primary: true)
                         .disabled(busy || target.isEmpty)
                 } footer: {
                     Text("从所选分支建立独立工作区，保留当前分支。")
                 }
                 if target != data.current_branch.string && !target.isEmpty {
                     Section {
-                        TextField("自动提交说明（可选）", text: $message, axis: .vertical)
-                        Button("切换项目分支") { confirmation = true }.disabled(busy)
+                        TextField("自动提交说明（可选）", text: $message, axis: .vertical).glassInput()
+                        Button("切换项目分支") { confirmation = true }.glassButton().disabled(busy)
                     } footer: {
                         Text("服务器会先将项目中未提交的更改提交到当前分支。")
                     }
