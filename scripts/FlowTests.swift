@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(CoreGraphics)
+    import CoreGraphics
+#endif
 
 #if os(Linux)
     // FoundationNetworking does not implement URLSession.AsyncBytes.
