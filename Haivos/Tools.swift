@@ -584,7 +584,7 @@ struct DeviceSpace: View {
                 HStack(spacing: 6) {
                     Text(project.name.string.or("未命名项目")).font(.callout.weight(.medium)).foregroundStyle(Color.ink)
                         .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
-                    Image(systemName: "chevron.forward").font(.subheadline.weight(.medium))
+                    Image(systemName: "chevron.forward").font(.caption2.weight(.medium))
                         .foregroundStyle(.secondary).fixedSize()
                         .rotationEffect(.degrees(open ? (layoutDirection == .rightToLeft ? -90 : 90) : 0))
                         .frame(minWidth: 14, minHeight: 24).accessibilityHidden(true)
