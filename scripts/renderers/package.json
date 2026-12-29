@@ -1,0 +1,23 @@
+{
+  "name": "haivos-offline-renderers",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "bash test.sh"
+  },
+  "dependencies": {
+    "esbuild": "0.27.7",
+    "katex": "0.19.4",
+    "markdown-it": "14.1.1",
+    "mermaid": "11.17.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sucrase": "3.35.1",
+    "vega": "6.4.6",
+    "vega-interpreter": "2.3.6",
+    "vega-lite": "6.5.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

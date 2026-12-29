@@ -16,7 +16,7 @@ struct MemoryList: View {
     @State private var version = 0
     private var suffix: String { scope.isEmpty ? "" : "?project_id=" + scope.escaped }
     var body: some View {
-        GlassList(loading: data.missing && error.isEmpty) {
+        SettingsList(loading: data.missing && error.isEmpty) {
             if !havi {
                 Picker("范围", selection: $scope) {
                     Text("用户记忆").tag("")
@@ -38,11 +38,11 @@ struct MemoryList: View {
                 ).disabled(busy)
             }
             if !error.isEmpty { Notice(error) }
+            let search = ListSearch(query)
             let rows = (havi ? data.items : data.itemsFromPage).filter { row in
                 let info = havi ? row.spec : row
-                return query.isEmpty
-                    || (info.title.string + info.description.string + info.content.string)
-                        .localizedCaseInsensitiveContains(query)
+                return search.matches(info.title.string.or(row.name.string))
+                    || search.matches(info.description.string) || search.matches(info.content.string)
             }
             Section("已保存 · " + String(rows.count)) {
                 if rows.isEmpty && !data.missing {
@@ -135,12 +135,20 @@ struct MemoryList: View {
         let ticket = version
         do {
             let api = session.api
-            let value = try await api.call(havi ? "/havi/memories" : "/haivos/memories" + suffix)
-            var blocks = value.blocked.items
-            var settings = JSON()
+            let value: JSON
+            let blocks: [JSON]
+            let settings: JSON
             if havi {
-                blocks = try await api.call("/havi/memory-blocks").rows().filter { $0.active.flag }
-                settings = try await api.call("/havi/preferences")
+                async let saved = api.call("/havi/memories")
+                async let excluded = api.call("/havi/memory-blocks")
+                async let preferences = api.call("/havi/preferences")
+                value = try await saved
+                blocks = try await excluded.rows().filter { $0.active.flag }
+                settings = try await preferences
+            } else {
+                value = try await api.call("/haivos/memories" + suffix)
+                blocks = value.blocked.items
+                settings = JSON()
             }
             guard version == ticket, !Task.isCancelled else { return }
             data = value

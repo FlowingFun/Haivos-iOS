@@ -4,32 +4,54 @@ import UniformTypeIdentifiers
 struct Tools: View {
     @AppStorage("pinned") var pinned = Shortcut.none
     @State private var query = ""
+    @State private var searching = false
     @State private var replacing: Shortcut?
-    private let groups: [(String, [Shortcut])] = [
-        ("常用", [.projects, .library, .schedule]),
-        ("办公", [.office, .workbook, .results]),
-        ("连接与能力", [.computers, .extensions, .models]),
+    private let features: [Shortcut] = [
+        .projects, .library, .schedule, .office, .workbook, .results, .computers, .extensions, .models
     ]
-    private var matches: [Shortcut] {
-        groups.flatMap { $0.1 }.filter {
-            query.trimmed.isEmpty || ($0.rawValue + $0.detail).localizedCaseInsensitiveContains(query.trimmed)
-        }
-    }
-
     var body: some View {
-        GlassList {
-            if matches.isEmpty {
-                VStack {
-                    StatePanel(title: "没有找到工具", detail: "试试工具名称或用途，例如「表格」。", symbol: "magnifyingglass")
-                    Button("查看全部工具") { query = "" }.glassButton()
-                }.frame(maxWidth: .infinity).coverRow()
-            } else if query.trimmed.isEmpty {
-                ForEach(groups.indices, id: \.self) { i in toolGroup(groups[i]) }
-            } else {
-                toolGroup(("搜索结果", matches))
+        let search = ListSearch(query)
+        let matches = features.filter { search.matches($0.rawValue) || search.matches($0.detail) }
+        return List {
+            ForEach(matches, id: \.self) { item in
+                NavigationLink {
+                    item.screen
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: item.symbol).font(.system(size: 21))
+                            .frame(width: 24, height: 24).frame(width: 28)
+                        VStack(alignment: .leading, spacing: 2) {
+                            SearchMatchText(text: item.rawValue, query: search.term).font(.callout).tracking(0.1)
+                            if !search.term.isEmpty {
+                                SearchMatchText(text: item.detail, query: search.term)
+                                    .font(.footnote).foregroundStyle(Color.subtext).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                        pin(item)
+                    }.foregroundStyle(Color.ink).frame(minHeight: 48).contentShape(Rectangle())
+                }
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                .listRowSeparator(.hidden)
+                .contextMenu { toggle(item) }
+                .swipeActions(edge: .leading, allowsFullSwipe: false) { toggle(item).tint(.graphite) }
+                .accessibilityHint(item.detail)
+                .accessibilityActions { toggle(item) }
             }
-        }.navigationTitle("工具").contentMargins(.top, 12, for: .scrollContent)
-            .safeAreaInset(edge: .top, spacing: 0) { GlassSearchField(text: $query, prompt: "搜索工具或用途") }
+        }.listStyle(.plain).listRowSpacing(2)
+            .navigationTitle("功能").navigationBarTitleDisplayMode(.inline)
+            .overlay {
+                if matches.isEmpty { ContentUnavailableView.search(text: query) }
+            }
+            .modifier(PageSearch(query: $query, searching: $searching, title: "搜索功能", prompt: "搜索功能或用途"))
+            #if DEBUG
+            .onAppear {
+                if ProcessInfo.processInfo.environment["GALLERY"] == "toolsSearch" {
+                    searching = true
+                    query = "项目"
+                }
+            }
+            #endif
             .sensoryFeedback(.selection, trigger: pinned)
             .confirmationDialog(
                 "要替换标签栏中的“\(pinned.rawValue)”吗？",
@@ -38,34 +60,6 @@ struct Tools: View {
             ) { entry in
                 Button("替换为“\(entry.rawValue)”") { pinned = entry }
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        Preferences()
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }.accessibilityLabel("设置")
-                }
-            }
-    }
-
-    private func toolGroup(_ group: (String, [Shortcut])) -> some View {
-        Section(group.0) {
-            ForEach(group.1, id: \.self) { item in
-                NavigationLink {
-                    item.screen
-                } label: {
-                    HStack {
-                        FeatureRow(title: item.rawValue, detail: query.trimmed.isEmpty ? "" : item.detail,
-                                   icon: item.symbol, tint: .graphite)
-                        pin(item)
-                    }
-                }.contextMenu { toggle(item) }
-                    .swipeActions(edge: .leading, allowsFullSwipe: false) { toggle(item).tint(.graphite) }
-                    .accessibilityHint(item.detail)
-                    .accessibilityActions { toggle(item) }
-            }
-        }
     }
 
     @ViewBuilder private func pin(_ item: Shortcut) -> some View {
@@ -108,9 +102,29 @@ struct Devices: View {
     @State private var pairing = false
     @State private var waiting = false
     @State private var loaded = false
+    @State private var selected = ""
+    @State private var managing = false
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
+        Group {
+            if let current = ComputerRooms.host(in: rows, selected: selected) {
+                DeviceSpace(device: current, hosts: rows.filter { $0.online.flag && !$0.id.isEmpty },
+                            selectHost: { selected = $0 }, manageHosts: { managing = true })
+                    .id(current.id)
+            } else {
+                manager
+            }
+        }
+        .task(id: phase) { if phase == .active { await update() } }
+        .appSheet(isPresented: $managing) {
+            NavigationStack {
+                manager.toolbar { ToolbarItem(placement: .topBarLeading) { SheetClose() } }
+            }
+        }
+    }
+
+    private var manager: some View {
         GlassList(loading: busy && rows.isEmpty) {
             if waiting {
                 Label("请在电脑上确认连接，然后下拉刷新。", systemImage: "clock")
@@ -133,14 +147,17 @@ struct Devices: View {
                         ForEach(devices) { device in
                             Group {
                                 if online {
-                                    NavigationLink { DeviceSpace(device: device) } label: { row(device) }
+                                    Button {
+                                        selected = device.id
+                                        managing = false
+                                    } label: { row(device).contentShape(Rectangle()) }
                                 } else {
                                     row(device)
                                 }
                             }.swipeActions(allowsFullSwipe: false) {
-                                Button("解除绑定", role: .destructive) { confirm = device }
+                                Button("解除绑定", role: .destructive) { confirm = device }.disabled(busy)
                             }.contextMenu {
-                                Button("解除绑定", systemImage: "link.badge.minus", role: .destructive) { confirm = device }
+                                Button("解除绑定", systemImage: "link.badge.minus", role: .destructive) { confirm = device }.disabled(busy)
                             }
                         }
                     } header: { Text(online ? "在线" : "离线") }
@@ -155,7 +172,6 @@ struct Devices: View {
                     Button("添加电脑", systemImage: "plus") { pairing = true }.disabled(busy)
                 }
             }
-            .task(id: phase) { if phase == .active { await update() } }
             .refreshable { await update() }
             .appSheet(isPresented: $pairing, onDismiss: {
                 if waiting { Task { await update() } }
@@ -167,7 +183,7 @@ struct Devices: View {
                 isPresented: .init(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
                 titleVisibility: .visible, presenting: confirm
             ) { item in
-                Button("解除绑定", role: .destructive) { Task { await update(remove: item.id) } }
+                Button("解除绑定", role: .destructive) { Task { await update(remove: item.id) } }.disabled(busy)
             }
     }
 
@@ -185,14 +201,26 @@ struct Devices: View {
         guard !busy else { return }
         busy = true
         defer { busy = false }
+        let token = session.account?.token
+        let api = session.api
         do {
             if !remove.isEmpty {
-                try await session.api.call("/remote/devices/" + remove.escaped, method: "DELETE")
+                try await api.call("/remote/devices/" + remove.escaped, method: "DELETE")
+                guard token == session.account?.token else { return }
+                rows.removeAll { $0.id == remove }
+                if selected == remove { managing = false }
+                session.deviceWrites.forget(remove)
                 session.history.forget(remove)
+                session.attachments = AttachmentCache()
             }
-            let next = try await session.api.call("/remote/devices").rows()
+            let next = try await api.call("/remote/devices").rows()
+            guard token == session.account?.token, !Task.isCancelled else { return }
             if next.contains(where: { item in !rows.contains(where: { $0.id == item.id }) }) { waiting = false }
+            if selected.isEmpty, let only = ComputerRooms.host(in: next, selected: "") {
+                selected = only.id
+            }
             rows = next
+            if ComputerRooms.host(in: next, selected: selected) == nil { managing = false }
             loaded = true
             error = ""
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
@@ -243,16 +271,25 @@ private struct PairComputer: View {
 }
 
 struct DeviceSpace: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(Session.self) var session
     let device: JSON
-    @State private var projects = [JSON]()
-    @State private var rooms = [JSON]()
+    var hosts: [JSON] = []
+    var selectHost: ((String) -> Void)?
+    var manageHosts: (() -> Void)?
+    @State private var directory = ComputerDirectory()
     @State private var roomError = ""
     @State private var error = ""
     @State private var name = ""
     @State private var create = false
     @State private var target: Room?
-    @State private var busy = false
+    @State private var projectRevision = 0
+    @State private var roomRevision = 0
+    @State private var visible = false
+    @State private var discard: RemoteCreation?
+    @State private var writeError = ""
+    private var pending: RemoteCreation? { session.deviceWrites.operation(device.id) }
+    private var busy: Bool { pending != nil }
     @State private var loadingRooms = true
     @Environment(\.scenePhase) private var phase
 
@@ -264,12 +301,17 @@ struct DeviceSpace: View {
     @ScaledMetric(relativeTo: .callout) private var lineHeight: CGFloat = 24
 
     var body: some View {
-        let groups = ComputerRooms(projects: projects, rooms: rooms)
+        let projects = directory.projects
+        let rooms = directory.rooms
+        let groups = directory.groups
         let waiting = loadingRooms && rooms.isEmpty && projects.isEmpty && error.isEmpty
         return ScrollView {
             if !waiting {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    if !error.isEmpty { Notice(error) }
+                    if !error.isEmpty {
+                        Notice(error)
+                        Button("重新加载项目") { Task { await loadProjects() } }.frame(minHeight: 44)
+                    }
                     if !roomError.isEmpty {
                         Notice(roomError)
                         Button("重新加载会话") { Task { await loadRooms() } }.frame(minHeight: 44)
@@ -285,71 +327,132 @@ struct DeviceSpace: View {
                     ForEach(projects) { project in
                         projectRows(project, items: groups.byProject[project.id] ?? [])
                     }
-                    if projects.isEmpty && !busy && error.isEmpty {
-                        Button { create = true } label: {
-                            Label("新建项目", systemImage: "folder.badge.plus")
-                                .font(.callout).foregroundStyle(Color.subtext).frame(minHeight: 44)
-                        }
-                    }
                     if !groups.recent.isEmpty || (!loadingRooms && roomError.isEmpty && rooms.isEmpty) {
                         sectionTitle("最近会话").padding(.top, 18).padding(.bottom, 2)
                         if groups.recent.isEmpty {
-                            Text("还没有会话，点右上角新建。").font(.callout).foregroundStyle(Color.subtext)
+                            Text("还没有会话").font(.callout).foregroundStyle(Color.subtext)
                         }
                         conversationRows(groups.recent, project: "")
                     }
                 }.buttonStyle(GlassPress(radius: 14))
-                    .padding(.horizontal, 22).padding(.top, 10).padding(.bottom, 32)
+                    .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32)
                     .frame(maxWidth: 740).frame(maxWidth: .infinity)
             }
         }
         .background { GlassCanvas(context: .reading) }
-        .overlay { if waiting { PageLoading() } }
+        .overlay { if waiting { ListPlaceholder() } }
         .navigationTitle(device.name.string)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
             ToolbarItem(placement: .principal) {
                 Menu {
+                    if let selectHost, hosts.count > 1 {
+                        Section("在线电脑") {
+                            ForEach(hosts) { host in
+                                Button {
+                                    selectHost(host.id)
+                                } label: {
+                                    Label(host.name.string.or("电脑"), systemImage: host.id == device.id
+                                        ? "checkmark" : "desktopcomputer")
+                                }
+                            }
+                        }
+                    }
+                    if let manageHosts {
+                        Button("管理电脑", systemImage: "desktopcomputer", action: manageHosts)
+                        Divider()
+                    }
                     Button("知识库", systemImage: "books.vertical") { management = .library }
                     Button("定时任务", systemImage: "clock") { management = .schedule }
                 } label: {
-                    HStack(spacing: 5) {
-                        Text(device.name.string).font(.headline).foregroundStyle(Color.ink).lineLimit(1)
+                    HStack(spacing: 8) {
+                        Image(systemName: "desktopcomputer").font(.system(size: 16))
+                        Text(device.name.string.or("电脑")).font(.callout.weight(.medium)).lineLimit(1)
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.subtext)
-                    }.frame(minHeight: 44)
+                    }.foregroundStyle(Color.ink).padding(.horizontal, 12).frame(minHeight: 36)
+                        .background(.thinMaterial, in: Capsule()).frame(minHeight: 44)
                 }.accessibilityLabel(device.name.string + "，更多操作")
+                    .disabled(session.deviceWrites.busy(device.id))
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { Directory(title: device.name.string, device: device.id, focusSearch: true) } label: {
                     Label("搜索电脑会话", systemImage: "magnifyingglass")
                 }
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: "") } }.disabled(busy)
-            }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { creationFooter }
+            .onAppear { visible = true }
+            .onDisappear { visible = false }
             .navigationDestination(item: $management) { Management(kind: $0, device: device.id) }
             .task(id: phase) { if phase == .active { await refresh() } }
             .refreshable { await refresh() }
             .navigationDestination(item: $target) { Chat(room: $0) }
             .alert("新建电脑项目", isPresented: $create) {
                 TextField("项目名", text: $name)
-                Button("新建") { Task { await load(add: true) } }.disabled(name.trimmed.isEmpty)
+                Button("新建") { submit(.project(name: name.trimmed)) }.disabled(name.trimmed.isEmpty || busy)
                 Button("取消", role: .cancel) {}
             }
     }
 
+    private var creationFooter: some View {
+        VStack(spacing: 4) {
+            if !session.deviceWrites.storageError.isEmpty {
+                Notice(session.deviceWrites.storageError).padding(.horizontal)
+            }
+            if !writeError.isEmpty { Notice(writeError).lineLimit(3).padding(.horizontal) }
+            if let pending {
+                if session.deviceWrites.busy(device.id) {
+                    ProgressView(pending.title + "中…").frame(minHeight: 48)
+                } else {
+                    Text(pending.title + "的结果尚未确认").font(.callout).multilineTextAlignment(.center)
+                    let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0))
+                        : AnyLayout(HStackLayout(spacing: 20))
+                    layout {
+                        Button {
+                            if let operation = session.deviceWrites.check(device.id) {
+                                Task { await execute(operation, recover: true) }
+                            }
+                        } label: { Text("查询结果").frame(minHeight: 44) }
+                        Button { discard = pending } label: { Text("解除锁定").frame(minHeight: 44) }
+                    }.padding(.horizontal)
+                }
+            } else {
+                Button { submit(.conversation(project: "")) } label: {
+                    Label("新建会话", systemImage: "square.and.pencil")
+                        .font(.callout.weight(.medium)).padding(.horizontal, 18).frame(minHeight: 48)
+                }.buttonStyle(GlassTile(radius: 24, prominent: true))
+            }
+        }
+        .confirmationDialog("解除锁定不会撤销电脑上的操作。已核对结果？",
+            isPresented: .init(get: { discard != nil }, set: { if !$0 { discard = nil } }),
+            titleVisibility: .visible, presenting: discard
+        ) { item in
+            Button("已核对，解除锁定", role: .destructive) {
+                guard pending?.requestID == item.requestID, !session.deviceWrites.busy(device.id) else { return }
+                session.deviceWrites.forget(device.id)
+                writeError = ""
+            }
+        }
+        .padding(.vertical, 8).frame(maxWidth: .infinity)
+        .background {
+            let base = Color(uiColor: .systemBackground)
+            let clearTop = pending == nil && writeError.isEmpty && session.deviceWrites.storageError.isEmpty
+            LinearGradient(colors: [clearTop ? .clear : base, base],
+                           startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
+        }
+    }
+
     private func sectionTitle(_ title: String) -> some View {
         Text(title).font(.callout.weight(.semibold)).foregroundStyle(Color.ink)
-            .frame(minHeight: max(44, lineHeight)).accessibilityAddTraits(.isHeader)
+            .frame(minHeight: max(32, lineHeight)).accessibilityAddTraits(.isHeader)
     }
 
     @ViewBuilder private func projectRows(_ project: JSON, items: [JSON]) -> some View {
         let open = expanded.contains(project.id)
         HStack(spacing: 0) {
             Button {
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) {
                     if open { expanded.remove(project.id) } else { expanded.insert(project.id) }
                 }
             } label: {
@@ -360,16 +463,16 @@ struct DeviceSpace: View {
                             .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
                         Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                             .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(Color.subtext)
-                        if !open && items.contains(where: { $0.run_active.flag }) { runningMark }
+                        if !open && items.first?.run_active.flag == true { runningMark }
                     }
                     Spacer(minLength: 0)
-                }.frame(minHeight: 48).contentShape(Rectangle())
+                }.frame(minHeight: 44).contentShape(Rectangle())
             }.accessibilityValue(open ? "已展开" : "已收起")
                 .contextMenu {
-                    Button("在项目中新建会话", systemImage: "square.and.pencil") { Task { await load(conversation: project.id) } }
+                    Button("在项目中新建会话", systemImage: "square.and.pencil") { submit(.conversation(project: project.id)) }.disabled(busy)
                 }
             if open {
-                Button { Task { await load(conversation: project.id) } } label: {
+                Button { submit(.conversation(project: project.id)) } label: {
                     Image(systemName: "square.and.pencil").font(.body).foregroundStyle(Color.subtext)
                         .frame(width: 44, height: 44)
                 }.accessibilityLabel("在" + project.name.string + "中新建会话").disabled(busy).padding(.trailing, -10)
@@ -388,7 +491,7 @@ struct DeviceSpace: View {
     }
 
     private var runningMark: some View {
-        ProgressView().controlSize(.small).tint(Color.subtext).frame(width: 18, height: 18)
+        ProgressView().controlSize(.small).tint(Color.subtext).frame(width: 16, height: 16)
             .accessibilityLabel("执行中")
     }
 
@@ -399,15 +502,21 @@ struct DeviceSpace: View {
                 target = Room(channel: .computer(device.id), id: item.id, title: item.title.string,
                               project: project, context: device.name.string)
             } label: {
-                HStack(spacing: 8) {
-                    Text(item.title.string.or("新会话")).font(.callout).foregroundStyle(Color.ink)
-                        .multilineTextAlignment(.leading).lineLimit(2).frame(minHeight: lineHeight)
-                    if item.run_active.flag { runningMark }
-                    Spacer(minLength: 0)
-                    if !item.shortDate.isEmpty {
-                        Text(item.shortDate).font(.footnote).foregroundStyle(Color.quiet).lineLimit(1)
+                let stacked = typeSize.isAccessibilitySize
+                let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    HStack(spacing: 8) {
+                        Text(item.title.string.or("新会话")).font(.callout).foregroundStyle(Color.ink)
+                            .multilineTextAlignment(.leading).lineLimit(stacked ? 3 : 2).frame(minHeight: lineHeight)
+                        if item.run_active.flag { runningMark }
+                        Spacer(minLength: 0)
                     }
-                }.padding(.vertical, 6).frame(minHeight: 46)
+                    let date = item.shortDate
+                    if !date.isEmpty {
+                        Text(date).font(.footnote).foregroundStyle(Color.quiet).lineLimit(1).layoutPriority(1)
+                    }
+                }.padding(.vertical, 6).frame(minHeight: 44)
                     .padding(.leading, project.isEmpty ? 0 : 36).contentShape(Rectangle())
             }
         }
@@ -426,7 +535,7 @@ struct DeviceSpace: View {
             }
         #endif
         async let recent: Void = loadRooms()
-        await load()
+        await loadProjects()
         await recent
         #if DEBUG
             if ProcessInfo.processInfo.environment["GALLERY"] == "computerOpen" { expanded.insert("p") }
@@ -434,36 +543,56 @@ struct DeviceSpace: View {
     }
 
     private func loadRooms() async {
+        roomRevision += 1
+        let ticket = roomRevision
         loadingRooms = true
-        defer { loadingRooms = false }
+        defer { if ticket == roomRevision { loadingRooms = false } }
         do {
             let items = try await session.api.relay(device.id, "conversations").rows()
-            try Task.checkCancellation()
-            rooms = items
+            guard ticket == roomRevision, !Task.isCancelled else { return }
+            directory.replaceRooms(items)
             roomError = ""
-        } catch { if !Task.isCancelled { roomError = error.localizedDescription } }
+        } catch { if ticket == roomRevision && !Task.isCancelled { roomError = error.localizedDescription } }
     }
 
-    func load(add: Bool = false, conversation: String? = nil) async {
-        guard !busy else { return }
-        busy = true
-        defer { busy = false }
+    private func loadProjects() async {
+        projectRevision += 1
+        let ticket = projectRevision
         do {
-            let api = session.api
-            if add {
-                _ = try await api.relay(device.id, "create-project", ["name": name.trimmed])
-                name = ""
-            }
-            if let conversation {
-                let project: Any = conversation.isEmpty ? NSNull() : conversation as Any
-                let result = try await api.relay(
-                    device.id, "create-conversation", ["project_id": project, "client_conversation_id": identifier()])
-                target = Room(channel: .computer(device.id), id: result.id, context: device.name.string)
-            } else {
-                projects = try await api.relay(device.id, "projects").rows()
-            }
+            let items = try await session.api.relay(device.id, "projects").rows()
+            guard ticket == projectRevision, !Task.isCancelled else { return }
+            directory.replaceProjects(items)
             error = ""
-        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        } catch { if ticket == projectRevision && !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+
+    private func submit(_ kind: RemoteCreation.Kind) {
+        let operation = RemoteCreation(host: device.id, kind: kind)
+        guard session.deviceWrites.begin(operation) else { return }
+        Task { await execute(operation, recover: false) }
+    }
+
+    private func execute(_ operation: RemoteCreation, recover: Bool) async {
+        guard pending?.requestID == operation.requestID else { return }
+        writeError = ""
+        do {
+            let id = try await operation.perform(session.api, recover: recover)
+            guard session.deviceWrites.finish(operation, resolved: true), visible else { return }
+            switch operation.kind {
+            case .conversation(let project):
+                guard phase == .active, target == nil, management == nil else { return }
+                target = Room(channel: .computer(operation.host), id: id, project: project, context: device.name.string)
+            case .project:
+                name = ""
+                await loadProjects()
+            }
+        } catch {
+            // The relay reports an explicitly failed command as 422.
+            let rejected = (error as? Failure)?.status == 422
+            if session.deviceWrites.finish(operation, resolved: rejected) {
+                writeError = error.localizedDescription
+            }
+        }
     }
 }
 
@@ -497,12 +626,13 @@ struct Management: View {
     @State private var rows = [JSON]()
     @State private var query = ""
     @State private var archived = false
+    @State private var generation = 0
     @State private var error = ""
     @State private var creating = false
     @State private var loading = true
     var manager: Manager { Manager(api: session.api, device: device) }
     var body: some View {
-        GlassList(loading: loading && rows.isEmpty) {
+        GlassList(loading: loading && rows.isEmpty, placeholder: true) {
             if !error.isEmpty { Notice(error) }
             if archived || rows.contains(where: { !$0.archived_at.missing }) {
                 Picker("状态", selection: $archived) {
@@ -510,14 +640,14 @@ struct Management: View {
                     Text("已归档").tag(true)
                 }.pickerStyle(.segmented).coverRow()
             }
+            let search = ListSearch(query)
             let visible = rows.filter {
-                $0.archived_at.missing != archived
-                    && (query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query))
+                $0.archived_at.missing != archived && search.matches($0.name.string)
             }
             if visible.isEmpty && !loading && error.isEmpty {
                 StatePanel(
-                    title: query.isEmpty ? (archived ? "暂无已归档记录" : "暂无" + kind.rawValue) : "没有匹配的记录",
-                    detail: query.isEmpty && !archived ? "点右上角新建" + kind.rawValue : "",
+                    title: search.term.isEmpty ? (archived ? "暂无已归档记录" : "暂无" + kind.rawValue) : "没有匹配的记录",
+                    detail: search.term.isEmpty && !archived ? "点右上角新建" + kind.rawValue : "",
                     symbol: kind == .library ? "books.vertical" : "calendar")
             }
             ForEach(visible) { item in
@@ -532,13 +662,13 @@ struct Management: View {
                         FeatureRow(
                             title: item.name.string,
                             detail: "\(item.wiki_page_count.number) 篇文档 · \(item.raw_file_count.number) 份资料",
-                            icon: "books.vertical", tint: .graphite)
+                            icon: "books.vertical", tint: .graphite, query: search.term)
                     } else {
                         FeatureRow(
                             title: item.name.string,
                             detail: (item.enabled.flag ? "已启用" : "已暂停") + "  " + item.next_fire_at.string,
                             icon: item.enabled.flag ? "calendar" : "pause.circle",
-                            tint: item.enabled.flag ? .graphite : .quiet)
+                            tint: item.enabled.flag ? .graphite : .quiet, query: search.term)
                     }
                 }
             }
@@ -550,15 +680,19 @@ struct Management: View {
             }
     }
     func load() async {
-        defer { loading = false }
+        generation += 1
+        let request = generation
+        defer { if generation == request { loading = false } }
         do {
             let library = kind == .library
-            rows = try await manager.request(
+            let snapshot = try await manager.request(
                 library ? "knowledge-bases" : "tasks",
                 library ? "/knowledge-bases?include_archived=true" : "/loops?include_archived=true"
             ).rows()
+            guard generation == request && !Task.isCancelled else { return }
+            rows = snapshot
             error = ""
-        } catch { self.error = error.localizedDescription }
+        } catch { if generation == request && !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }
 
@@ -841,9 +975,10 @@ struct LibraryPage: View {
                     Label("日志", systemImage: "clock.arrow.circlepath")
                 }
             }
+            let term = ListSearch(query)
             Section("知识文档") {
                 ForEach(
-                    wiki.filter { query.isEmpty || $0.path.string.localizedCaseInsensitiveContains(query) },
+                    wiki.filter { term.matches($0.path.string) },
                     id: \.path.string
                 ) { file in
                     NavigationLink(file.path.string) { document("wiki", file.name.string, file.path.string) }
@@ -851,7 +986,7 @@ struct LibraryPage: View {
             }
             Section("原始资料") {
                 ForEach(
-                    files.filter { query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query) },
+                    files.filter { term.matches($0.name.string) },
                     id: \.path.string
                 ) { file in
                     NavigationLink(file.name.string) { document("source", file.name.string, file.path.string) }

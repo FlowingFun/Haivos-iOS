@@ -33,7 +33,7 @@ struct OfficeHub: View {
                     }
                 }
             }
-            Section("任务与成果") {
+            Section("任务与交付") {
                 NavigationLink {
                     Matters()
                 } label: {
@@ -53,11 +53,6 @@ struct OfficeHub: View {
                     WorkspaceNotes()
                 } label: {
                     Label("办公记忆", systemImage: "bookmark")
-                }
-                NavigationLink {
-                    Inventory(mode: .results)
-                } label: {
-                    Label("查看成果", systemImage: "doc.on.doc")
                 }
             }
         }.navigationTitle("办公与交付")

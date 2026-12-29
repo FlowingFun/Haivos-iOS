@@ -43,6 +43,49 @@ private struct GroupSurface: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var conservePower = false
+}
+
+// A single highlight for the whole placeholder. No animation per row or
+// timer for a quick cache hit, a background scene or a low-power device.
+struct ListPlaceholder: View {
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.conservePower) private var lowPower
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var delayed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(0..<4, id: \.self) { index in
+                HStack(spacing: 12) {
+                    Circle().frame(width: 24, height: 24)
+                    Capsule().frame(maxWidth: index.isMultiple(of: 2) ? 180 : 132, maxHeight: 16)
+                }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            }
+        }.foregroundStyle(.primary.opacity(0.10))
+            .overlay {
+                if delayed && phase == .active && !reduced && !lowPower {
+                    TimelineView(.animation(minimumInterval: 1.0 / 24)) { tick in
+                        let t = tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
+                        LinearGradient(colors: [.clear, Color(uiColor: .systemBackground).opacity(0.65), .clear],
+                                       startPoint: UnitPoint(x: t * 2 - 1, y: 0.5),
+                                       endPoint: UnitPoint(x: t * 2, y: 0.5))
+                    }.blendMode(.sourceAtop)
+                }
+            }
+            .compositingGroup()
+            .opacity(delayed ? 1 : 0)
+            .padding(.horizontal, 20).padding(.top, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .allowsHitTesting(false).accessibilityElement(children: .ignore).accessibilityLabel("正在加载")
+            .task {
+                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
+                delayed = true
+            }
+    }
+}
+
 struct PageLoading: View {
     var body: some View {
         ProgressView().tint(Color.subtext).accessibilityLabel("正在加载")
@@ -53,6 +96,7 @@ struct PageLoading: View {
 
 struct GlassList<Rows: View>: View {
     var loading = false
+    var placeholder = false
     @ViewBuilder var rows: () -> Rows
     var body: some View {
         List {
@@ -61,7 +105,11 @@ struct GlassList<Rows: View>: View {
         .listStyle(.grouped)
         .opacity(loading ? 0 : 1).allowsHitTesting(!loading).accessibilityHidden(loading)
         .workspacePage()
-        .overlay { if loading { PageLoading() } }
+        .overlay {
+            if loading {
+                if placeholder { ListPlaceholder() } else { PageLoading() }
+            }
+        }
     }
 }
 
@@ -201,15 +249,16 @@ struct FeatureRow: View {
     var detail = ""
     var icon: String
     var tint: Color = .graphite
-    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 22
+    var query = ""
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 24
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: icon).font(.body.weight(.medium)).foregroundStyle(tint)
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 19)).foregroundStyle(tint)
                 .frame(width: iconWidth).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.body).foregroundStyle(Color.ink)
+            VStack(alignment: .leading, spacing: 4) {
+                SearchMatchText(text: title, query: query).font(.callout).tracking(0.1).foregroundStyle(Color.ink)
                 if !detail.isEmpty {
-                    Text(detail).font(.footnote).foregroundStyle(Color.subtext).lineLimit(3)
+                    SearchMatchText(text: detail, query: query).font(.footnote).foregroundStyle(Color.subtext).lineLimit(3)
                 }
             }
             Spacer(minLength: 0)
@@ -275,18 +324,38 @@ struct StatePanel: View {
     }
 }
 
+// Match the settings root without changing forms used by the workspace.
+struct SettingsList<Rows: View>: View {
+    var loading = false
+    @ViewBuilder var rows: () -> Rows
+
+    var body: some View {
+        List {
+            rows().listRowBackground(Color.clear)
+                .listRowSeparator(.hidden).listSectionSeparator(.hidden)
+                .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+        }
+        .listStyle(.grouped).listSectionSpacing(16)
+        .scrollContentBackground(.hidden).background(Color(uiColor: .systemBackground))
+        .navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
+        .scrollDismissesKeyboard(.interactively)
+        .opacity(loading ? 0 : 1).allowsHitTesting(!loading).accessibilityHidden(loading)
+        .overlay { if loading { ListPlaceholder() } }
+    }
+}
+
 struct ReadingSettings: View {
-    @AppStorage("textSize") var size = 17.0
-    @AppStorage("codeSize") var codeSize = 14.0
+    @AppStorage("textSize") var size = 16.0
+    @AppStorage("codeSize") var codeSize = 13.0
     @AppStorage("spacing") var spacing = 5.0
     @AppStorage("showTools") var showTools = true
     @AppStorage("wideChat") var wide = false
     var body: some View {
-        GlassForm {
+        SettingsList {
             Section("预览") {
                 Text("明天的日程已整理好。上午核对项目进展，下午留给文档和复盘。")
-                    .font(.system(size: size)).lineSpacing(spacing)
-                Text(verbatim: "let message = \"Haivos\"").font(.system(size: codeSize, design: .monospaced))
+                    .reading()
+                Text(verbatim: "let message = \"Haivos\"").reading(code: true)
             }
             Section {
                 Stepper("正文字号  \(Int(size))", value: $size, in: 14...25)
@@ -296,8 +365,8 @@ struct ReadingSettings: View {
                 Toggle("显示工具执行过程", isOn: $showTools)
             }
             Button("恢复默认值") {
-                size = 17
-                codeSize = 14
+                size = 16
+                codeSize = 13
                 spacing = 5
                 showTools = true
                 wide = false
@@ -309,12 +378,18 @@ struct ReadingSettings: View {
 struct ReadingStyle: ViewModifier {
     var code: Bool
     @ScaledMetric(relativeTo: .body) var factor: CGFloat = 1
-    @AppStorage("textSize") var size = 17.0
-    @AppStorage("codeSize") var codeSize = 14.0
+    @AppStorage("textSize") var size = 16.0
+    @AppStorage("codeSize") var codeSize = 13.0
     @AppStorage("spacing") var spacing = 5.0
     func body(content: Content) -> some View {
-        content.font(.system(size: (code ? codeSize : size) * factor, design: code ? .monospaced : .default))
-            .lineSpacing(code ? 2 : spacing)
+        let points = (code ? codeSize : size) * factor
+        let font = code ? UIFont.monospacedSystemFont(ofSize: points, weight: .regular)
+                        : UIFont.systemFont(ofSize: points)
+        // Match the Android line box, retaining custom spacing and Dynamic Type.
+        let defaultHeight = (code ? 18.0 / 13 : 24.0 / 16) * points
+        let extra = code || spacing == 5 ? max(0, defaultHeight - font.lineHeight) : spacing * factor
+        content.font(Font(font)).tracking((code ? 0.2 : 0.1) * factor)
+            .lineSpacing(extra).padding(.vertical, extra / 2)
     }
 }
 extension View {
@@ -325,7 +400,8 @@ extension JSON {
     var displayTitle: String { self.display_name.string.or(self.title.string.or(self.name.string.or(id))) }
     var shortDate: String {
         let raw = self.updated_at.string.or(self.created_at.string)
-        if let date = try? Date(raw, strategy: .iso8601) {
+        if let date = (try? Date(raw, strategy: .iso8601)) ??
+            (try? Date(raw, strategy: .iso8601.time(includingFractionalSeconds: true))) {
             return date.formatted(.relative(presentation: .named))
         }
         return String(raw.prefix(16)).replacingOccurrences(of: "T", with: " ")
@@ -342,7 +418,7 @@ struct RemoteList<Rows: View>: View {
     @State private var loadedPath = ""
     @State private var generation = 0
     var body: some View {
-        GlassList(loading: (response == nil || loadedPath != path) && error.isEmpty) {
+        GlassList(loading: (response == nil || loadedPath != path) && error.isEmpty, placeholder: true) {
             if !error.isEmpty {
                 Notice(error)
                 Button("重新加载") { Task { await fetch() } }

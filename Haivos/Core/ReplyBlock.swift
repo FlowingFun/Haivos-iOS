@@ -1,6 +1,92 @@
 import Foundation
 
-enum ReplyBlock {
+// Both the live segmenter and the finished parser must recognize the same fences.
+private struct CodeFence {
+    let marker: Character
+    let length: Int
+    let language: String
+
+    init?(_ line: String) {
+        guard let first = line.first, first == "`" || first == "~" else { return nil }
+        let count = line.prefix { $0 == first }.count
+        guard count >= 3 else { return nil }
+        marker = first
+        length = count
+        language = String(line.dropFirst(count)).trimmed
+    }
+
+    func closes(_ line: String) -> Bool {
+        line.first == marker && line.count >= length && line.allSatisfy { $0 == marker }
+    }
+}
+
+// Keep Markdown markers and blank lines inside display math out of the block parser.
+private struct DisplayMath {
+    private var end: String?
+
+    mutating func consumes(_ line: String) -> Bool {
+        if let closing = end {
+            if line.contains(closing) { end = nil }
+            return true
+        }
+        let closing: String
+        if line.hasPrefix("$$") { closing = "$$" }
+        else if line.hasPrefix("\\[") { closing = "\\]" }
+        else { return false }
+        if !line.dropFirst(2).contains(closing) { end = closing }
+        return true
+    }
+}
+
+struct ReplyListItem: Equatable {
+    let marker: String
+    let text: String
+    let indent: Int
+
+    init?(_ raw: String) {
+        let line = raw.trimmed
+        let number = line.prefix { $0.isASCII && $0.isNumber }
+        indent = min(4, raw.prefix { $0.isWhitespace }.count / 2)
+        let prefix: Int
+        if line.hasPrefix("- [ ] ") || line.hasPrefix("- [x] ") || line.hasPrefix("- [X] ") {
+            marker = line.hasPrefix("- [ ]") ? "☐" : "☑"
+            prefix = 6
+        } else if line.hasPrefix("- ") || line.hasPrefix("* ") || line.hasPrefix("+ ") {
+            marker = ["•", "◦", "▸", "▹"][indent % 4]
+            prefix = 2
+        } else if (1...9).contains(number.count),
+                  line.dropFirst(number.count).hasPrefix(". ") || line.dropFirst(number.count).hasPrefix(") ") {
+            marker = String(line.prefix(number.count + 1))
+            prefix = number.count + 2
+        } else { return nil }
+        text = String(line.dropFirst(prefix))
+    }
+}
+
+enum ReplyBlock: Equatable {
+    enum Boundary {
+        case start, heading, other
+
+        func spacing(before next: ReplyBlock) -> CGFloat {
+            switch self {
+            case .start: return 0
+            case .other: return 24
+            case .heading:
+                switch next {
+                case .body, .list: return 8
+                case .code, .table, .quote: return 16
+                default: return 24
+                }
+            }
+        }
+    }
+
+    var boundary: Boundary {
+        if case .heading = self { return .heading }
+        return .other
+    }
+
+    case list([ReplyListItem])
     case body(String)
     case heading(String, Int)
     case quote(String)
@@ -12,6 +98,7 @@ enum ReplyBlock {
         let lines = input.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var output = [Self]()
         var paragraph = [String]()
+        var display = DisplayMath()
         var i = 0
         func flush() {
             if !paragraph.isEmpty {
@@ -22,8 +109,23 @@ enum ReplyBlock {
         func cells(_ row: String) -> [String] {
             var row = row.trimmed
             if row.first == "|" { row.removeFirst() }
-            if row.last == "|" { row.removeLast() }
-            return row.components(separatedBy: "|").map(\.trimmed)
+            var result = [String]()
+            var cell = ""
+            var escaped = false
+            var inSpan = false
+            for char in row {
+                if char == "|" && !escaped && !inSpan {
+                    result.append(cell.trimmed)
+                    cell = ""
+                } else {
+                    if char == "`" && !escaped { inSpan.toggle() }
+                    if char == "|" && escaped { cell.removeLast() }
+                    cell.append(char)
+                }
+                escaped = char == "\\" && !escaped
+            }
+            if !cell.isEmpty || row.last != "|" { result.append(cell.trimmed) }
+            return result
         }
         func separator(_ row: String) -> Bool {
             guard row.contains("|") else { return false }
@@ -43,15 +145,19 @@ enum ReplyBlock {
             let raw = lines[i]
             let line = raw.trimmed
             i += 1
+            if display.consumes(line) {
+                paragraph.append(raw)
+                continue
+            }
             if line.isEmpty {
                 flush()
                 continue
             }
-            if line.hasPrefix("```") {
+            if let fence = CodeFence(line) {
                 flush()
                 let start = i
-                while i < lines.count && !lines[i].trimmed.hasPrefix("```") { i += 1 }
-                output.append(.code(String(line.dropFirst(3)).trimmed, lines[start..<i].joined(separator: "\n")))
+                while i < lines.count && !fence.closes(lines[i].trimmed) { i += 1 }
+                output.append(.code(fence.language, lines[start..<i].joined(separator: "\n")))
                 i += 1
             } else if line.hasPrefix("#"), let space = line.firstIndex(of: " "),
                 line[..<space].allSatisfy({ $0 == "#" }), line[..<space].count <= 6
@@ -82,10 +188,14 @@ enum ReplyBlock {
                     i += 1
                 }
                 output.append(.table(table))
-            } else if line.hasPrefix("- [ ] ") || line.hasPrefix("- [x] ") || line.hasPrefix("- [X] ") {
-                paragraph.append((line.hasPrefix("- [ ]") ? "☐  " : "☑  ") + String(line.dropFirst(6)))
-            } else if line.hasPrefix("- ") || line.hasPrefix("* ") {
-                paragraph.append(String(raw.prefix(while: { $0.isWhitespace })) + "•  " + String(line.dropFirst(2)))
+            } else if let first = ReplyListItem(raw) {
+                flush()
+                var items = [first]
+                while i < lines.count, let next = ReplyListItem(lines[i]) {
+                    items.append(next)
+                    i += 1
+                }
+                output.append(.list(items))
             } else {
                 paragraph.append(raw)
             }
@@ -101,17 +211,27 @@ struct StreamingReply {
     private(set) var sections = [String]()
     private(set) var tail = ""
     private var plainSections = Set<Int>()
+    private var headingEnds = Set<Int>()
+
+    func boundary(before index: Int) -> ReplyBlock.Boundary {
+        guard index > 0 else { return .start }
+        return headingEnds.contains(index - 1) ? .heading : .other
+    }
     private var tailHasMarkup = false
     private var lineStart = 0
-    private var inCode = false
-    private var snapshot = ""
+    private var fence: CodeFence?
+    private var display = DisplayMath()
+    private var snapshot: String?
 
     // Havi can replace a partially rendered snapshot rather than append a delta.
     mutating func update(_ text: String) {
-        if !text.utf8.starts(with: snapshot.utf8) { self = Self() }
-        let delta = String(decoding: text.utf8.dropFirst(snapshot.utf8.count), as: UTF8.self)
+        if let snapshot, text.utf8.starts(with: snapshot.utf8) {
+            append(String(decoding: text.utf8.dropFirst(snapshot.utf8.count), as: UTF8.self))
+        } else {
+            self = Self()
+            append(text)
+        }
         snapshot = text
-        append(delta)
     }
 
     // A paragraph keeps its index as it moves from the writing edge to history.
@@ -120,18 +240,30 @@ struct StreamingReply {
     func paragraph(_ index: Int) -> String {
         if index < sections.count { return sections[index] }
         if plainTail && tail.last?.isNewline == true { return String(tail.dropLast()) }
-        // Finish just the opening bold span for display. Keep the wire text
-        // unchanged so a later closing marker, copy or replay stays exact.
-        if tail.hasPrefix("**"), !tail.hasPrefix("***"), !tail.contains("\n") {
-            let rest = tail.dropFirst(2)
-            if rest.isEmpty { return "" }
-            if !rest.contains("**"), rest.first?.isWhitespace == false {
-                let core = rest.last == "*" ? rest.dropLast() : rest
-                let value = String(core).trimmingCharacters(in: .whitespaces)
-                if !value.isEmpty { return "**" + value + "**" + String(core.dropFirst(value.count)) }
+        guard !plainTail, fence == nil, tail.utf8.count < 32_768 else { return tail }
+        // Repair only the current line, never the source used by copy, replay or storage.
+        let text = tail.last?.isNewline == true ? String(tail.dropLast()) : tail
+        let start = text.lastIndex(where: { $0.isNewline }).map { text.index(after: $0) } ?? text.startIndex
+        let line = text[start...]
+        if CodeFence(String(line).trimmed) != nil { return text }
+        if !line.contains("\\") {
+            if line.filter({ $0 == "`" }).count == 1, !line.hasSuffix("`") {
+                return text + "`"
+            }
+            if !line.contains("`"), !line.contains("***"), let open = line.range(of: "**", options: .backwards) {
+                let rest = line[open.upperBound...]
+                if line.components(separatedBy: "**").count.isMultiple(of: 2) {
+                    let prefix = String(text[..<open.lowerBound])
+                    if rest.isEmpty { return prefix }
+                    if rest.first?.isWhitespace == false {
+                        let core = rest.last == "*" ? rest.dropLast() : rest
+                        let value = String(core).trimmingCharacters(in: .whitespaces)
+                        if !value.isEmpty { return prefix + "**" + value + "**" + String(core.dropFirst(value.count)) }
+                    }
+                }
             }
         }
-        return tail
+        return text
     }
 
     var plainTail: Bool { !tailHasMarkup }
@@ -145,7 +277,7 @@ struct StreamingReply {
         if !tailHasMarkup {
             tailHasMarkup = bytes.contains { byte in
                 switch byte {
-                case 9, 35, 42, 45, 60, 62, 91, 92, 95, 96, 124, 126: return true
+                case 9, 35, 36, 41, 42, 43, 45, 46, 60, 62, 91, 92, 95, 96, 124, 126: return true
                 default: return false
                 }
             }
@@ -155,18 +287,31 @@ struct StreamingReply {
 
     mutating func append(_ delta: String) {
         guard !delta.isEmpty else { return }
+        // A directly appended delta invalidates the last whole-text baseline.
+        snapshot = nil
         var bytes = delta.utf8[...]
         while let end = bytes.firstIndex(of: 10), sections.count < 250 {
             extend(bytes[...end])
             bytes = bytes[bytes.index(after: end)...]
             let line = String(decoding: tail.utf8.dropFirst(lineStart), as: UTF8.self).trimmed
             lineStart = tail.utf8.count
-            let fence = line.hasPrefix("```")
-            if fence { inCode.toggle() }
-            guard !inCode && (line.isEmpty || fence) else { continue }
+            if let current = fence {
+                guard current.closes(line) else { continue }
+                fence = nil
+            } else if display.consumes(line) {
+                continue
+            } else if let opening = CodeFence(line) {
+                fence = opening
+                continue
+            } else if !line.isEmpty {
+                continue
+            }
             let segment = tail.trimmingCharacters(in: .newlines)
             if !segment.trimmed.isEmpty {
                 if plainTail { plainSections.insert(sections.count) }
+                if segment.contains("#"), ReplyBlock.split(segment).last?.boundary == .heading {
+                    headingEnds.insert(sections.count)
+                }
                 sections.append(segment)
             }
             tail = ""
@@ -174,5 +319,47 @@ struct StreamingReply {
             lineStart = 0
         }
         if !bytes.isEmpty { extend(bytes) }
+    }
+}
+
+// Highlight common tokens only in explicitly tagged source. Unknown languages
+// and large output stay verbatim. Ranges refer to the original UTF-16 buffer.
+enum CodeToken: Int {
+    case comment = 1, literal, keyword, number
+
+    private static let pattern = #"(?m)(//[^\n]*|/\*[\s\S]*?\*/)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\b(as|async|await|break|case|catch|class|const|continue|def|do|else|enum|export|false|for|from|func|function|guard|if|import|in|interface|let|new|nil|null|private|public|return|static|struct|switch|throw|true|try|type|var|while|yield)\b|\b(\d+(?:\.\d+)?)\b"#
+    private static let standard = try? NSRegularExpression(pattern: pattern)
+    private static let python = try? NSRegularExpression(
+        pattern: pattern.replacingOccurrences(of: #"//[^\n]*|/\*[\s\S]*?\*/"#, with: #"#[^\n]*"#)
+            .replacingOccurrences(of: "nil|null", with: "None|True|False|elif|except|lambda|with"))
+
+    private static let sql = try? NSRegularExpression(
+        pattern: #"(?im)(--[^\n]*|/\*[\s\S]*?\*/)|('(?:''|[^'])*'|"[^"]*")|\b(select|as|distinct|from|where|and|or|in|is|not|null|case|when|then|else|end|join|left|right|inner|outer|on|having|group|by|order|desc|asc|limit|offset|update|set|insert|into|values|delete|create|table|with|union|all|count|sum)\b|\b(\d+(?:\.\d+)?)\b"#)
+    private static let shell = try? NSRegularExpression(
+        pattern: #"(?m)(#[^\n]*)|("(?:\\.|[^"\\\n])*"|'[^'\n]*')|\b(if|then|elif|else|fi|for|while|do|done|case|esac|in|function|return|export|echo|cd|exit|local|set)\b|\b(\d+)\b"#)
+    private static let markup = try? NSRegularExpression(
+        pattern: #"(<!--[\s\S]*?-->)|("[^"]*"|'[^']*')|(</?[\w:-]+|/?>)|\b(\d+)\b"#)
+    private static let css = try? NSRegularExpression(
+        pattern: #"(/\*[\s\S]*?\*/)|("[^"]*"|'[^']*')|([\w-]+(?=\s*:))|(#[a-fA-F0-9]{3,8}\b|\b\d+(?:\.\d+)?(?:px|em|rem|vh|vw|%)?)"#)
+
+    static func ranges(in text: String, language: String) -> [(CodeToken, NSRange)] {
+        guard text.utf8.count <= 32_768 else { return [] }
+        let regex: NSRegularExpression?
+        switch language.lowercased().split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? "" {
+        case "sql", "sqlite", "postgresql": regex = sql
+        case "bash", "sh", "zsh", "shell": regex = shell
+        case "html", "xml", "svg", "xhtml": regex = markup
+        case "css": regex = css
+        case "py", "python": regex = python
+        case "swift", "kotlin", "java", "js", "javascript", "ts", "typescript", "tsx", "jsx", "mjs", "cjs", "react", "c", "cpp", "go", "rust", "json":
+            regex = standard
+        default: return []
+        }
+        return regex?.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            for i in 1..<match.numberOfRanges where match.range(at: i).location != NSNotFound {
+                if let token = CodeToken(rawValue: i) { return (token, match.range(at: i)) }
+            }
+            return nil
+        } ?? []
     }
 }

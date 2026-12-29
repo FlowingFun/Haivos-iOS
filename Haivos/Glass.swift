@@ -77,6 +77,37 @@ struct GlassCanvas: View {
     }
 }
 
+// Neutral controls over the plain home canvas, including the expanded editor.
+struct HomeSurface: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let opaque = solid || contrast == .increased
+        content.background {
+            ZStack {
+                if opaque {
+                    shape.fill(Color(uiColor: .secondarySystemBackground))
+                } else {
+                    shape.fill(.ultraThinMaterial)
+                        .overlay(shape.fill(Color(uiColor: .systemBackground).opacity(scheme == .dark ? 0.48 : 0.65)))
+                }
+                if scheme == .dark && !opaque {
+                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.24), .white.opacity(0.09)],
+                                                      startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+                } else {
+                    shape.strokeBorder(Color.primary.opacity(opaque ? 0.4 : 0.15), lineWidth: 0.75)
+                }
+            }
+            .shadow(color: .black.opacity(0.09), radius: 12, y: 3)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
 // Keep a constant hit area. Only the optical surface follows the press.
 private struct GlassPanel: ViewModifier {
     let radius: CGFloat
@@ -194,6 +225,21 @@ extension View {
         } else {
             self.buttonStyle(GlassTile(radius: 100, padded: true))
         }
+    }
+}
+
+/// Keep the hit target fixed and avoid stacking a second material on an icon.
+struct IconPress: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let active = enabled && configuration.isPressed
+        return configuration.label
+            .scaleEffect(active && !reduced ? 0.94 : 1)
+            .opacity(enabled ? (active ? 0.62 : 1) : 0.44)
+            .animation(reduced ? nil : (active ? .easeOut(duration: 0.07) : .snappy(duration: 0.18)), value: active)
+            .contentShape(Rectangle())
     }
 }
 

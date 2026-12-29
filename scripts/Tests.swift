@@ -80,9 +80,10 @@ import Foundation
         other.id = "other"
         other.runID = "b"
         let answer = Line(id: "answer", text: "done")
-        let blocks = TranscriptBlock.group([line, progress, tool, other, answer])
+        let groupedLines = [line, progress, tool, other, answer]
+        let blocks = TranscriptBlock.group(groupedLines)
         precondition(blocks.map(\.id) == ["m", "p", "other", "answer"])
-        precondition(blocks[1].activity && blocks[1].lines.map(\.id) == ["p", "t"])
+        precondition(blocks[1].activity && groupedLines[blocks[1].range].map(\.id) == ["p", "t"])
         var changed = tool
         changed.changes = JSON(["path": "file"])
         var photo = tool

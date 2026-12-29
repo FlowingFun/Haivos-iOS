@@ -13,18 +13,20 @@ struct ProfilePage: View {
     @State private var usage = JSON()
     @State private var usageError = ""
     var body: some View {
-        GlassForm {
+        SettingsList {
             Section {
                 PhotosPicker(selection: $photo, matching: .images) {
-                    HStack {
-                        AccountAvatar(size: 56)
-                        Text("更换头像").font(.headline).foregroundStyle(Color.graphite)
-                    }
+                    VStack(spacing: 12) {
+                        AccountAvatar(size: 72)
+                        Text("更换头像").font(.callout).foregroundStyle(Color.graphite)
+                    }.frame(maxWidth: .infinity)
                 }
-                TextField("显示名称", text: $name)
-                Button("保存名称") { Task { await profile(save: true) } }.disabled(
-                    name.trimmed.isEmpty || name.trimmed == original)
-                Notice(error)
+                TextField("显示名称", text: $name).textContentType(.nickname)
+                if name.trimmed != original {
+                    Button("保存名称") { Task { await profile(save: true) } }
+                        .disabled(name.trimmed.isEmpty)
+                }
+                if !error.isEmpty { Notice(error) }
             }.disabled(busy)
             Section("模型用量") {
                 Picker("时间范围", selection: $days) {
@@ -107,9 +109,9 @@ struct ModelDirectory: View {
     @State private var query = ""
     var body: some View {
         RemoteList(path: "/haivos/models") { data in
+            let search = ListSearch(query)
             let models = data.models.items.filter { item in
-                query.isEmpty
-                    || (item.display.string + item.id + item.provider.string).localizedCaseInsensitiveContains(query)
+                search.matches(item.display.string) || search.matches(item.id) || search.matches(item.provider.string)
             }
             if models.isEmpty { StatePanel(title: "没有匹配的模型", detail: "", symbol: "cpu") }
             ForEach(models) { item in
@@ -137,14 +139,19 @@ struct ExtensionCatalog: View {
         RemoteList(path: "/haivos/resources" + route, revision: revision) { value in
             Notice(error)
             let all = selection == 2 ? value.items : value.itemsFromPage
+            let search = ListSearch(query)
             let results = all.filter {
                 (selection != 0 || $0.kind.string == "skill")
-                    && (query.isEmpty
-                        || ($0.displayTitle + $0.description.string).localizedCaseInsensitiveContains(query))
+                    && (search.matches($0.displayTitle) || search.matches($0.description.string))
             }
             if results.isEmpty { StatePanel(title: "暂无匹配扩展", detail: "", symbol: "puzzlepiece.extension") }
-            ForEach(results.indices, id: \.self) { i in
-                let item = results[i]
+            // Stable within a category, even when filtering moves a row.
+            let rows = results.map { item in
+                let key = selection == 2 ? item.plugin_id.string : item.name.string
+                return (id: String(selection) + "/" + key.or(item.id), value: item)
+            }
+            ForEach(rows, id: \.id) { row in
+                let item = row.value
                 DetailFold(title: item.displayTitle,
                            icon: ["puzzlepiece.extension", "cable.connector", "shippingbox"][selection],
                            status: item.enabled.flag ? "enabled" : "disabled") {
@@ -217,9 +224,10 @@ struct ToolSelection: View {
     @State private var search = ""
     var body: some View {
         RemoteList(path: "/haivos/resources/slash") { response in
+            let term = ListSearch(search)
             let tools = response.itemsFromPage.filter { tool in
                 (tool.enabled.missing || tool.enabled.flag)
-                    && (search.isEmpty || tool.displayTitle.localizedCaseInsensitiveContains(search))
+                    && term.matches(tool.displayTitle)
             }
             if tools.isEmpty { StatePanel(title: "没有可用扩展", detail: "", symbol: "puzzlepiece.extension") }
             ForEach(tools) { item in

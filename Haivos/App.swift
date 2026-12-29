@@ -79,12 +79,15 @@ final class Session {
         if let origin, let saved = Vault.load(), saved.matches(origin) {
             account = Account(server: origin, user: saved.user, userID: saved.userID, token: saved.token)
         }
+        deviceWrites = DeviceWrites(file: account.map(DeviceWrites.location))
         restorePins()
         UserDefaults.standard.removeObject(forKey: "server")
     }
 
     let reader = ReplyReader()
     let history = HistoryCache()
+    var deviceWrites = DeviceWrites()
+    var attachments = AttachmentCache()
     var api: Service {
         #if DEBUG
             if let demo { return demo }
@@ -100,6 +103,11 @@ final class Session {
         try Vault.save(next)
         reader.stop()
         history.clear()
+        if next == nil || account.map(DeviceWrites.location) != next.map(DeviceWrites.location) {
+            deviceWrites.clear()
+        }
+        deviceWrites = DeviceWrites(file: next.map(DeviceWrites.location))
+        attachments = AttachmentCache()
         profile = AccountProfile<UIImage>()
         recentSearches = RecentSearches()
         account = next
@@ -110,6 +118,7 @@ final class Session {
 @main
 struct HaivosApp: App {
     @State private var session = Session()
+    @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
     @AppStorage("accent") private var accent = "默认"
     @Environment(\.scenePhase) var phase
     @AppStorage("appearance") private var appearance = 0
@@ -127,8 +136,14 @@ struct HaivosApp: App {
                 #endif
             }
             .environment(session)
+            .environment(\.conservePower, lowPower)
+            .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+                lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) {
-                _ in session.history.clear()
+                _ in
+                session.history.clear()
+                session.attachments = AttachmentCache()
             }
             .environment(\.defaultMinListRowHeight, 46)
             .buttonStyle(GlassPress())
@@ -188,7 +203,7 @@ struct MainTabs: View {
                 }.tag(3)
             }
             NavigationStack { Tools() }
-                .tabItem { Label("工具", systemImage: "square.grid.2x2") }.tag(2)
+                .tabItem { Label("功能", systemImage: "square.grid.2x2") }.tag(2)
         }.sensoryFeedback(.selection, trigger: selected)
             .onChange(of: pinned) { if pinned == .none && selected == 3 { selected = 2 } }
     }
@@ -227,19 +242,6 @@ struct ActionButton: View {
     }
 }
 
-private enum SettingsGroup: String, CaseIterable {
-    case profile = "账号 个人资料与用量 头像 显示名称 昵称 模型用量"
-    case appearance = "外观与布局 浅色模式 深色模式 跟随系统 主题 黑夜 白天 夜间 暗色"
-    case custom = "外观与布局 底栏快捷入口 标签栏 固定工具"
-    case accent = "外观与布局 强调色 颜色 配色"
-    case reading = "外观与布局 阅读与排版 字体 字号 字重 行距"
-    case personalization = "工作台 个性化 记忆管理 记忆库 用户与项目记忆 用户记忆 项目记忆 Havi 记忆 Havi记忆 自动记忆 长期偏好"
-    case models = "工作台 可用模型 AI 模型列表"
-    case browser = "Havi 网页接管 清除云端网页登录状态"
-    case security = "账号安全 更改密码"
-    case logout = "退出登录 注销登录 登出"
-}
-
 struct Preferences: View {
     @Environment(Session.self) var session
     @AppStorage("appearance") var appearance = 0
@@ -253,148 +255,186 @@ struct Preferences: View {
     @State private var error = ""
     @State private var searching = false
     @State private var query = ""
-    private func matches(_ group: SettingsGroup) -> Bool {
-        let term = query.trimmed
-        return term.isEmpty || group.rawValue.localizedCaseInsensitiveContains(term) ||
-            (group == .profile && session.displayName.localizedCaseInsensitiveContains(term))
-    }
+    @State private var showingProfile = false
+    @State private var changingPassword = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
-        GlassForm {
-            if !SettingsGroup.allCases.contains(where: matches) {
-                StatePanel(title: "没有匹配的设置", detail: "可以搜索头像、深色模式或密码。", symbol: "magnifyingglass").coverRow()
-            }
-            if matches(.profile) {
-                Section {
-                    NavigationLink {
-                        ProfilePage()
-                    } label: {
-                        HStack(spacing: 16) {
-                            AccountAvatar(size: 46)
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(session.displayName).font(.headline)
-                                Text("个人资料与用量").foregroundStyle(Color.subtext).font(.subheadline)
-                            }
-                        }.padding(.vertical, 8)
-                    }
+        let entries = SettingsEntry.results(for: query, name: session.displayName)
+        List {
+            Group {
+                if entries.contains(.profile) { profile }
+                if entries.contains(where: { [SettingsEntry.appearance, .accent, .reading, .pinned].contains($0) }) {
+                    heading("通用")
+                    general(entries)
                 }
-            }
-            if matches(.appearance) || matches(.custom) || matches(.accent) || matches(.reading) {
-                Section("外观与布局") {
-                    if matches(.appearance) {
-                        Picker("外观", selection: $appearance) {
-                            Text("跟随系统").tag(0)
-                            Text("浅色").tag(1)
-                            Text("深色").tag(2)
-                        }.pickerStyle(.segmented).padding(.vertical, 5)
+                if entries.contains(.memories) || entries.contains(.havi) {
+                    heading("个性化")
+                    if entries.contains(.memories) {
+                        NavigationLink { MemoryList() } label: {
+                            SettingLabel("用户与项目记忆", icon: "brain", query: query)
+                        }
                     }
-                    if matches(.custom) || matches(.accent) {
-                        Customization(showPinned: matches(.custom), showAccent: matches(.accent))
-                    }
-                    if matches(.reading) {
-                        NavigationLink {
-                            ReadingSettings()
-                        } label: {
-                            Label("阅读与排版", systemImage: "text.alignleft")
+                    if entries.contains(.havi) {
+                        NavigationLink { MemoryList(havi: true) } label: {
+                            SettingLabel("Havi 记忆", icon: "bubble.left.and.text.bubble.right", query: query)
                         }
                     }
                 }
-            }
-            if matches(.personalization) || matches(.models) {
-                Section("工作台") {
-                    if matches(.personalization) {
-                        NavigationLink {
-                            PersonalizationSettings()
-                        } label: {
-                            FeatureRow(title: "个性化", detail: query.trimmed.isEmpty ? "" : "用户与项目记忆、Havi 记忆",
-                                       icon: "slider.horizontal.3")
+                if entries.contains(.browser) || entries.contains(.password) {
+                    heading("安全与数据")
+                    if entries.contains(.password) { passwordControls }
+                    if entries.contains(.browser) { browserControls }
+                }
+                if !error.isEmpty { Notice(error) }
+                if entries.contains(.logout) {
+                    Button(role: .destructive) { confirm = true } label: {
+                        SettingLabel("退出登录", icon: "rectangle.portrait.and.arrow.right", query: query)
+                            .foregroundStyle(.red)
+                    }.padding(.top, 16).disabled(busy)
+                        .confirmationDialog("退出当前账号？", isPresented: $confirm) {
+                            Button("退出登录", role: .destructive) { finish(change: false) }
                         }
-                    }
-                    if matches(.models) {
-                        NavigationLink {
-                            ModelDirectory()
-                        } label: {
-                            FeatureRow(title: "可用模型", icon: "cpu")
-                        }
-                    }
                 }
             }
-            if matches(.browser) {
-                Section {
-                    Button("清除云端网页登录状态", role: .destructive) { clearPage = true }
-                        .disabled(busy)
-                        .confirmationDialog(
-                            "确定清除 Havi 保存的网页登录状态？后续任务可能需要重新登录。", isPresented: $clearPage, titleVisibility: .visible
-                        ) {
-                            Button("确定清除", role: .destructive) {
-                                busy = true
-                                cleared = false
-                                error = ""
-                                Task {
-                                    defer { busy = false }
-                                    do {
-                                        try await session.api.call("/havi/browser/state", method: "DELETE")
-                                        cleared = true
-                                    } catch { self.error = error.localizedDescription }
-                                }
-                            }
-                        }
-                    if cleared { Label("已清除", systemImage: "checkmark").foregroundStyle(Color.subtext) }
-                } header: {
-                    Text("Havi 网页接管")
-                }
+            .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+            .listRowSeparator(.hidden)
+        }
+        .listStyle(.plain)
+        .overlay {
+            if entries.isEmpty { ContentUnavailableView.search(text: query) }
+        }
+        .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .navigationDestination(isPresented: $showingProfile) { ProfilePage() }
+        .modifier(PageSearch(query: $query, searching: $searching, title: "搜索设置", prompt: "搜索设置"))
+        .onChange(of: searching) { resetPassword() }
+        .onChange(of: query) {
+            if changingPassword && !entries.contains(.password) { resetPassword() }
+        }
+        .onDisappear { resetPassword() }
+        #if DEBUG
+        .onAppear {
+            if ProcessInfo.processInfo.environment["GALLERY"] == "preferencesSearch" {
+                searching = true
+                query = "记忆"
             }
-            if matches(.security) {
-                Section("账号安全") {
-                    DetailFold(title: "更改密码", icon: "lock") {
-                        VStack(spacing: 0) {
-                            SecureField("当前密码", text: $original).textContentType(.password).frame(minHeight: 44)
-                            Divider()
-                            SecureField("新密码", text: $next).textContentType(.newPassword).frame(minHeight: 44)
-                            Divider()
-                            SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword).frame(minHeight: 44)
-                        }
-                        if !repeatPassword.isEmpty && next != repeatPassword { Notice("两次密码不一致") }
-                        Button("保存并重新登录") { finish(change: true) }.disabled(
-                            original.isEmpty || next.isEmpty || next != repeatPassword || busy)
+        }
+        #endif
+    }
+
+    private var profile: some View {
+        Button { showingProfile = true } label: {
+            if query.trimmed.isEmpty {
+                VStack(spacing: 12) {
+                    AccountAvatar(size: 72)
+                    VStack(spacing: 4) {
+                        Text(session.displayName).font(.title3.weight(.semibold))
+                            .multilineTextAlignment(.center).lineLimit(2)
+                        Text("个人资料与用量").font(.footnote).foregroundStyle(Color.subtext)
                     }
+                }.padding(.top, 12).padding(.bottom, 4)
+                    .frame(maxWidth: .infinity).contentShape(Rectangle())
+                    .accessibilityElement(children: .combine)
+            } else {
+                SettingLabel("个人资料与用量", icon: "person.crop.circle", query: query)
+            }
+        }.buttonStyle(GlassPress(radius: 16)).foregroundStyle(Color.ink)
+    }
+
+    private func heading(_ title: String) -> some View {
+        Text(title).font(.footnote.weight(.medium)).foregroundStyle(Color.subtext)
+            .padding(.top, query.trimmed.isEmpty ? 24 : 8).padding(.bottom, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private func general(_ entries: [SettingsEntry]) -> some View {
+        if entries.contains(.appearance) {
+            Picker(selection: $appearance) {
+                Text("跟随系统").tag(0)
+                Text("浅色").tag(1)
+                Text("深色").tag(2)
+            } label: { SettingLabel("外观", icon: "circle.lefthalf.filled", query: query) }
+                .pickerStyle(.menu)
+        }
+        if entries.contains(.accent) { AccentSetting(query: query) }
+        if entries.contains(.reading) {
+            NavigationLink { ReadingSettings() } label: {
+                SettingLabel("阅读与排版", icon: "text.alignleft", query: query)
+            }
+        }
+        if entries.contains(.pinned) { PinnedSetting(query: query) }
+    }
+
+    @ViewBuilder private var passwordControls: some View {
+        Button {
+            withAnimation(reduced ? nil : .snappy(duration: 0.2)) {
+                if changingPassword { resetPassword() } else { changingPassword = true }
+            }
+        } label: {
+            HStack {
+                SettingLabel("更改密码", icon: "lock", query: query)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.subtext).rotationEffect(.degrees(changingPassword ? 90 : 0))
+            }.foregroundStyle(Color.ink)
+        }.disabled(busy).accessibilityValue(changingPassword ? "已展开" : "已收起")
+        if changingPassword {
+            VStack(spacing: 0) {
+                SecureField("当前密码", text: $original).textContentType(.password).frame(minHeight: 44)
+                Divider()
+                SecureField("新密码", text: $next).textContentType(.newPassword).frame(minHeight: 44)
+                Divider()
+                SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword).frame(minHeight: 44)
+            }
+            if !repeatPassword.isEmpty && next != repeatPassword { Notice("两次密码不一致") }
+            Button("保存并重新登录") { finish(change: true) }.disabled(
+                original.isEmpty || next.isEmpty || next != repeatPassword || busy)
+        }
+    }
+
+    private func resetPassword() {
+        changingPassword = false
+        original = ""
+        next = ""
+        repeatPassword = ""
+    }
+
+    @ViewBuilder private var browserControls: some View {
+        Button {
+            clearPage = true
+        } label: {
+            SettingLabel("清除云端网页登录状态", icon: "globe", query: query).foregroundStyle(Color.ink)
+        }
+        .disabled(busy)
+        .confirmationDialog("确定清除 Havi 保存的网页登录状态？后续任务可能需要重新登录。",
+                            isPresented: $clearPage, titleVisibility: .visible) {
+            Button("确定清除", role: .destructive) {
+                busy = true
+                cleared = false
+                error = ""
+                Task {
+                    defer { busy = false }
+                    do {
+                        try await session.api.call("/havi/browser/state", method: "DELETE")
+                        cleared = true
+                    } catch { self.error = error.localizedDescription }
                 }
             }
-            if !error.isEmpty { Notice(error) }
-            if matches(.logout) {
-                Button(role: .destructive) {
-                    confirm = true
-                } label: {
-                    Text("退出登录").font(.body.weight(.medium)).frame(maxWidth: .infinity, minHeight: 44)
-                }.disabled(busy)
-                    .confirmationDialog("退出当前账号？", isPresented: $confirm) {
-                        Button("退出登录", role: .destructive) { finish(change: false) }
-                    }
-            }
-        }.navigationTitle("设置").scrollDismissesKeyboard(.interactively)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        searching.toggle()
-                        if !searching { query = "" }
-                    } label: {
-                        Image(systemName: searching ? "xmark" : "magnifyingglass")
-                    }.accessibilityLabel(searching ? "退出搜索" : "搜索设置")
-                }
-            }
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if searching { GlassSearchField(text: $query, prompt: "搜索设置", autofocus: true) }
-            }
+        }
+        if cleared { Label("已清除", systemImage: "checkmark").foregroundStyle(Color.subtext) }
     }
 
     func finish(change: Bool) {
+        let currentPassword = original
+        let newPassword = next
         busy = true
+        error = ""
         Task {
             defer { busy = false }
             do {
                 let api = session.api
                 if change {
-                    try await api.call("/account/password", ["current_password": original, "new_password": next])
+                    try await api.call("/account/password", ["current_password": currentPassword, "new_password": newPassword])
                 }
                 try session.set(nil)
                 _ = try? await api.call("/account/logout", [:])

@@ -4,14 +4,21 @@ import UniformTypeIdentifiers
 
 enum Photo {
     static func avatar(_ data: Data) async throws -> UIImage {
+        try await thumbnail(data, pixels: 256)
+    }
+
+    static func thumbnail(_ data: Data, pixels: Int) async throws -> UIImage {
+        try Task.checkCancellation()
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 256,
+            kCGImageSourceThumbnailMaxPixelSize: pixels,
+            kCGImageSourceShouldCacheImmediately: true,
         ]
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
             let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-        else { throw Failure("无法读取头像。") }
+        else { throw Failure("无法读取图片。") }
+        try Task.checkCancellation()
         return UIImage(cgImage: image)
     }
 
@@ -40,14 +47,45 @@ enum Photo {
     }
 }
 
+// Session-local and memory only. Keep encoded originals for zoom, never a
+// decoded camera-sized bitmap in every cell of a long conversation.
+final class PhotoResource {
+    let image: UIImage
+    let bytes: Data
+    init(image: UIImage, bytes: Data) {
+        self.image = image
+        self.bytes = bytes
+    }
+}
+
+@MainActor
+final class AttachmentCache {
+    private let cache = NSCache<NSString, PhotoResource>()
+
+    init() {
+        cache.countLimit = 32
+        cache.totalCostLimit = 24 * 1024 * 1024
+    }
+
+    func resource(for key: NSString) -> PhotoResource? { cache.object(forKey: key) }
+
+    func insert(_ resource: PhotoResource, key: NSString) {
+        guard let bitmap = resource.image.cgImage else { return }
+        let cost = bitmap.bytesPerRow * bitmap.height + resource.bytes.count
+        if cost <= cache.totalCostLimit / 2 { cache.setObject(resource, forKey: key, cost: cost) }
+    }
+}
+
 struct SelectedPhoto: View {
     let data: Data
     let index: Int
     let remove: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var image: UIImage?
     @State private var preview = false
     var body: some View {
         ZStack(alignment: .topTrailing) {
+            RoundedRectangle(cornerRadius: 14).fill(Color.primary.opacity(0.06))
             if let image {
                 Button {
                     preview = true
@@ -55,21 +93,133 @@ struct SelectedPhoto: View {
                     Image(uiImage: image).resizable().scaledToFill().frame(width: 76, height: 76).clipped()
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                 }.accessibilityLabel("预览图片 \(index + 1)")
-                    .fullScreenCover(isPresented: $preview) {
-                        ZStack(alignment: .topTrailing) {
-                            Color.black.ignoresSafeArea()
-                            Image(uiImage: image).resizable().scaledToFit().frame(
-                                maxWidth: .infinity, maxHeight: .infinity)
-                            SheetClose().buttonStyle(GlassTile(radius: 22)).padding(12)
-                        }
-                    }
-                Button(action: remove) {
-                    Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(
-                        .white, .black.opacity(0.7)
-                    )
-                    .font(.title3).padding(6)
-                }.accessibilityLabel("移除图片 \(index + 1)")
+                    .modifier(PhotoPresentation(image: image, bytes: data, presented: $preview))
+                    .transition(.opacity)
             }
-        }.task(id: data) { image = UIImage(data: data) }
+            Button(action: remove) {
+                Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(
+                    .white, .black.opacity(0.7)
+                )
+                .font(.title3).frame(width: 44, height: 44).contentShape(Rectangle())
+            }.accessibilityLabel("移除图片 \(index + 1)")
+        }.frame(width: 76, height: 76)
+        .animation(reduced ? nil : .easeOut(duration: 0.14), value: image != nil)
+        .task {
+            guard image == nil else { return }
+            let thumbnail = try? await Photo.thumbnail(data, pixels: 256)
+            if !Task.isCancelled { image = thumbnail ?? UIImage(data: data) }
+        }
+    }
+}
+
+// Each thumbnail owns its own namespace, even when the same attachment is
+// shown in both the composer and the transcript.
+struct PhotoPresentation: ViewModifier {
+    let image: UIImage
+    let bytes: Data
+    @Binding var presented: Bool
+    @Namespace private var zoom
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18.0, *), !reduced {
+            content.matchedTransitionSource(id: "photo", in: zoom)
+                .fullScreenCover(isPresented: $presented) {
+                    viewer.navigationTransition(.zoom(sourceID: "photo", in: zoom))
+                }
+        } else {
+            content.fullScreenCover(isPresented: $presented) { viewer }
+        }
+    }
+
+    private var viewer: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            FullPhoto(thumbnail: image, bytes: bytes).ignoresSafeArea()
+            SheetClose().buttonStyle(GlassTile(radius: 22)).padding(12)
+        }
+    }
+}
+
+private struct FullPhoto: View {
+    let thumbnail: UIImage
+    let bytes: Data
+    @State private var original: UIImage?
+
+    var body: some View {
+        ZoomPhoto(image: original ?? thumbnail)
+            .task {
+                // Limit only the display bitmap. Keep the attachment data unchanged.
+                let full = try? await Photo.thumbnail(bytes, pixels: 4096)
+                if !Task.isCancelled { original = full }
+            }
+    }
+}
+
+private struct ZoomPhoto: UIViewRepresentable {
+    let image: UIImage
+    func makeUIView(context: Context) -> PhotoScroll {
+        let scroll = PhotoScroll()
+        scroll.photo.image = image
+        scroll.photo.contentMode = .scaleAspectFit
+        scroll.addSubview(scroll.photo)
+        scroll.delegate = scroll
+        scroll.minimumZoomScale = 1
+        scroll.maximumZoomScale = 5
+        scroll.contentInsetAdjustmentBehavior = .never
+        scroll.showsVerticalScrollIndicator = false
+        scroll.showsHorizontalScrollIndicator = false
+        let tap = UITapGestureRecognizer(target: scroll, action: #selector(PhotoScroll.toggleZoom(_:)))
+        tap.numberOfTapsRequired = 2
+        scroll.addGestureRecognizer(tap)
+        return scroll
+    }
+    func updateUIView(_ scroll: PhotoScroll, context: Context) {
+        if scroll.photo.image !== image { scroll.photo.image = image; scroll.setNeedsLayout() }
+    }
+
+    final class PhotoScroll: UIScrollView, UIScrollViewDelegate {
+        let photo = UIImageView()
+        private var lastSize: CGSize = .zero
+        private var imageSize: CGSize = .zero
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard bounds.width > 0, bounds.height > 0,
+                  let size = photo.image?.size, size.width > 0, size.height > 0,
+                  lastSize != bounds.size || imageSize != size else { return }
+            let focus = PhotoFocus(offset: contentOffset, viewport: lastSize, image: contentSize)
+            let previousZoom = zoomScale
+            lastSize = bounds.size
+            imageSize = size
+            setZoomScale(1, animated: false)
+            let fit = min(bounds.width / size.width, bounds.height / size.height)
+            photo.frame = CGRect(x: 0, y: 0, width: size.width * fit, height: size.height * fit)
+            contentSize = photo.bounds.size
+            setZoomScale(previousZoom, animated: false)
+            scrollViewDidZoom(self)
+            setContentOffset(focus.offset(viewport: bounds.size, image: contentSize), animated: false)
+        }
+
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { photo }
+
+        func scrollViewDidZoom(_ scrollView: UIScrollView) {
+            let x = max(0, (bounds.width - contentSize.width) / 2)
+            let y = max(0, (bounds.height - contentSize.height) / 2)
+            contentInset = UIEdgeInsets(top: y, left: x, bottom: y, right: x)
+        }
+
+        @objc func toggleZoom(_ recognizer: UITapGestureRecognizer) {
+            let animate = !UIAccessibility.isReduceMotionEnabled
+            if zoomScale > 1.01 {
+                setZoomScale(1, animated: animate)
+            } else {
+                let p = recognizer.location(in: photo)
+                let width = bounds.width / 2.5
+                let height = bounds.height / 2.5
+                zoom(to: CGRect(x: p.x - width / 2, y: p.y - height / 2, width: width, height: height),
+                     animated: animate)
+            }
+        }
     }
 }

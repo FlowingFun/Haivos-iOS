@@ -53,6 +53,7 @@ struct Line: Identifiable {
     var runID = ""
     var failed = false
     var stream: StreamingReply?
+    var inputID = ""
 
     // Never fold user content, actionable changes, errors or attachments.
     var isActivity: Bool {
@@ -70,9 +71,11 @@ struct Line: Identifiable {
         let data = item.data
         guard !item.message_id.string.isEmpty, item.state_action.string != "tombstone" else { return nil }
         var line = Line(id: item.message_id.string, text: data.content.string, mine: kind == "user")
+        line.inputID = data.client_input_id.string.or(data.queued_input_id.string)
+        line.sources = data.source_summary
         line.runID = data.run_id.string.or(item.run_id.string)
         line.commentary = kind == "commentary" || (kind == "assistant" && data.phase.string == "commentary")
-        line.failed = failedStep(data)
+        line.failed = kind == "error" || failedStep(data)
         line.changes = data.diff
         line.contentRef = item.content_ref
         line.documents = data.content_parts.items.filter {
@@ -104,27 +107,60 @@ struct Line: Identifiable {
         ].filter { !$0.isEmpty }.joined(separator: "\n\n")
     }
 
+    // Be conservative with structured payloads. A reference or approval can
+    // change while its visible text and message ID remain identical.
+    private var plainSnapshot: Bool {
+        documents.isEmpty && files.isEmpty && photos.isEmpty && tool.isEmpty && stream == nil
+            && ref.missing && report.missing && sources.missing && changes.missing && contentRef.missing
+    }
+
+    func matchesPlainSnapshot(_ other: Line) -> Bool {
+        id == other.id && mine == other.mine && commentary == other.commentary && failed == other.failed
+            && runID == other.runID && inputID == other.inputID && reply == other.reply
+            && plainSnapshot && other.plainSnapshot && text.utf8.elementsEqual(other.text.utf8)
+    }
+
     static func merge(_ old: [Line], _ latest: [Line]) -> [Line] {
         var seen = Set<String>()
-        return (old + latest).reversed().filter { seen.insert($0.id).inserted }.reversed()
+        seen.reserveCapacity(old.count + latest.count)
+        var result = [Line]()
+        result.reserveCapacity(old.count + latest.count)
+        for line in latest.reversed() where seen.insert(line.id).inserted { result.append(line) }
+        for line in old.reversed() where seen.insert(line.id).inserted { result.append(line) }
+        result.reverse()
+        return result
     }
 }
 
 /// Each consecutive activity gets one scroll target. Preserve the original
 /// IDs so a search hit can reveal the matching step without rewriting history.
-struct TranscriptBlock: Identifiable {
+struct TranscriptBlock: Identifiable, Equatable {
     let id: String
     let activity: Bool
-    var lines: [Line]
+    // Offsets refer to this timeline revision only. Avoid allocating an array
+    // per message or retaining old row buffers in the index.
+    var range: Range<Int>
+
+    // Match group() without creating an array per message just to scroll.
+    static func target(for id: String, in lines: [Line]) -> String? {
+        guard var index = lines.lastIndex(where: { $0.id == id }) else { return nil }
+        guard lines[index].isActivity else { return id }
+        let run = lines[index].runID
+        while index > 0, lines[index - 1].isActivity, lines[index - 1].runID == run {
+            index -= 1
+        }
+        return lines[index].id
+    }
 
     static func group(_ lines: [Line]) -> [TranscriptBlock] {
         var blocks = [TranscriptBlock]()
-        for line in lines {
-            if line.isActivity, let index = blocks.indices.last, blocks[index].activity,
-               blocks[index].lines.last?.runID == line.runID {
-                blocks[index].lines.append(line)
+        blocks.reserveCapacity(lines.count)
+        for (i, line) in lines.enumerated() {
+            let activity = line.isActivity
+            if activity, let last = blocks.indices.last, blocks[last].activity, lines[i - 1].runID == line.runID {
+                blocks[last].range = blocks[last].range.lowerBound..<(i + 1)
             } else {
-                blocks.append(TranscriptBlock(id: line.id, activity: line.isActivity, lines: [line]))
+                blocks.append(TranscriptBlock(id: line.id, activity: activity, range: i..<(i + 1)))
             }
         }
         return blocks
@@ -283,6 +319,30 @@ extension Service {
     #endif
 }
 
+enum ActivityState {
+    case running, attention, completed, stopped, other
+
+    init(rawStatus: String) {
+        switch rawStatus {
+        case "queued", "running", "planning", "stopping", "active", "in_progress", "preparing": self = .running
+        case "needs_input", "waiting", "pending", "blocked", "needs_attention", "pending_approval",
+             "waiting_for_human", "awaiting_review": self = .attention
+        case "succeeded", "completed", "complete": self = .completed
+        case "failed", "error", "interrupted", "cancelled", "canceled": self = .stopped
+        default: self = .other
+        }
+    }
+
+    var filter: Int {
+        switch self {
+        case .running: 1
+        case .attention: 2
+        case .completed: 3
+        case .stopped, .other: -1
+        }
+    }
+}
+
 func statusName(_ status: String) -> String {
     [
         "running": "执行中", "queued": "已排队", "planning": "规划中", "needs_input": "需要补充信息",
@@ -294,7 +354,7 @@ func statusName(_ status: String) -> String {
         "expired": "已过期", "verifying": "验证中", "retrying": "正在重试", "skipped": "已跳过", "passed": "通过", "error": "错误",
         "retained": "已保留", "cleaned": "已清理", "cleaning": "清理中", "cleanup_pending": "等待清理", "cleanup_failed": "清理失败",
         "complete": "已完成", "blocked": "受阻", "budget_limited": "已达上限", "idle": "空闲", "incomplete": "未完成",
-        "cloning": "克隆中",
+        "cloning": "克隆中", "needs_attention": "待处理", "canceled": "已停止", "awaiting_review": "等待审核",
         "unsupported": "暂不支持", "pending": "等待处理", "ready": "已就绪",
     ][status] ?? status
 }
@@ -303,24 +363,53 @@ func statusName(_ status: String) -> String {
 // keystrokes reuse the same array, including its stable server identifiers.
 struct Timeline {
     private(set) var rows = [Line]()
+    private(set) var blocks = [TranscriptBlock]()
     private(set) var revision = 0
     private var latestStart = 0
 
+    mutating func clear() {
+        rows = []
+        blocks = []
+        latestStart = 0
+        revision += 1
+    }
+
     mutating func replace(_ page: [Line]) {
+        if rows.count - latestStart == page.count {
+            let indices = latestStart..<rows.count
+            if zip(indices, page).allSatisfy({ rows[$0].matchesPlainSnapshot($1) }) { return }
+            // The existing tail is already unique and disjoint from the prefix.
+            // Keep every incoming field, including changed tool and attachment payloads.
+            if zip(indices, page).allSatisfy({ rows[$0].id == $1.id }) {
+                // An error or attachment can split an activity even when IDs
+                // stay unchanged. Only those structural changes require regrouping.
+                let sameGroups = zip(indices, page).allSatisfy { index, line in
+                    let active = line.isActivity
+                    return active == rows[index].isActivity && (!active || rows[index].runID == line.runID)
+                }
+                rows.replaceSubrange(latestStart..., with: page)
+                if !sameGroups { blocks = TranscriptBlock.group(rows) }
+                revision += 1
+                return
+            }
+        }
         var cut = latestStart
-        if let first = page.first, let match = rows.firstIndex(where: { $0.id == first.id }) {
+        if let first = page.first, let match = rows.lastIndex(where: { $0.id == first.id }) {
             cut = match
         }
         let next = Line.merge(Array(rows.prefix(cut)), page)
         latestStart = max(0, next.count - Set(page.map(\.id)).count)
         rows = next
+        blocks = TranscriptBlock.group(rows)
         revision += 1
     }
 
     mutating func prepend(_ older: [Line]) {
+        guard !older.isEmpty else { return }
         let next = Line.merge(older, rows)
         latestStart += next.count - rows.count
         rows = next
+        blocks = TranscriptBlock.group(rows)
         revision += 1
     }
 }
@@ -340,7 +429,7 @@ struct MessageMatch: Identifiable, Sendable {
             if Task.isCancelled { return [] }
             let text = entry.text
             guard
-                let match = text.range(of: term, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive])
+                let match = text.range(of: term, options: ListSearch.options)
             else { continue }
             let start = text.index(match.lowerBound, offsetBy: -24, limitedBy: text.startIndex) ?? text.startIndex
             let end = text.index(match.upperBound, offsetBy: 56, limitedBy: text.endIndex) ?? text.endIndex
@@ -357,6 +446,13 @@ extension Timeline {
             guard line.tool.isEmpty, !line.text.isEmpty else { return nil }
             return MessageMatch(id: line.id, mine: line.mine, text: line.text)
         }
+    }
+}
+
+enum AttachmentKey {
+    static func make(room: Room, id: String, pixels: Int) -> String {
+        [room.channel.label, room.channel.device ?? "", room.id, id, String(pixels)]
+            .map { "\($0.utf8.count):" + $0 }.joined()
     }
 }
 
@@ -385,6 +481,7 @@ struct RoomPins: Codable, Equatable {
 }
 
 struct HomeIndex {
+    let rooms: [JSON]
     // Rebuild only when the server snapshot changes. Draft edits and pin
     // changes need at most the pinned IDs plus the first twelve rooms.
     private var byID = [String: JSON]()
@@ -402,6 +499,7 @@ struct HomeIndex {
     var countByProject = [String: Int]()
     var nameByProject = [String: String]()
     init(rooms: [JSON] = [], projects: [JSON] = []) {
+        self.rooms = rooms
         for project in projects { nameByProject[project.id] = project.name.string }
         firstPage = Array(rooms.prefix(12))
         byID.reserveCapacity(rooms.count)
@@ -412,6 +510,11 @@ struct HomeIndex {
             if !project.isEmpty { countByProject[project, default: 0] += 1 }
         }
     }
+}
+
+struct ReadingAnchor: Equatable {
+    let id: String
+    let fraction: CGFloat
 }
 
 // Session-scoped, read-only history. Never replay queue state, approvals or
@@ -425,6 +528,11 @@ final class HistoryCache {
         let before: String
         let cost: Int
     }
+    // Keep a small position even when a conversation is too large to cache.
+    private var positions: [(channel: Channel, id: String, mark: ReadingAnchor)] = []
+    func position(_ room: Room) -> ReadingAnchor? {
+        positions.last { $0.id == room.id && $0.channel == room.channel }?.mark
+    }
     private var entries = [Entry]()
     private let capacity: Int
     init(capacity: Int = 6) { self.capacity = capacity }
@@ -433,9 +541,13 @@ final class HistoryCache {
         entries.last { $0.id == room.id && $0.channel == room.channel }
     }
 
-    func remember(_ room: Room, timeline: Timeline, before: String) {
+    func remember(_ room: Room, timeline: Timeline, before: String, position: ReadingAnchor? = nil) {
         guard room.channel.agent, !room.id.isEmpty else { return }
         remove(room)
+        if let position, timeline.rows.contains(where: { $0.id == position.id }) {
+            positions.append((room.channel, room.id, position))
+            if positions.count > 32 { positions.removeFirst() }
+        }
         guard !timeline.rows.isEmpty, timeline.rows.count <= 240 else { return }
         var cost = 0
         for line in timeline.rows {
@@ -453,9 +565,70 @@ final class HistoryCache {
         while entries.reduce(0, { $0 + $1.cost }) > 8_000_000 { entries.removeFirst() }
     }
 
-    func remove(_ room: Room) { entries.removeAll { $0.channel == room.channel && $0.id == room.id } }
-    func forget(_ device: String) { entries.removeAll { $0.channel.device == device } }
-    func clear() { entries.removeAll() }
+    func remove(_ room: Room) {
+        entries.removeAll { $0.channel == room.channel && $0.id == room.id }
+        positions.removeAll { $0.channel == room.channel && $0.id == room.id }
+    }
+    func forget(_ device: String) {
+        entries.removeAll { $0.channel.device == device }
+        positions.removeAll { $0.channel.device == device }
+    }
+    func clear() { entries.removeAll(); positions.removeAll() }
+}
+
+/// Local list filters use the same comparison as the highlighted text.
+struct ListSearch {
+    static let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]
+    let term: String
+    init(_ query: String) { term = query.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    func matches(_ field: @autoclosure () -> String) -> Bool {
+        term.isEmpty || field().range(of: term, options: Self.options) != nil
+    }
+}
+
+// Build the project scope and date buckets once per snapshot. Filtering
+// titles must not reparse dates or rebuild the message search allow-list.
+struct DirectoryIndex {
+    private var records: [(row: JSON, title: String, project: String)]
+    private(set) var allowed: Set<String>?
+    private(set) var sections: [HistorySection]
+    var isEmpty: Bool { records.isEmpty }
+
+    init(rows: [JSON] = [], project: String = "", pins: RoomPins = RoomPins()) {
+        let scoped = project.isEmpty ? rows : rows.filter { $0.project_id.string == project }
+        records = scoped.map { ($0, $0.title.string, $0.project_name.string) }
+        allowed = project.isEmpty ? nil : Set(scoped.map(\.id))
+        sections = HistorySection.group(scoped, pinned: pins, searching: false)
+    }
+
+    mutating func regroup(_ pins: RoomPins) {
+        sections = HistorySection.group(records.map { $0.row }, pinned: pins, searching: false)
+    }
+
+    // Keep a confirmed mutation visible if the following list read fails.
+    mutating func applyConfirmed(id: String, title: String?, pins: RoomPins) {
+        guard let index = records.firstIndex(where: { $0.row.id == id }) else { return }
+        if let title {
+            guard var fields = records[index].row.raw as? Fields else { return }
+            fields["title"] = title
+            records[index].row = JSON(fields)
+            records[index].title = title
+        } else {
+            records.remove(at: index)
+            allowed?.remove(id)
+        }
+        regroup(pins)
+    }
+
+    func results(_ term: String) -> [HistorySection] {
+        let search = ListSearch(term)
+        guard !search.term.isEmpty else { return sections }
+        let matches = records.compactMap { item -> JSON? in
+            search.matches(item.title) || search.matches(item.project) ? item.row : nil
+        }
+        return matches.isEmpty ? [] : [HistorySection(title: "匹配的会话", rows: matches)]
+    }
 }
 
 struct HistorySection: Identifiable {
@@ -502,11 +675,59 @@ struct RecentSearches {
     mutating func remove(_ term: String) { terms.removeAll { $0 == term } }
 }
 
+// A drag that began as vertical scrolling must not take over the drawer
+// when the finger moves sideways later in the same gesture.
+struct SidebarDrag: Equatable {
+    private var accepted: Bool?
+    private(set) var distance: CGFloat = 0
+
+    mutating func update(horizontal: CGFloat, vertical: CGFloat) {
+        if accepted == nil { accepted = horizontal > abs(vertical) }
+        guard accepted == true else { return }
+        distance = max(0, horizontal)
+    }
+
+    func commits(horizontal: CGFloat, vertical: CGFloat, projected: CGFloat, width: CGFloat) -> Bool {
+        guard (accepted ?? (horizontal > abs(vertical))), horizontal > 0, width > 0 else { return false }
+        // A deliberate reversal near the release point cancels the swipe.
+        if projected < horizontal - width * 0.12 && projected < width * 0.2 { return false }
+        return horizontal > width * 0.32 || projected > width * 0.5
+    }
+}
+
+enum TranscriptScrollMode: Equatable {
+    case following, jumpingToLatest, readingHistory
+
+    // A programmatic jump can span multiple layout passes (keyboard and lazy rows).
+    // A user drag cancels it, even if the old viewport was still near the bottom.
+    mutating func moved(from previous: TranscriptViewport?, to next: TranscriptViewport, draggingBack: Bool) -> Bool {
+        if draggingBack {
+            self = .readingHistory
+            return false
+        }
+        if self == .readingHistory {
+            if previous?.atEnd == false && next.atEnd { self = .following }
+            return false
+        }
+        if self == .jumpingToLatest && next.atEnd { self = .following }
+        return next.extent > 0 && previous?.extent != next.extent
+    }
+}
+
 /// Project geometry to thresholds so a scroll does not invalidate the chat on every pixel.
 struct TranscriptViewport: Equatable, Sendable {
     let nearStart: Bool
     let atEnd: Bool
     let extent: Int
+    let height: CGFloat
+
+    // Only interpolate small increases while following a stream. A size change
+    // from a keyboard or rotation already has its own system transaction.
+    func incrementalGrowth(from previous: Self?) -> Bool {
+        guard let previous, height == previous.height else { return false }
+        let delta = extent - previous.extent
+        return delta > 0 && CGFloat(delta) <= min(120, height / 3)
+    }
 
     // ScrollViewProxy aligns the same fraction of the row and the viewport.
     static func anchor(top: CGFloat, row: CGFloat, height: CGFloat) -> CGFloat {
@@ -516,6 +737,7 @@ struct TranscriptViewport: Equatable, Sendable {
     }
 
     init(top: CGFloat, height: CGFloat, content: CGFloat) {
+        self.height = height.rounded()
         nearStart = top <= min(240, height * 0.4)
         atEnd = content - (top + height) <= 24
         extent = Int((content - height).rounded())
@@ -523,19 +745,96 @@ struct TranscriptViewport: Equatable, Sendable {
 }
 
 
+// Keep the same image point under the viewport center across a rotation
+// or when the high-resolution image replaces its thumbnail.
+struct PhotoFocus {
+    let x: CGFloat
+    let y: CGFloat
+
+    init(offset: CGPoint, viewport: CGSize, image: CGSize) {
+        func relative(_ origin: CGFloat, _ length: CGFloat, _ extent: CGFloat) -> CGFloat {
+            guard extent > length, length > 0 else { return 0.5 }
+            return min(1, max(0, (origin + length / 2) / extent))
+        }
+        x = relative(offset.x, viewport.width, image.width)
+        y = relative(offset.y, viewport.height, image.height)
+    }
+
+    func offset(viewport: CGSize, image: CGSize) -> CGPoint {
+        func origin(_ fraction: CGFloat, _ length: CGFloat, _ extent: CGFloat) -> CGFloat {
+            if extent <= length { return (extent - length) / 2 }
+            return min(extent - length, max(0, fraction * extent - length / 2))
+        }
+        return CGPoint(x: origin(x, viewport.width, image.width), y: origin(y, viewport.height, image.height))
+    }
+}
+
+// Geometry is relative to the item. Keep the current state between the two
+// thresholds so small scroll reversals do not recreate web views and downloads.
+enum MediaProximity: Equatable {
+    case near, buffer, far
+
+    static func measure(viewport: CGRect?, height: CGFloat) -> Self {
+        guard let viewport else { return .near }
+        let distance = max(-viewport.maxY, viewport.minY - height)
+        if distance <= 320 { return .near }
+        return distance <= 640 ? .buffer : .far
+    }
+
+    func shouldLoad(previous: Bool) -> Bool {
+        self == .near || (self == .buffer && previous)
+    }
+}
+
 // Group each device snapshot once. Preserve orphaned rooms when projects fail to load.
+struct ComputerDirectory {
+    private(set) var projects = [JSON]()
+    private(set) var rooms = [JSON]()
+    private(set) var groups = ComputerRooms(projects: [], rooms: [])
+
+    mutating func replaceProjects(_ items: [JSON]) {
+        projects = items
+        groups = ComputerRooms(projects: projects, rooms: rooms)
+    }
+
+    mutating func replaceRooms(_ items: [JSON]) {
+        rooms = items
+        groups = ComputerRooms(projects: projects, rooms: rooms)
+    }
+}
+
 struct ComputerRooms {
+    // Never switch the destination of a new conversation when a selected host drops offline.
+    static func host(in devices: [JSON], selected: String) -> JSON? {
+        let online = devices.filter { $0.online.flag && !$0.id.isEmpty }
+        if selected.isEmpty { return online.count == 1 ? online.first : nil }
+        return online.first { $0.id == selected }
+    }
+
     let byProject: [String: [JSON]]
     let recent: [JSON]
 
     init(projects: [JSON], rooms: [JSON]) {
         let ids = Set(projects.map(\.id))
-        let ordered = rooms.filter { $0.run_active.flag } + rooms.filter { !$0.run_active.flag }
-        var groups = Dictionary(grouping: ordered) { room in
+        var active = [JSON]()
+        var idle = [JSON]()
+        for room in rooms {
+            if room.run_active.flag { active.append(room) } else { idle.append(room) }
+        }
+        var groups = Dictionary(grouping: active + idle) { room in
             let id = room.project_id.string
             return ids.contains(id) ? id : ""
         }
         recent = groups.removeValue(forKey: "") ?? []
         byProject = groups
+    }
+}
+
+// Only reserve space under the submitted turn. The space contracts as text,
+// attachments and late formula measurements take up the available height.
+enum TurnLayout {
+    static func reserve(viewport: CGFloat, content: CGFloat, top: CGFloat) -> CGFloat {
+        guard viewport > 0, top >= 0, content > top else { return 0 }
+        return max(0, floor(viewport - (content - top) - 12))
     }
 }

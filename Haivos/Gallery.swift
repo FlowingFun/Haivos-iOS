@@ -18,10 +18,9 @@
             switch page {
             case "activity", "activityOpen", "activityOpenDark", "activityDark":
                 DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"]))
-            case "computer", "computerDark", "computerOpen", "computerLoading": Devices()
+            case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading": Tools()
             case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
-            case "reading", "personalization", "personalizationDark": Preferences()
-            case "memories", "memoriesDark", "haviMemories": PersonalizationSettings()
+            case "profile", "reading", "memories", "memoriesDark", "haviMemories": Preferences()
             case "haviChat": HaviHub()
             default: Home()
             }
@@ -50,9 +49,10 @@
                         TextSelectionSheet(
                             source: "这周有两项优先任务。\n\n周三前，确认离线状态下的草稿恢复。\n\n周五前，完成文件预览验收。", canQuote: true,
                             quote: .constant(""))
+                    case "profile": PushedPreview(page: page) { ProfilePage() }
                     case "reading": PushedPreview(page: page) { ReadingSettings() }
-                    case "computer", "computerDark", "computerOpen", "computerLoading":
-                        PushedPreview(page: page) { DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"])) }
+                    case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading":
+                        PushedPreview(page: page) { Devices() }
                     case "activity", "activityOpen", "activityOpenDark", "activityDark":
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .computer("mac"), id: "1", title: "梳理本周发布计划", context: "MacBook Pro"))
@@ -62,28 +62,28 @@
                     case "devices": PushedPreview(page: page) { Devices() }
                     case "extensions", "extensionsDark", "extensionsLarge":
                         PushedPreview(page: page) { ExtensionCatalog() }
-                    case "personalization", "personalizationDark": PushedPreview(page: page) { PersonalizationSettings() }
                     case "haviMemories": PushedPreview(page: page) { MemoryList(havi: true) }
                     case "memories", "memoriesDark": PushedPreview(page: page) { MemoryList() }
                     case "models", "modelsOpen": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
-                    case "agent", "agentDark", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
+                    case "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
-                    case "havi", "haviReduced", "haviDark": MainTabs(selected: 1)
-                    case "haviChat": PushedPreview(page: page) { Chat(room: Room(channel: .havi, id: "main", title: "Havi")) }
-                    case "desk":
-                        PushedPreview(page: page) { ConversationDesk(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划")) }
+                    case "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
+                    case "haviActivity", "haviActivityLarge", "haviActivityDark": NavigationStack { Inventory(mode: .activity) }
+                    case "haviChat": PushedPreview(page: page) { Chat(room: Room(channel: .havi, id: "day", title: "周末徒步计划")) }
                     case "office", "officeDark": PushedPreview(page: page) { OfficeHub() }
-                    case "preferences", "preferencesDark": PushedPreview(page: page) { Preferences() }
+                    case "preferences", "preferencesDark", "preferencesLarge", "preferencesSearch",
+                         "preferencesColors", "preferencesColorsDark":
+                        PushedPreview(page: page) { Preferences() }
                     case "projects": PushedPreview(page: page) { Projects() }
-                    case "tools", "toolsDark": MainTabs(selected: 2)
+                    case "tools", "toolsSearch", "toolsLarge", "toolsDark": MainTabs(selected: 2)
                     default: MainTabs()
                     }
                 }
-            }.dynamicTypeSize((page == "largeType" || page == "extensionsLarge") ? .accessibility1 : .large)
+            }.dynamicTypeSize((page == "largeType" || page.hasSuffix("Large")) ? .accessibility1 : .large)
                 .task {
                     var api = Service(URL(string: "https://example.invalid")!)
                     api.sample = Self.sample
@@ -99,7 +99,7 @@
                     }
                     session.demo = api
                     session.account = Account(server: api.server, user: "小林", userID: "demo-" + page, token: "preview")
-                    if ["picker", "pickerDark", "avatar", "preferences"].contains(page),
+                    if (["picker", "pickerDark", "avatar"].contains(page) || page.hasPrefix("preferences")),
                         let sample = UIImage(named: "HaviMark") {
                         session.profile.uploaded(sample, url: "/sample?v=1")
                         session.profile.rename("林一")
@@ -108,7 +108,7 @@
                     ready = true
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.
-                    if page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
+                    if page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {
                         for _ in 0..<160 {
@@ -171,6 +171,13 @@
                     ["id": "paper", "kind": "skill", "name": "核对产品发布说明和测试清单", "enabled": false],
                     ["id": "chart", "kind": "skill", "name": "分析表格", "enabled": true],
                 ]])
+            case "/haivos/profile": return JSON(["display_name": "小林"])
+            case "/haivos/profile/token-usage?days=30":
+                return JSON(["total_tokens": 3600, "prompt_tokens": 2400, "completion_tokens": 1200,
+                             "active_days": 3, "range_start": "05-01", "range_end": "05-30",
+                             "days": [["date": "05-03", "total_tokens": 900] as Fields,
+                                      ["date": "05-15", "total_tokens": 1500],
+                                      ["date": "05-21", "total_tokens": 1200]]] as Fields)
             case "/havi/preferences": return JSON(["auto_memory": true, "version": 1] as Fields)
             case "/havi/memory-blocks": return JSON([])
             case "/havi/memories":
@@ -188,6 +195,10 @@
                     ]
                 ])
             case "/remote/devices":
+                if ProcessInfo.processInfo.environment["GALLERY"] == "devices" {
+                    return JSON([["id": "mac", "name": "MacBook Pro", "online": true] as Fields,
+                                 ["id": "pc", "name": "工作室电脑", "online": true]])
+                }
                 return JSON([["id": "mac", "name": "MacBook Pro", "online": true] as Fields,
                              ["id": "pc", "name": "工作室电脑", "online": false]])
             case "/haivos/knowledge-bases?include_archived=true":
@@ -196,14 +207,21 @@
                 return JSON([["id": "schedule", "name": "每周进度汇总", "enabled": true] as Fields,
                              ["id": "next", "name": "整理访谈记录", "enabled": false]])
             case "/haivos/projects": return JSON([["id": "p", "name": "移动端"], ["id": "q", "name": "产品研究"]])
+            case "/assistant/bootstrap": return JSON(Fields())
+            case "/havi/work-tasks?limit=50":
+                return JSON([
+                    ["id": "a", "status": "running", "content": "整理本周访谈记录"],
+                    ["id": "b", "status": "needs_input", "content": "确认周末徒步的集合时间"],
+                    ["id": "c", "status": "completed", "content": "汇总三月的差旅费用"]
+                ])
             case "/havi/bootstrap":
                 return JSON(
                     [
-                        "main_conversation_id": "main",
+                        "main_conversation_id": ProcessInfo.processInfo.environment["GALLERY"] == "haviLarge" ? "" : "main",
                         "conversations": [["id": "day", "title": "周末徒步计划", "kind": "topic"]],
                     ] as Fields)
-            case "/havi/messages?conversation_id=main&limit=50": return JSON([Fields]())
-            case "/havi/updates?conversation_id=main": return JSON(["items": [Fields]()])
+            case "/havi/messages?conversation_id=main&limit=50", "/havi/messages?conversation_id=day&limit=50": return JSON([Fields]())
+            case "/havi/updates?conversation_id=main", "/havi/updates?conversation_id=day": return JSON(["items": [Fields]()])
             case "/havi/conversations?archived=false": return JSON(["topics": []])
             case let s where s.contains("/bootstrap?"):
                 if s.contains("before_message_id=older") {
@@ -238,6 +256,31 @@
                     rows = earlier + rows
                 }
                 let page = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
+                if page.hasPrefix("richReply") {
+                    let question = "比较两次发布的通过率，并给出计算公式。"
+                    let response = """
+                    ## 测试结果
+
+                    通过率由 **90%** 升至 **95%**，提升了 5 个百分点。
+
+                    | 版本 | 通过 | 总数 |
+                    | --- | --- | --- |
+                    | v1 | 90 | 100 |
+                    | v2 | 95 | 100 |
+
+                    $$p = \\frac{n_{pass}}{n_{total}} \\times 100\\%$$
+
+                    ```js
+                    const rate = (n, total) => n / total
+                    console.log(rate(95, 100))
+                    ```
+                    """
+                    rows = [
+                        ["message_id": "q2", "display_type": "user", "data": ["content": question]],
+                        ["message_id": "t", "display_type": "tool_call", "data": ["tool_name": "核对测试记录", "result": "完成"]],
+                        ["message_id": "r2", "display_type": "assistant", "data": ["content": response]],
+                    ]
+                }
                 if ["historyStart", "historyAdded"].contains(page) {
                     return JSON(["messages": rows, "run": ["active": false], "history": ["next_before": "older"]] as Fields)
                 }

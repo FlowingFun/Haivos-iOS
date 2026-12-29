@@ -9,9 +9,15 @@ struct Chat: View {
     @State private var model: ChatModel
     @State private var options = false
     @AppStorage("wideChat") private var wide = false
-    @State private var follow = true
+    @State private var scrollMode = TranscriptScrollMode.following
+    @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 16
+    @Environment(\.dynamicTypeSize) private var titleType
+    private let newChat: (() -> Void)?
     @State private var readingPosition = ReadingPosition()
     @State private var viewport: TranscriptViewport?
+    @State private var pinnedInput = ""
+    @State private var reserve: CGFloat = 0
+    @GestureState private var draggingTranscript = false
     @State private var lookingBack = false
     @State private var requestedPage = true
     @State private var forget = false
@@ -19,18 +25,28 @@ struct Chat: View {
 
     @State private var target: String
     @State private var locating = false
+    @State private var resumeFraction: CGFloat?
+    @State private var checkedPosition = false
     @State private var searching = false
+    @State private var action: ConversationAction?
     @State private var matchID = ""
     @State private var highlight = ""
     @Environment(\.accessibilityReduceMotion) private var reduced
-    init(room: Room, initial: String = "", anchor: String = "") {
+    init(room: Room, initial: String = "", anchor: String = "", newChat: (() -> Void)? = nil) {
+        self.newChat = newChat
         _model = State(initialValue: ChatModel(room: room, initial: initial))
         _target = State(initialValue: anchor)
-        _follow = State(initialValue: anchor.isEmpty)
+        _scrollMode = State(initialValue: anchor.isEmpty ? .following : .readingHistory)
     }
 
-    init(continuing model: ChatModel) {
+    private var tabRoot = false
+
+    init(continuing model: ChatModel, tabRoot: Bool = false, newChat: (() -> Void)? = nil) {
+        self.newChat = newChat
+        self.tabRoot = tabRoot
         _model = State(initialValue: model)
+        _pinnedInput = State(initialValue: model.submission?.id ?? model.activeInput?.id
+            ?? model.timeline.rows.last(where: { $0.mine })?.inputID ?? "")
         _target = State(initialValue: "")
     }
 
@@ -46,35 +62,73 @@ struct Chat: View {
             transcript
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .background { GlassCanvas(context: .reading) }
-            .safeAreaInset(edge: .bottom, spacing: 0) { composerDock }
+            .background { Color(uiColor: .systemBackground).ignoresSafeArea() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                composerDock.background {
+                    LinearGradient(colors: [.clear, Color(uiColor: .systemBackground)],
+                                   startPoint: .top, endPoint: .center).padding(.top, -14)
+                        .allowsHitTesting(false)
+                }
+            }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
-            .toolbar(.hidden, for: .tabBar)
+            .toolbar(tabRoot ? .visible : .hidden, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    HStack(spacing: 7) {
-                        if model.room.channel == .havi {
-                            HaviPortrait(size: 34, listening: typing || !model.run.isEmpty)
+                    let remote = model.room.channel.device != nil
+                    let title = model.room.title.or(model.submission.map { String($0.text.prefix(32)) } ?? model.room.channel.label)
+                    let singleLine = titleType >= .xxLarge
+                    HStack(spacing: remote ? 4 : 7) {
+                        if remote {
+                            Image(systemName: "desktopcomputer").font(.system(size: 12))
+                                .foregroundStyle(Color.subtext).frame(width: 20)
                         }
-                        VStack {
-                            Text(model.room.title.or(model.submission.map { String($0.text.prefix(32)) } ?? model.room.channel.label)).font(.headline).lineLimit(1)
-                            if !model.room.context.isEmpty {
+                        if model.room.channel == .havi && !showHaviStage {
+                            HaviPortrait(size: 34, listening: typing || !model.run.isEmpty)
+                                .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.9)))
+                        }
+                        VStack(spacing: remote ? 2 : 0) {
+                            Text(verbatim: title)
+                                .font(.system(size: min(titleSize, 26), weight: .medium)).tracking(0.1).lineLimit(1)
+                            if !singleLine && !model.room.context.isEmpty {
                                 Text(model.room.context).font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
                             }
                         }
                     }
+                    .animation(reduced ? nil : .easeOut(duration: 0.18), value: showHaviStage)
+                    .padding(.horizontal, remote ? 10 : 0)
+                    .padding(.vertical, remote ? 4 : 0)
+                    .background(Color.primary.opacity(remote ? 0.055 : 0), in: Capsule())
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: title))
+                    .accessibilityValue(Text(verbatim: model.room.context))
+                    .accessibilityAddTraits(.isHeader)
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if let newChat, !model.room.id.isEmpty {
+                        Button {
+                            typing = false
+                            newChat()
+                        } label: {
+                            Label("新会话", systemImage: "square.and.pencil")
+                        }
+                    }
                     Menu {
                         Button("搜索此会话", systemImage: "magnifyingglass") {
+                            readingPosition.searchOrigin = scrollMode == .readingHistory
+                                ? readingPosition.current() ?? readingPosition.last : nil
                             typing = false
                             searching = true
                         }.disabled(model.timeline.rows.isEmpty || locating)
                             .keyboardShortcut("f", modifiers: .command)
                         if model.room.channel == .cloud && !model.room.id.isEmpty {
-                            NavigationLink { ConversationDesk(room: model.room) } label: {
-                                Label("工作台", systemImage: "sidebar.right")
+                            Section {
+                                ForEach(ConversationAction.allCases, id: \.self) { item in
+                                    Button(item.rawValue, systemImage: item.icon) {
+                                        typing = false
+                                        action = item
+                                    }
+                                }
                             }
                         }
                         Button("刷新", systemImage: "arrow.clockwise") { model.reload += 1 }
@@ -83,8 +137,18 @@ struct Chat: View {
                     }
                 }
             }
+            .navigationDestination(item: $action) { $0.destination(model.room) }
             .task(id: "\(phase)-\(model.reload)") {
                 guard phase == .active else { return }
+                if !checkedPosition {
+                    checkedPosition = true
+                    if target.isEmpty, pinnedInput.isEmpty, model.submission == nil,
+                       let mark = session.history.position(model.room) {
+                        target = mark.id
+                        resumeFraction = mark.fraction
+                        scrollMode = .readingHistory
+                    }
+                }
                 model.configure(session.api, account: session.account, cache: session.history)
                 if model.room.id.isEmpty && model.reload == 0 && !model.sending { typing = true }
                 await model.watch()
@@ -93,7 +157,9 @@ struct Chat: View {
                 session.reader.stop()
                 model.save()
                 if let account = model.account, session.account?.token == account.token && model.writable {
-                    session.history.remember(model.room, timeline: model.timeline, before: model.before)
+                    let mark = scrollMode == .readingHistory && viewport?.atEnd != true
+                        ? readingPosition.current() ?? readingPosition.last : nil
+                    session.history.remember(model.room, timeline: model.timeline, before: model.before, position: mark)
                 }
             }
             .task(id: model.draft.text) {
@@ -116,7 +182,7 @@ struct Chat: View {
                     guard !model.loading else { return }
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
                     case "search": searching = true
-                    case "activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "keyboard", "long": Gallery.settled = true
+                    case "activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "keyboard", "long": Gallery.settled = true
                     case "stopping", "stopExpanded":
                         typing = ProcessInfo.processInfo.environment["GALLERY"] == "stopExpanded"
                         Gallery.settled = true
@@ -158,8 +224,9 @@ struct Chat: View {
                 }.padding(8)
             }
             if !model.draft.pending.isEmpty && !model.sending {
-                VStack {
-                    Text("上次发送尚未确认，请先核对会话。").font(.callout)
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("上次发送尚未确认，请先核对会话。", systemImage: "exclamationmark.circle")
+                        .font(.callout).foregroundStyle(Color.issue)
                     HStack {
                         if model.room.channel.agent {
                             Button("查询回执") { model.reload += 1 }
@@ -168,7 +235,10 @@ struct Chat: View {
                         }
                         Button("解除锁定", role: .destructive) { forget = true }
                     }
-                }.confirmationDialog("解除锁定不会撤销已提交的任务。已核对发送结果？", isPresented: $forget, titleVisibility: .visible) {
+                }.padding(12).frame(maxWidth: 728, alignment: .leading)
+                    .background(Color.issue.opacity(0.07), in: RoundedRectangle(cornerRadius: 16))
+                    .padding(.horizontal, 16)
+                    .confirmationDialog("解除锁定不会撤销已提交的任务。已核对发送结果？", isPresented: $forget, titleVisibility: .visible) {
                     Button("已核对，解除锁定", role: .destructive) {
                         model.draft.pending = ""
                         model.draft.haviFiles = nil
@@ -190,7 +260,8 @@ struct Chat: View {
                 Text("此会话使用指定 Agent，请在电脑上继续。").font(.callout).padding()
             } else {
                 Composer(model: model, typing: $typing, options: $options) {
-                    follow = true
+                    lookingBack = false
+                    scrollMode = .jumpingToLatest
                     typing = false
                     model.send()
                 }
@@ -205,7 +276,7 @@ struct Chat: View {
                     if locating { Text("正在定位消息…").font(.footnote).foregroundStyle(Color.subtext) }
                     if !model.before.isEmpty {
                         Button {
-                            follow = false
+                            scrollMode = .readingHistory
                             Task { await loadHistory() }
                         } label: {
                             HStack(spacing: 6) {
@@ -215,9 +286,7 @@ struct Chat: View {
                                 .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
                         }.buttonStyle(GlassPress()).disabled(model.fetching || locating)
                     }
-                    if model.timeline.rows.isEmpty && model.run.isEmpty && model.activeInput == nil
-                        && model.submission == nil && model.shownQueue.isEmpty && !model.loading && model.error.isEmpty
-                        && model.draft.pending.isEmpty && model.warning.isEmpty {
+                    if isEmptyConversation {
                         emptyRoom
                     }
                     HistoryRows(model: model, position: readingPosition, revision: model.timeline.revision, highlight: highlight) {
@@ -241,7 +310,19 @@ struct Chat: View {
                         }
                     }
                     Color.clear.frame(height: 1).id("bottom")
-                }.frame(maxWidth: wide ? .infinity : 740).padding(.horizontal, 20).padding(.top, 17).padding(.bottom, 5)
+                }
+                .backgroundPreferenceValue(TurnAnchor.self) { entry in
+                    GeometryReader { bounds in
+                        let active = !pinnedInput.isEmpty && entry?.id == pinnedInput
+                        let space = active ? TurnLayout.reserve(viewport: viewport?.height ?? 0,
+                            content: bounds.size.height, top: entry.map { bounds[$0.rect].minY } ?? 0) : 0
+                        Color.clear.onChange(of: space, initial: true) { _, value in
+                            if reserve != value { reserve = value }
+                        }
+                    }
+                }
+                .padding(.bottom, reserve)
+                .frame(maxWidth: wide ? .infinity : 740).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
                     .frame(maxWidth: .infinity)
                     .onGeometryChange(for: TranscriptViewport?.self) { proxy in
                         guard let rect = proxy.bounds(of: .scrollView(axis: .vertical)), rect.height > 0 else { return nil }
@@ -251,51 +332,75 @@ struct Chat: View {
                         let previous = viewport
                         viewport = next
                         guard !searching, !locating, target.isEmpty else { return }
-                        if next.atEnd && previous?.atEnd == false && !lookingBack {
-                            follow = true
+                        let following = scrollMode == .following
+                        if scrollMode.moved(from: previous, to: next, draggingBack: lookingBack) {
+                            if !reduced, following, model.executing, next.incrementalGrowth(from: previous) {
+                                withAnimation(.easeOut(duration: 0.15)) { reader.scrollTo("bottom", anchor: .bottom) }
+                            } else if !reduced, !pinnedInput.isEmpty, reserve > 0,
+                                      previous?.height == next.height, previous?.atEnd == true,
+                                      next.extent > (previous?.extent ?? 0) {
+                                withAnimation(.snappy(duration: 0.2)) { reader.scrollTo("bottom", anchor: .bottom) }
+                            } else {
+                                reader.scrollTo("bottom", anchor: .bottom)
+                            }
                         }
-                        if follow && next.extent > 0 && previous?.extent != next.extent {
-                            reader.scrollTo("bottom", anchor: .bottom)
-                        }
-                        if next.nearStart && !next.atEnd && !follow { prefetchHistory() }
+                        if next.nearStart && !next.atEnd && scrollMode == .readingHistory { prefetchHistory() }
                     }
             }
+                .overlay(alignment: .top) {
+                    LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.86), .clear],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 8).allowsHitTesting(false)
+                }
                 .overlay { if model.loading && model.timeline.rows.isEmpty && model.submission == nil { PageLoading() } }
                 .onChange(of: model.timeline.revision) {
                     guard let anchor = readingPosition.pending else { return }
                     readingPosition.pending = nil
-                    guard !follow, !locating, target.isEmpty else { return }
+                    guard scrollMode == .readingHistory, !searching, !locating, target.isEmpty else { return }
                     reader.scrollTo(scrollTarget(anchor.id), anchor: anchor.point)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .appSheet(
                     isPresented: $searching,
                     onDismiss: {
-                        guard !matchID.isEmpty else { return }
-                        follow = false
-                        highlight = matchID
-                        reader.scrollTo(scrollTarget(matchID), anchor: .center)
-                        matchID = ""
+                        defer {
+                            readingPosition.searchOrigin = nil
+                            matchID = ""
+                        }
+                        if !matchID.isEmpty, let block = TranscriptBlock.target(for: matchID, in: model.timeline.rows) {
+                            scrollMode = .readingHistory
+                            highlight = matchID
+                            reader.scrollTo(block, anchor: .center)
+                        } else if let origin = readingPosition.searchOrigin,
+                                  let block = TranscriptBlock.target(for: origin.id, in: model.timeline.rows) {
+                            scrollMode = .readingHistory
+                            reader.scrollTo(block, anchor: UnitPoint(x: 0.5, y: origin.fraction))
+                        } else {
+                            scrollMode = .jumpingToLatest
+                            reader.scrollTo("bottom", anchor: .bottom)
+                        }
                     }
                 ) {
-                    ConversationSearch(model: model, matchID: $matchID)
+                    ConversationSearch(model: model, matchID: $matchID, loadEarlier: loadHistory)
                 }
                 #if DEBUG
                 .task(id: model.loading) {
                     guard !model.loading, let page = ProcessInfo.processInfo.environment["GALLERY"] else { return }
                     if page == "streamPreview" {
                         var live = LiveRun(conversation: model.room.id, run: "sample")
+                        var reply = StreamingReply()
                         var content = ""
                         for chunk in ["**补充检查**\n\n", "先保存草稿。\n\n", "```swift\n", "save()\n\n", "verify()\n```\n", "正在核对附件…"] {
                             content += chunk
-                            live.lines = [Line(id: "preview", text: content)]
+                            reply.append(chunk)
+                            live.lines = [Line(id: "preview", text: content, stream: reply)]
                             model.live = live
                             try? await Task.sleep(for: .milliseconds(180))
                         }
                         Gallery.settled = true
                     } else if ["historyStart", "historyAdded"].contains(page) {
                         try? await Task.sleep(for: .milliseconds(650))
-                        follow = false
+                        scrollMode = .readingHistory
                         reader.scrollTo("history-1", anchor: .top)
                         try? await Task.sleep(for: .milliseconds(700))
                         if page == "historyAdded" { await loadHistory() }
@@ -309,38 +414,73 @@ struct Chat: View {
                     withAnimation(reduced ? nil : .easeOut(duration: 0.3)) { highlight = "" }
                 }
                 .simultaneousGesture(
-                    DragGesture().onChanged { value in
+                    DragGesture().updating($draggingTranscript) { _, active, _ in
+                        if !active { active = true }
+                    }.onChanged { value in
                         guard value.translation.height > max(10, abs(value.translation.width)), !lookingBack else { return }
                         lookingBack = true
-                        follow = false
+                        if resumeFraction != nil {
+                            resumeFraction = nil
+                            target = ""
+                        }
+                        scrollMode = .readingHistory
                         requestedPage = false
                         if viewport?.nearStart == true { prefetchHistory() }
-                    }.onEnded { _ in
-                        lookingBack = false
-                        if viewport?.atEnd == true { follow = true }
                     })
+                .onChange(of: draggingTranscript) { _, dragging in
+                    // GestureState also resets when a sheet or system gesture cancels the drag.
+                    guard !dragging else { return }
+                    lookingBack = false
+                    if viewport?.atEnd == true { scrollMode = .following }
+                    else { readingPosition.last = readingPosition.current() }
+                }
                 .task(id: model.writable) {
                     guard model.writable, !target.isEmpty else { return }
                     await locate(reader)
                 }
-                .onChange(of: model.timeline.rows.last?.id, initial: true) {
-                    if follow && !model.timeline.rows.isEmpty { reader.scrollTo("bottom", anchor: .bottom) }
-                }
-                .overlay(alignment: .bottom) {
-                    if !follow && !locating && viewport?.atEnd == false {
-                        Button {
-                            follow = true
-                            withAnimation(reduced ? nil : .snappy(duration: 0.25)) {
-                                reader.scrollTo("bottom", anchor: .bottom)
-                            }
-                        } label: {
-                            Image(systemName: "arrow.down").font(.body.weight(.semibold))
-                                .frame(width: 44, height: 44)
-                        }.buttonStyle(GlassTile(radius: 22)).padding(.bottom, 5)
-                            .accessibilityLabel("到最新消息")
+                .onChange(of: model.submission?.id) { _, id in
+                    // Sending from scrollback must also jump when the list height stays unchanged.
+                    guard let id, !locating, !searching, target.isEmpty else { return }
+                    pinnedInput = model.run.isEmpty ? id : ""
+                    scrollMode = .jumpingToLatest
+                    withAnimation(reduced ? nil : .snappy(duration: 0.2)) {
+                        reader.scrollTo("bottom", anchor: .bottom)
                     }
                 }
+                .onChange(of: model.timeline.rows.last?.id, initial: true) {
+                    if !searching && scrollMode != .readingHistory && !model.timeline.rows.isEmpty { reader.scrollTo("bottom", anchor: .bottom) }
+                }
+                .overlay(alignment: .bottom) {
+                    let visible = scrollMode == .readingHistory && !locating && viewport?.atEnd == false
+                    ZStack {
+                        if visible {
+                            Button {
+                                scrollMode = .jumpingToLatest
+                                withAnimation(reduced ? nil : .snappy(duration: 0.25)) {
+                                    reader.scrollTo("bottom", anchor: .bottom)
+                                }
+                            } label: {
+                                Image(systemName: "arrow.down").font(.system(size: 18, weight: .medium))
+                                    .frame(width: 44, height: 44).contentShape(Circle())
+                                    .modifier(HomeSurface(radius: 22))
+                            }.buttonStyle(IconPress()).padding(12)
+                                .shadow(color: .black.opacity(0.08), radius: 5, y: 2)
+                                .accessibilityLabel("到最新消息")
+                                .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.9)))
+                        }
+                    }.animation(reduced ? nil : .easeOut(duration: 0.15), value: visible)
+                }
         }
+    }
+
+    private var showHaviStage: Bool {
+        model.room.channel == .havi && isEmptyConversation
+    }
+
+    private var isEmptyConversation: Bool {
+        model.timeline.rows.isEmpty && model.run.isEmpty && model.activeInput == nil
+            && model.submission == nil && model.shownQueue.isEmpty && !model.loading && model.error.isEmpty
+            && model.draft.pending.isEmpty && model.warning.isEmpty
     }
 
     private var emptyRoom: some View {
@@ -349,10 +489,6 @@ struct Chat: View {
             case .havi:
                 HaviStage(size: 106, listening: typing)
                 Text("今天想聊点什么？").font(.title2.bold())
-                HaviSuggestions { example in
-                    model.draft.text = example
-                    typing = true
-                }.disabled(!model.draft.text.isEmpty || model.sending || !model.draft.pending.isEmpty)
             case .workbook:
                 Glyph(symbol: "tablecells", color: .positive, size: 64)
                 Text("处理工作簿").font(.title2.bold())
@@ -380,9 +516,7 @@ struct Chat: View {
     }
 
     private func scrollTarget(_ id: String) -> String {
-        TranscriptBlock.group(model.timeline.rows).first { block in
-            block.lines.contains { $0.id == id }
-        }?.id ?? id
+        TranscriptBlock.target(for: id, in: model.timeline.rows) ?? id
     }
 
     private func locate(_ reader: ScrollViewProxy) async {
@@ -390,23 +524,29 @@ struct Chat: View {
         locating = true
         defer { locating = false }
         for _ in 0..<12 {
-            guard !Task.isCancelled, !model.before.isEmpty, !model.timeline.rows.contains(where: { $0.id == anchor })
+            guard !Task.isCancelled, target == anchor, !model.before.isEmpty, !model.timeline.rows.contains(where: { $0.id == anchor })
             else { break }
             let previous = model.before
             await model.more()
             if previous == model.before { break }
         }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, target == anchor else { return }
         if model.timeline.rows.contains(where: { $0.id == anchor }) {
             do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
-            follow = false
-            highlight = anchor
-            reader.scrollTo(scrollTarget(anchor), anchor: .center)
+            guard target == anchor else { return }
+            scrollMode = .readingHistory
+            if let resumeFraction {
+                reader.scrollTo(scrollTarget(anchor), anchor: UnitPoint(x: 0.5, y: resumeFraction))
+            } else {
+                highlight = anchor
+                reader.scrollTo(scrollTarget(anchor), anchor: .center)
+            }
         } else {
-            model.warning = "在最近加载的记录中未定位到该消息，可以继续读取更早的记录。"
-            follow = true
+            if resumeFraction == nil { model.warning = "在最近加载的记录中未定位到该消息，可以继续读取更早的记录。" }
+            scrollMode = .jumpingToLatest
             reader.scrollTo("bottom")
         }
+        resumeFraction = nil
         target = ""
     }
 
@@ -435,38 +575,13 @@ private struct LiveTranscript: View {
         }
         if !model.haviDelta.isEmpty { StreamingText(text: model.haviDelta) }
         if let status = model.cloudProgress {
-            HStack(spacing: 8) {
-                ThinkingDots()
-                Text(status).font(.subheadline)
-            }.foregroundStyle(Color.subtext).accessibilityElement(children: .combine)
+            ProgressCaption(text: status).id(model.run + status)
         }
         ForEach(model.live?.requests ?? [], id: \.data.call_id.string) { item in
             Decision(item: item, busy: model.sending, refresh: { model.reload += 1 }) {
                 model.respond(item, $0)
             }
         }
-    }
-}
-
-private struct HaviSuggestions: View {
-    let choose: (String) -> Void
-    private let examples = [("规划周末行程", "map"), ("整理今天的待办", "checklist"), ("帮我比较几种方案", "rectangle.split.2x1")]
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(examples.indices, id: \.self) { index in
-                let item = examples[index]
-                Button {
-                    choose(item.0)
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: item.1).foregroundStyle(Color.graphite).frame(width: 22)
-                        Text(item.0).font(.subheadline.weight(.medium))
-                        Spacer(minLength: 4)
-                        Image(systemName: "arrow.up.left").font(.footnote).foregroundStyle(Color.quiet)
-                    }.padding(.horizontal, 12).frame(minHeight: 48)
-                }.buttonStyle(GlassPress())
-            }
-        }.frame(maxWidth: 330).padding(.top, 11)
     }
 }
 
@@ -478,9 +593,16 @@ final class ReadingPosition {
     let markers = NSHashTable<Marker>.weakObjects()
     var pending: (id: String, point: UnitPoint)?
 
+    var searchOrigin: ReadingAnchor?
+    var last: ReadingAnchor?
+
     func capture() {
+        pending = current().map { ($0.id, UnitPoint(x: 0.5, y: $0.fraction)) }
+    }
+
+    func current() -> ReadingAnchor? {
         var closest = CGFloat.infinity
-        pending = nil
+        var result: ReadingAnchor?
         for marker in markers.allObjects {
             guard marker.window != nil, !marker.messageID.isEmpty else { continue }
             var parent = marker.superview
@@ -494,8 +616,9 @@ final class ReadingPosition {
             guard distance < closest else { continue }
             closest = distance
             let fraction = TranscriptViewport.anchor(top: top, row: frame.height, height: visible.height)
-            pending = (marker.messageID, UnitPoint(x: 0.5, y: fraction))
+            result = ReadingAnchor(id: marker.messageID, fraction: fraction)
         }
+        return result
     }
 }
 
@@ -525,7 +648,9 @@ private struct HistoryRows: View, Equatable {
         lhs.model === rhs.model && lhs.revision == rhs.revision && lhs.highlight == rhs.highlight
     }
     var body: some View {
-        TranscriptRows(lines: model.timeline.rows, model: model, highlight: highlight, focus: focus, position: position)
+        let history = model.timeline
+        return TranscriptRows(lines: history.rows, model: model, highlight: highlight, focus: focus,
+                              position: position, groups: history.blocks)
     }
 }
 
@@ -537,18 +662,21 @@ struct TranscriptRows: View {
     var highlight = ""
     var focus: (() -> Void)?
     var position: ReadingPosition? = nil
+    var groups: [TranscriptBlock]? = nil
     @AppStorage("showTools") private var showTools = true
 
     var body: some View {
-        ForEach(TranscriptBlock.group(lines)) { block in
+        ForEach(groups ?? TranscriptBlock.group(lines)) { block in
             if block.activity {
-                if inspection || showTools || block.lines.contains(where: { $0.id == highlight || $0.commentary }) {
-                    ActivitySummary(block: block, model: model, streaming: streaming, highlight: highlight,
+                let steps = lines[block.range]
+                if inspection || showTools || steps.contains(where: { $0.id == highlight || $0.commentary }) {
+                    ActivitySummary(lines: steps, model: model, streaming: streaming, highlight: highlight,
                                     showTools: inspection || showTools)
                         .background { if let position { ReadingMarker(position: position, id: block.id) } }
                         .id(block.id)
                 }
-            } else if let line = block.lines.first {
+            } else {
+                let line = lines[block.range.lowerBound]
                 MessageRow(line: line, model: model, streaming: streaming, canFork: !inspection, focus: focus)
                     .background {
                         if highlight == line.id {
@@ -563,7 +691,7 @@ struct TranscriptRows: View {
 }
 
 private struct ActivitySummary: View {
-    let block: TranscriptBlock
+    let lines: ArraySlice<Line>
     let model: ChatModel
     let streaming: Bool
     let highlight: String
@@ -572,20 +700,26 @@ private struct ActivitySummary: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
-        let steps = showTools ? block.lines : block.lines.filter { $0.commentary || $0.id == highlight }
+        let steps = showTools ? lines : lines.filter { $0.commentary || $0.id == highlight }[...]
         let selected = !highlight.isEmpty && steps.contains { $0.id == highlight }
-        let count = steps.filter { !$0.tool.isEmpty }.count
+        let count = steps.reduce(0) { $0 + ($1.tool.isEmpty ? 0 : 1) }
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 withAnimation(reduced ? nil : .snappy(duration: 0.22)) { expanded.toggle() }
             } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "list.bullet.indent")
-                    DetailTitle(title: count == 0 ? "执行过程" : "执行过程 · \(count) 项操作", expanded: expanded)
+                let remote = model.room.channel.device != nil
+                HStack(spacing: remote ? 8 : 5) {
+                    Image(systemName: count == 0 ? "text.alignleft" : "wrench.and.screwdriver")
+                        .font(.system(size: remote ? 16 : 14))
+                    DetailTitle(title: count == 0 ? "进度摘要" : "工具调用 · \(count) 项操作", expanded: expanded)
                 }.font(.subheadline).foregroundStyle(Color.subtext)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityValue(expanded ? "已展开" : "已收起")
+            if streaming && !expanded, let step = steps.last, !step.tool.isEmpty {
+                Text(verbatim: step.tool).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .padding(.leading, 20).padding(.bottom, 4)
+            }
             if expanded {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(steps) { step in
@@ -593,6 +727,7 @@ private struct ActivitySummary: View {
                             .background(step.id == highlight ? Color.slate.opacity(0.17) : .clear)
                     }
                 }.padding(.leading, 14)
+                    .transition(reduced ? .identity : .opacity.combined(with: .offset(y: -4)))
                     .overlay(alignment: .leading) { Capsule().fill(Color.slate.opacity(0.23)).frame(width: 2) }
             }
         }
@@ -609,9 +744,14 @@ private struct ActivitySummary: View {
 private struct ConversationSearch: View {
     let model: ChatModel
     @Binding var matchID: String
+    let loadEarlier: () async -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var results: [MessageMatch] = []
+    @State private var snapshot: [MessageMatch] = []
+    @State private var snapshotRevision: Int?
+    @State private var completedTerm = ""
+    @State private var pageRequest = 0
     @State private var busy = false
     private struct SearchKey: Hashable {
         let term: String
@@ -620,12 +760,14 @@ private struct ConversationSearch: View {
 
     var body: some View {
         NavigationStack {
-            GlassList(loading: busy || model.fetching) {
-                if busy || model.fetching {
-                    EmptyView()
-                } else if query.trimmed.isEmpty {
+            let term = query.trimmed
+            let waiting = !term.isEmpty && term != completedTerm
+            GlassList(loading: waiting, placeholder: true) {
+                if term.isEmpty {
                     StatePanel(title: "输入关键词", detail: "查找已加载的消息，点按结果回到原文。", symbol: "text.magnifyingglass")
-                } else if results.isEmpty {
+                } else if waiting {
+                    EmptyView()
+                } else if results.isEmpty && !busy && !model.fetching {
                     StatePanel(title: "没有找到匹配的消息", detail: "换个关键词试试。", symbol: "magnifyingglass")
                 } else {
                     Section("已加载的消息中有 \(results.count) 条匹配") {
@@ -643,10 +785,12 @@ private struct ConversationSearch: View {
                         }
                     }
                 }
-                if !model.before.isEmpty {
+                if model.fetching || (busy && !waiting) {
+                    ProgressView().frame(maxWidth: .infinity).accessibilityLabel("正在查找")
+                } else if !model.before.isEmpty {
                     Button("加载更早的消息", systemImage: "clock.arrow.circlepath") {
-                        Task { await model.more() }
-                    }.disabled(model.fetching || busy)
+                        pageRequest += 1
+                    }
                 }
                 if !model.warning.isEmpty { Notice(model.warning) }
             }.navigationTitle("搜索此会话")
@@ -654,17 +798,29 @@ private struct ConversationSearch: View {
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) { SheetClose() }
                 }
-                .task(id: SearchKey(term: query, revision: model.timeline.revision)) {
-                    let term = query.trimmed
+                .task(id: pageRequest) {
+                    if pageRequest > 0 { await loadEarlier() }
+                }
+                .task(id: SearchKey(term: term, revision: model.timeline.revision)) {
                     busy = !term.isEmpty
                     guard busy else {
                         results = []
+                        completedTerm = ""
                         return
                     }
-                    do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
-                    let matches = await MessageMatch.search(model.timeline.searchableMessages, for: term)
+                    if term != completedTerm {
+                        do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+                    }
                     guard !Task.isCancelled else { return }
+                    let revision = model.timeline.revision
+                    if snapshotRevision != revision {
+                        snapshot = model.timeline.searchableMessages
+                        snapshotRevision = revision
+                    }
+                    let matches = await MessageMatch.search(snapshot, for: term)
+                    guard !Task.isCancelled, revision == model.timeline.revision else { return }
                     results = matches
+                    completedTerm = term
                     busy = false
                     #if DEBUG
                         if !matches.isEmpty && ProcessInfo.processInfo.environment["GALLERY"] == "search" {
@@ -690,6 +846,7 @@ struct Composer: View {
     @State private var picking = false
     @State private var camera = false
     @State private var processing = false
+    @State private var measuredInputHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -772,14 +929,18 @@ struct Composer: View {
             Button {
                 options = true
             } label: {
-                HStack(spacing: 6) {
-                    Text(modelTitle).font(.subheadline.weight(.semibold)).lineLimit(1)
-                        .truncationMode(.middle)
+                ViewThatFits(in: .horizontal) {
                     if !model.draft.effort.isEmpty {
-                        Text(effortTitle).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
+                        HStack(spacing: 6) {
+                            Text(modelTitle).font(.subheadline.weight(.semibold))
+                            Text(effortTitle).font(.caption).foregroundStyle(Color.quiet)
+                        }.fixedSize(horizontal: true, vertical: false)
                     }
+                    Text(modelTitle).font(.subheadline.weight(.semibold))
+                        .lineLimit(1).truncationMode(.middle)
                 }.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-            }.accessibilityLabel("选择模型，" + modelTitle).disabled(locked)
+            }.accessibilityLabel("选择模型，" + modelTitle)
+                .accessibilityValue(model.draft.effort.isEmpty ? "" : effortTitle).disabled(locked)
         }
     }
     private var canSend: Bool {
@@ -818,6 +979,12 @@ struct Composer: View {
                 .foregroundStyle(Color.ink)
                 .lineLimit(1...(heightClass == .compact || typeSize.isAccessibilitySize ? 2 : 5))
                 .focused(typing)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { height in
+                    if height > 0 { measuredInputHeight = height }
+                }
+                .frame(height: measuredInputHeight > 0 ? measuredInputHeight : nil)
+                .clipped()
                 .multilineTextAlignment(compact && (model.draft.text.isEmpty || model.submission != nil) ? .center : .leading)
                 .padding(.horizontal, compact ? 1 : 12).frame(minHeight: compact ? 44 : 32)
                 .contentShape(Rectangle()).onTapGesture { if !locked { typing.wrappedValue = true } }
@@ -844,11 +1011,14 @@ struct Composer: View {
         Group {
             if !model.executing {
                 SendButton(send: send).disabled(!canSend)
+                    .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.82)))
             } else {
                 StopButton(model: model)
+                    .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.82)))
             }
         }
         .frame(width: 44, height: 44)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: model.executing)
         .overlay(alignment: .topTrailing) {
             if (model.sending && model.submission == nil) || processing {
                 ProgressView().controlSize(.mini).allowsHitTesting(false)
@@ -872,13 +1042,14 @@ struct Composer: View {
             if model.submission == nil && !model.files.isEmpty {
                 ScrollView(.horizontal) {
                     HStack {
-                        ForEach(model.files.indices, id: \.self) { index in
-                            SelectedPhoto(data: model.files[index], index: index) {
-                                if model.files.indices.contains(index) { model.files.remove(at: index) }
+                        ForEach(Array(model.files.enumerated()), id: \.element.id) { index, photo in
+                            SelectedPhoto(data: photo.bytes, index: index) {
+                                model.files.removeAll { $0.id == photo.id }
                             }.disabled(locked)
+                                .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.9)))
                         }
                     }
-                }
+                }.transition(reduceMotion ? .identity : .opacity)
             }
             if model.submission == nil && (!model.documents.isEmpty || !model.selectedTools.isEmpty) {
                 ScrollView(.horizontal) {
@@ -902,15 +1073,17 @@ struct Composer: View {
             if !model.draft.reply.isEmpty { Button("正在补充信息，点此取消") { model.draft.reply = "" }.disabled(locked) }
             inputLine
             if !compact { controls }
-        }.padding(.horizontal, 6).padding(.top, compact ? 5 : 10).padding(.bottom, 5)
-            .glassPanel(
-                compact ? 27 : 29, tint: Color.silver.opacity(typing.wrappedValue ? 0.16 : 0.06),
-                focused: typing.wrappedValue
-            )
+        }.padding(.horizontal, compact ? 1 : 6)
+            .padding(.top, compact ? 1 : 10).padding(.bottom, compact ? 1 : 5)
+            .modifier(HomeSurface(radius: compact ? 23 : 20))
             .buttonStyle(GlassPress(radius: 22))
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: measuredInputHeight)
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: compact)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: canSend)
-            .frame(maxWidth: 760).padding(.horizontal, 14).padding(.vertical, 6)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.files.count)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.documents.count)
+            .sensoryFeedback(.selection, trigger: model.submission?.id) { _, next in next != nil }
+            .frame(maxWidth: 760).padding(.horizontal, 16).padding(.vertical, 6)
             .appSheet(isPresented: $approval) { ApprovalPicker(model: model) }
             #if DEBUG
                 .task {
@@ -950,7 +1123,7 @@ struct Composer: View {
                                     .value
                             else { throw Failure("拍照失败。") }
                             let jpeg = try await Photo.prepare(data)
-                            model.files.append(jpeg)
+                            model.files.append(PendingPhoto(bytes: jpeg))
                         } catch { model.warning = error.localizedDescription }
                     }
                 }.ignoresSafeArea()
@@ -988,7 +1161,7 @@ struct Composer: View {
                     guard let data = try await item.loadTransferable(type: Data.self)
                     else { throw Failure("无法读取这张图片。") }
                     let jpeg = try await Photo.prepare(data)
-                    model.files.append(jpeg)
+                    model.files.append(PendingPhoto(bytes: jpeg))
                 }
             } catch { model.warning = error.localizedDescription }
         }
@@ -996,16 +1169,10 @@ struct Composer: View {
 }
 
 struct ModelOptions: View {
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @Bindable var model: ChatModel
     @State private var error = ""
     @State private var search = ""
-    private var matches: [JSON] {
-        model.models.filter { option in
-            search.trimmed.isEmpty
-                || (option.display.string + " " + option.id + " " + option.provider.string)
-                    .localizedCaseInsensitiveContains(search.trimmed)
-        }
-    }
     private func modelRow(_ id: String, title: String) -> some View {
         let selected = model.draft.model == id
         return Button {
@@ -1014,30 +1181,37 @@ struct ModelOptions: View {
             model.draft.effort = ""
         } label: {
             HStack(spacing: 12) {
-                Text(title).multilineTextAlignment(.leading)
+                SearchMatchText(text: title, query: search).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if selected { Image(systemName: "checkmark").font(.subheadline.weight(.semibold)).accessibilityHidden(true) }
+                Image(systemName: "checkmark").font(.subheadline.weight(.semibold))
+                    .opacity(selected ? 1 : 0).accessibilityHidden(true)
+                    .animation(reduced ? nil : .easeOut(duration: 0.15), value: selected)
             }.frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(GlassPress()).accessibilityAddTraits(selected ? .isSelected : [])
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
     }
 
     var body: some View {
-        NavigationStack {
+        let filter = ListSearch(search)
+        let matches = model.models.filter { option in
+            filter.matches(option.display.string) || filter.matches(option.id) || filter.matches(option.provider.string)
+        }
+        let showDefault = filter.matches("使用默认模型")
+        return NavigationStack {
             GlassForm {
                 if !error.isEmpty { Notice(error) }
                 Section {
-                    if search.trimmed.isEmpty || "使用默认模型".contains(search.trimmed) {
+                    if showDefault {
                         modelRow("", title: "使用默认模型")
                     }
                     ForEach(matches) { option in
                         modelRow(option.id, title: option.display.string.or(option.id))
                     }
-                    if matches.isEmpty && !search.trimmed.isEmpty && !"使用默认模型".contains(search.trimmed) {
+                    if matches.isEmpty && !showDefault {
                         Text("没有匹配的模型").foregroundStyle(Color.subtext)
                     }
                 }
-                if search.trimmed.isEmpty {
+                if filter.term.isEmpty {
                     Section("本次会话") {
                         if model.room.channel == .havi {
                             Picker("任务模型", selection: $model.draft.taskModel) {

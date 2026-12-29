@@ -31,26 +31,61 @@ struct SheetClose: View {
     }
 }
 
+struct PageSearch: ViewModifier {
+    @Binding var query: String
+    @Binding var searching: Bool
+    let title: String
+    let prompt: String
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    func body(content: Content) -> some View {
+        content
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        withAnimation(reduced ? nil : .snappy(duration: 0.2)) {
+                            searching.toggle()
+                            if !searching { query = "" }
+                        }
+                    } label: {
+                        Image(systemName: searching ? "xmark" : "magnifyingglass")
+                            .contentTransition(reduced ? .identity : .symbolEffect(.replace))
+                    }.accessibilityLabel(searching ? "退出搜索" : title)
+                }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if searching {
+                    GlassSearchField(text: $query, prompt: prompt, autofocus: true)
+                        .transition(.opacity)
+                }
+            }
+    }
+}
+
 struct GlassSearchField: View {
     @Binding var text: String
     let prompt: String
     var autofocus = false
     var submit: () -> Void = {}
     @FocusState private var focused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.subheadline).foregroundStyle(Color.subtext).accessibilityHidden(true)
-            TextField(prompt, text: $text).font(.callout)
+            TextField(prompt, text: $text).font(.callout).frame(minHeight: 44)
                 .focused($focused).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .submitLabel(.search).onSubmit { submit(); focused = false }
             if !text.isEmpty {
-                Button { text = "" } label: {
+                Button { text = ""; focused = true } label: {
                     Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
-                }.accessibilityLabel("清空搜索")
+                }.accessibilityLabel("清空搜索").transition(.opacity)
             }
         }
-        .padding(.leading, 14).padding(.trailing, text.isEmpty ? 14 : 0).frame(minHeight: 44)
+        .padding(.leading, 12).padding(.trailing, text.isEmpty ? 12 : 0).frame(minHeight: 44)
+        .contentShape(Capsule()).onTapGesture { focused = true }
+        .animation(reduced ? nil : .easeOut(duration: 0.15), value: text.isEmpty)
         .glassPanel(22, focused: focused).padding(.horizontal, 20).padding(.vertical, 6)
         .onAppear { if autofocus { focused = true } }
     }
@@ -71,7 +106,7 @@ struct SearchMatchText: View {
         guard !term.isEmpty else { return AttributedString(text) }
         var result = AttributedString()
         var rest = text[...]
-        while let range = rest.range(of: term, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]),
+        while let range = rest.range(of: term, options: ListSearch.options),
               !range.isEmpty {
             result += AttributedString(String(rest[..<range.lowerBound]))
             var match = AttributedString(String(rest[range]))

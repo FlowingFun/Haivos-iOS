@@ -175,7 +175,8 @@ struct WebHandoff: View {
             }
             let data = try await next.imageData()
             guard index == generation, !Task.isCancelled else { return }
-            guard let image = UIImage(data: data) else { throw Failure("无法显示网页画面。") }
+            let image = try await Photo.thumbnail(data, pixels: 1280)
+            guard index == generation, !Task.isCancelled, phase == .active else { return }
             if current?.host != next.host || !next.ownsControl { typing = "" }
             current = next
             picture = image

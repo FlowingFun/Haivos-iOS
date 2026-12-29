@@ -1,6 +1,11 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var pauseHaviPortrait = false
+}
+
 struct HaviPortrait: View {
+    @Environment(\.pauseHaviPortrait) private var covered
     var size: CGFloat = 76
     var listening = false
     var interactive = false
@@ -13,6 +18,7 @@ struct HaviPortrait: View {
         return reducedMotion
     }
     @Environment(\.scenePhase) private var phase
+    @Environment(\.conservePower) private var lowPower
     @State private var touches = 0
     @State private var visible = false
 
@@ -58,10 +64,11 @@ struct HaviPortrait: View {
 
     @ViewBuilder private var portrait: some View {
         Group {
-            if reduce || !visible || phase != .active {
+            if reduce || (lowPower && !interactive) {
                 Image("HaviMascot").renderingMode(.original).resizable().scaledToFit()
             } else {
-                MotionCanvas(listening: isListening, touches: touches, eyesClosed: eyesClosed)
+                MotionCanvas(listening: isListening, touches: touches, eyesClosed: eyesClosed,
+                             paused: covered || !visible || phase != .active)
             }
         }.frame(width: size, height: size * 124 / 120)
     }
@@ -72,12 +79,14 @@ private struct MotionCanvas: UIViewRepresentable {
     let listening: Bool
     let touches: Int
     let eyesClosed: Bool
+    let paused: Bool
     func makeUIView(context: Context) -> PortraitView {
         let view = PortraitView()
         view.lastTap = touches
         return view
     }
     func updateUIView(_ view: PortraitView, context: Context) {
+        view.setPaused(paused)
         if view.listening != listening { view.play(listening) }
         view.setEyesClosed(eyesClosed)
         if view.lastTap != touches {
@@ -137,6 +146,24 @@ private final class PortraitView: UIView {
         canvas.setAffineTransform(CGAffineTransform(scaleX: ratio, y: ratio))
         CATransaction.commit()
     }
+    // Freeze the common clock, including one-shot gestures, instead of
+    // rebuilding the view and restarting all the loops when a sheet closes.
+    func setPaused(_ paused: Bool) {
+        guard paused != (canvas.speed == 0) else { return }
+        let now = CACurrentMediaTime()
+        if paused {
+            let local = canvas.convertTime(now, from: nil)
+            canvas.speed = 0
+            canvas.timeOffset = local
+        } else {
+            let offset = canvas.timeOffset
+            canvas.speed = 1
+            canvas.timeOffset = 0
+            canvas.beginTime = 0
+            canvas.beginTime = canvas.convertTime(now, from: nil) - offset
+        }
+    }
+
     private func animate(
         _ node: CALayer, _ key: String, _ points: [(Double, Double)], _ seconds: Double, once: Bool = false
     ) {
@@ -178,6 +205,8 @@ private final class PortraitView: UIView {
                 (0, 1), (0.26, 1), (0.28, 0.13), (0.3, 1), (0.76, 1), (0.78, 0.13), (0.8, 1), (0.84, 1), (0.86, 0.13),
                 (0.88, 1), (1, 1),
             ], active ? 4.8 : 6.4)
+        // Gaze and reflection are independent of listening and keyboard focus.
+        guard eyes.animation(forKey: "idle.transform.translation.x") == nil else { return }
         animate(
             eyes, "transform.translation.x",
             [(0, 0), (0.21, 0), (0.28, -2), (0.38, -2), (0.44, 0), (0.52, 2.5), (0.64, 2.5), (0.72, 0), (1, 0)], 9.4)
@@ -199,12 +228,13 @@ private final class PortraitView: UIView {
 struct ThinkingDots: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @Environment(\.scenePhase) private var phase
+    @Environment(\.conservePower) private var lowPower
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduce || phase != .active)) { tick in
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduce || lowPower || phase != .active)) { tick in
             let time = tick.date.timeIntervalSinceReferenceDate
             HStack(spacing: 4) {
                 ForEach(0..<3, id: \.self) { i in
-                    let wave = reduce ? 0.0 : max(0, sin((time - Double(i) * 0.14) * 5))
+                    let wave = reduce || lowPower ? 0.0 : max(0, sin((time - Double(i) * 0.14) * 5))
                     Circle().frame(width: 5, height: 5).offset(y: -wave * 3).opacity(0.42 + wave * 0.58)
                 }
             }

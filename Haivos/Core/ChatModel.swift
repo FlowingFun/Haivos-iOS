@@ -4,6 +4,13 @@ import Foundation
     import Observation
 #endif
 
+// Stable identity is independent of picker order and survives deleting a
+// neighbor. Even two selections of the same JPEG own different previews.
+struct PendingPhoto: Identifiable {
+    let id = UUID()
+    let bytes: Data
+}
+
 struct Draft: Codable {
     var text = ""
     // Keep the quote out of the editable prompt until the request is encoded.
@@ -70,6 +77,8 @@ final class ChatModel {
     var account: Account?
     var timeline = Timeline()
     var haviDelta = ""
+    var initialHaviBoot: JSON?
+    var haviAttentionCount = 0
     private var buffered = [JSON]()
     private var publishTask: Task<Void, Never>?
     // Receipt cursors and phase metadata can advance without invalidating the transcript.
@@ -81,13 +90,18 @@ final class ChatModel {
         }
     }
     private var terminal = false
+    private var completion: (id: String, date: Date)?
+    func justCompleted(_ id: String) -> Bool {
+        guard let completion, completion.id == id else { return false }
+        return Date().timeIntervalSince(completion.date) < 1
+    }
     var executing: Bool { !run.isEmpty && !terminal }
     var run = ""
     var selectedAgent = false
     var steerable = false
     var requests = [JSON]()
     var queue = JSON()
-    var files = [Data]()
+    var files = [PendingPhoto]()
     var documents = [LocalFile]()
     var selectedTools = [JSON]()
     var fastMode = false
@@ -211,6 +225,9 @@ final class ChatModel {
     }
 
     func watch() async {
+        // Keep the last buffered sequence and its rendered text together across
+        // scene changes. The next foreground watch still reconciles with bootstrap.
+        defer { publish() }
         var delay = 1
         while !Task.isCancelled {
             do {
@@ -332,10 +349,14 @@ final class ChatModel {
             run.isEmpty || $0.data.run_id.string.or($0.run_id.string) != run || $0.display_type.string == "user"
         }.compactMap(Line.history)
         if restored && Set(rows.map(\.id)).isDisjoint(with: timeline.rows.lazy.map(\.id)) {
-            timeline = Timeline()
+            timeline.clear()
             before = value.history.next_before.string
         }
         restored = false
+        if !previousRun.isEmpty, run.isEmpty,
+           let last = rows.last, last.runID == previousRun, !last.mine, !last.isActivity {
+            completion = (last.id, Date())
+        }
         timeline.replace(rows)
         if let input = activeInput, run != previousRun || run.isEmpty || value.messages.items.contains(where: {
             $0.display_type.string == "user" && ($0.data.client_input_id.string == input.id
@@ -435,9 +456,24 @@ final class ChatModel {
         if found && draft.pending == id { accepted() }
     }
 
+    func updateHaviBadge(_ boot: JSON) {
+        let count = boot.attention.items.filter {
+            $0.status.string == "pending" && $0.kind.string != "memory"
+        }.count + boot.read_states.items.reduce(0) { $0 + $1.unread_count.number }
+        if count != haviAttentionCount { haviAttentionCount = count }
+    }
+
     func havi() async throws {
         publish()
-        let boot = try await api.call("/havi/bootstrap")
+        let boot: JSON
+        if let initialHaviBoot {
+            boot = initialHaviBoot
+            self.initialHaviBoot = nil
+        } else {
+            boot = try await api.call("/havi/bootstrap")
+        }
+        try Task.checkCancellation()
+        updateHaviBadge(boot)
         let service = api!
         let key = room.id.escaped
         async let updates = service.call("/havi/updates?conversation_id=" + key)
@@ -560,7 +596,7 @@ final class ChatModel {
             timeline.prepend(lines)
         } catch is CancellationError {
             return
-        } catch { self.warning = error.localizedDescription }
+        } catch { if !Task.isCancelled { self.warning = error.localizedDescription } }
     }
 
     func catalog() async throws {
@@ -655,9 +691,9 @@ final class ChatModel {
             if room.channel.agent {
                 var parts = [Fields]()
                 if !input.isEmpty { parts.append(["type": "text", "text": input]) }
-                for (index, data) in files.enumerated() {
+                for (index, photo) in files.enumerated() {
                     var payload: Fields = [
-                        "file_name": "image-\(index + 1).jpg", "data_base64": data.base64EncodedString(),
+                        "file_name": "image-\(index + 1).jpg", "data_base64": photo.bytes.base64EncodedString(),
                         "conversation_id": room.id,
                     ]
                     let upload: JSON

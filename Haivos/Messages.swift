@@ -12,7 +12,7 @@ struct StreamingText: View {
     let text: String
     @State private var reply = StreamingReply()
     var body: some View {
-        StreamParagraphs(reply: reply).onChange(of: text, initial: true) { reply.update(text) }
+        StreamParagraphs(reply: reply).modifier(StreamEntrance()).onChange(of: text, initial: true) { reply.update(text) }
     }
 }
 
@@ -20,10 +20,11 @@ struct StreamParagraphs: View {
     let reply: StreamingReply
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(0..<reply.visibleCount, id: \.self) { index in
                 FormattedReply(source: reply.paragraph(index),
-                               plain: reply.isPlain(index)).equatable()
+                               plain: reply.isPlain(index), preceding: reply.boundary(before: index),
+                               writing: index == reply.sections.count).equatable()
             }
         }
     }
@@ -74,6 +75,21 @@ private struct ToolStepStyle: DisclosureGroupStyle {
     }
 }
 
+// Limit the measured bubble, leaving short messages at their intrinsic width.
+private struct UserBubbleLayout: Layout {
+    let fraction: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let bubble = subviews.first else { return .zero }
+        let width = proposal.width.flatMap { $0.isFinite ? $0 * fraction : nil }
+        return bubble.sizeThatFits(ProposedViewSize(width: width, height: nil))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
 struct MessageRow: View {
     @Environment(Session.self) private var session
     let line: Line
@@ -82,6 +98,11 @@ struct MessageRow: View {
     var canFork = true
     var focus: (() -> Void)?
     @State private var selecting = false
+    @State private var actionsVisible = false
+    @State private var unfolded = false
+    private var longQuestion: Bool {
+        line.text.utf8.count > 480 || line.text.prefix(480).filter { $0.isNewline }.count >= 10
+    }
     @State private var pendingQuote = ""
     private var canInsert: Bool {
         focus != nil && !model.selectedAgent && !model.sending && model.draft.pending.isEmpty && model.writable
@@ -89,7 +110,7 @@ struct MessageRow: View {
     @AppStorage("accent") private var accent = "默认"
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
-    @AppStorage("textSize") private var bodySize = 17.0
+    @AppStorage("textSize") private var bodySize = 16.0
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     private var stepFont: Font { .system(size: max(12, bodySize - 4) * scale) }
     @State private var expanded = false
@@ -100,7 +121,15 @@ struct MessageRow: View {
     @State private var complete = false
     var body: some View {
         VStack(alignment: line.mine ? .trailing : .leading, spacing: 10) {
-            ForEach(line.photos, id: \.self) { id in Attachment(id: id, model: model) }
+            if line.photos.count > 1 {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 2), spacing: 4) {
+                    ForEach(line.photos, id: \.self) { id in
+                        Attachment(id: id, model: model, thumbnail: true)
+                    }
+                }.frame(maxWidth: 278)
+            } else if let id = line.photos.first {
+                Attachment(id: id, model: model)
+            }
             ForEach(line.documents, id: \.attachment_id.string) { file in
                 ConversationDocument(file: file, room: model.room)
             }
@@ -131,16 +160,25 @@ struct MessageRow: View {
             } else {
                 if !line.text.isEmpty {
                     if line.mine {
-                        Text(verbatim: line.text + output).reading().textSelection(.enabled).padding(.horizontal, 16)
-                            .padding(
-                                .vertical, 12
-                            )
-                            .foregroundStyle(Color.ink)
-                            .background(
-                                accent == "默认"
-                                    ? Color.inset : Palette.color(accent).opacity(scheme == .dark ? 0.20 : 0.10),
-                                in: RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            ).padding(.leading, typeSize.isAccessibilitySize ? 6 : 50)
+                        UserBubbleLayout(fraction: typeSize.isAccessibilitySize ? 1 : 0.78) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(verbatim: line.text + output).reading().textSelection(.enabled)
+                                    .lineLimit(longQuestion && !unfolded ? 8 : nil)
+                                if longQuestion {
+                                    Button(unfolded ? "收起" : "展开全文") {
+                                        withAnimation(reduced ? nil : .snappy(duration: 0.2)) { unfolded.toggle() }
+                                    }.font(.subheadline.weight(.medium)).buttonStyle(.plain).foregroundStyle(.secondary)
+                                }
+                            }.foregroundStyle(.primary)
+                                .padding(.horizontal, 18).padding(.vertical, 10)
+                                .frame(minHeight: 48)
+                                .background(
+                                    accent == "默认"
+                                        ? Color.adaptive(0xf3f3f3, 0x414141)
+                                        : Palette.color(accent).opacity(scheme == .dark ? 0.20 : 0.10),
+                                    in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                )
+                        }
                     } else {
                         if !model.room.channel.agent && !line.commentary {
                             HStack(spacing: 7) {
@@ -149,10 +187,13 @@ struct MessageRow: View {
                                     .foregroundStyle(Color.ink)
                             }.accessibilityHidden(true)
                         }
+                        if line.failed {
+                            Label("未完成", systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Color.issue)
+                        }
                         if line.commentary {
                             Text(verbatim: line.text + output).font(stepFont).foregroundStyle(Color.subtext).textSelection(.enabled)
                         } else if streaming, let reply = line.stream {
-                            StreamParagraphs(reply: reply)
+                            StreamParagraphs(reply: reply).modifier(StreamEntrance())
                         } else {
                             RichText(line.text + output)
                         }
@@ -166,6 +207,13 @@ struct MessageRow: View {
                 ForEach(line.files, id: \.file.id) { item in FileLink(file: item.file) }
                 if !streaming && !line.mine && !line.commentary && !line.text.isEmpty {
                     replyActions
+                        .opacity(actionsVisible || reduced ? 1 : 0)
+                        .onAppear {
+                            let animate = !reduced && model.justCompleted(line.id)
+                            withAnimation(animate ? .easeOut(duration: 0.15).delay(0.05) : nil) {
+                                actionsVisible = true
+                            }
+                        }
                 }
                 if !line.reply.isEmpty {
                     Button("补充信息", systemImage: "arrowshape.turn.up.left") {
@@ -175,6 +223,10 @@ struct MessageRow: View {
                 }
             }
         }.padding(.vertical, line.tool.isEmpty ? 4 : 0).frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
+            .anchorPreference(key: TurnAnchor.self, value: .bounds) { bounds in
+                line.mine ? TurnAnchor.Entry(id: line.inputID.or(line.id), rect: bounds) : nil
+            }
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: line.mine ? 24 : 16, style: .continuous))
             .contextMenu {
                 if !line.text.isEmpty {
                     Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text + output }
@@ -196,7 +248,7 @@ struct MessageRow: View {
                     }
                     ShareLink(item: line.text + output)
                 }
-                if canFork && !streaming && model.room.channel == .cloud && line.tool.isEmpty && model.run.isEmpty {
+                if canFork && !streaming && !line.mine && !line.commentary && !line.failed && model.room.channel == .cloud && line.tool.isEmpty && model.run.isEmpty {
                     Button("从此处分支", systemImage: "arrow.triangle.branch") { fork = true }.disabled(
                         !model.writable || model.sending)
                 }
@@ -227,20 +279,22 @@ struct MessageRow: View {
 
     private var replyActions: some View {
         let value = line.text + output
-        return HStack(spacing: 1) {
+        return HStack(spacing: 0) {
             CopyControl(value: value)
             readAloud.labelStyle(.iconOnly).frame(width: 44, height: 44)
-            Button {
-                selecting = true
-            } label: {
-                Image(systemName: canInsert ? "quote.bubble" : "text.cursor")
-                    .frame(width: 44, height: 44)
-            }.accessibilityLabel(canInsert ? "选择文本并引用" : "选择文本")
             ShareLink(item: value) {
                 Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
             }.accessibilityLabel("分享回复")
-        }.font(.callout).foregroundStyle(Color.subtext).buttonStyle(GlassPress(radius: 22))
-            .padding(.leading, -10).padding(.top, -5)
+            Menu {
+                Button(canInsert ? "选择文本并引用" : "选择文本", systemImage: "text.cursor") { selecting = true }
+                if canInsert && !line.failed && model.room.channel == .cloud && canFork && model.run.isEmpty {
+                    Button("从此处分支", systemImage: "arrow.triangle.branch") { fork = true }
+                }
+            } label: {
+                Image(systemName: "ellipsis").frame(width: 44, height: 44)
+            }.accessibilityLabel("更多操作")
+        }.font(.system(size: 16)).foregroundStyle(.secondary).buttonStyle(GlassPress(radius: 22))
+            .padding(.leading, -12).padding(.top, -6)
     }
 
     func readContent() async {
@@ -304,46 +358,72 @@ struct MessageRow: View {
 struct Attachment: View {
     let id: String
     let model: ChatModel
-    @State private var image: UIImage?
+    var thumbnail = false
+    @Environment(Session.self) private var session
+    @State private var photo: PhotoResource?
     @State private var preview = false
+    @State private var nearby = false
     @State private var failure = false
     @State private var retry = 0
+    @State private var ratio: CGFloat = 1
+
     var body: some View {
-        Group {
-            if let image {
-                Button {
-                    preview = true
-                } label: {
-                    Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: 260, maxHeight: 260).clipShape(
-                        RoundedRectangle(cornerRadius: 16))
-                }.fullScreenCover(isPresented: $preview) {
-                    ZStack(alignment: .topTrailing) {
-                        Color.black.ignoresSafeArea()
-                        Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
-                        SheetClose().buttonStyle(GlassTile(radius: 22)).padding(12)
-                    }
+        let room = model.room
+        let pixels = thumbnail ? 432 : 780
+        let key = AttachmentKey.make(room: room, id: id, pixels: pixels)
+        let visible = nearby || preview
+        Color.clear.aspectRatio(thumbnail ? 1 : ratio, contentMode: .fit)
+            .frame(maxWidth: thumbnail ? nil : 260, maxHeight: thumbnail ? nil : 260)
+            .overlay {
+                if let photo {
+                    Button { preview = true } label: {
+                        Image(uiImage: photo.image).resizable()
+                            .aspectRatio(contentMode: thumbnail ? .fill : .fit)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipShape(RoundedRectangle(cornerRadius: thumbnail ? 12 : 16))
+                    }.accessibilityLabel("预览图片")
+                        .modifier(PhotoPresentation(image: photo.image, bytes: photo.bytes, presented: $preview))
+                } else if failure {
+                    Button("重新加载图片") { retry += 1 }
+                } else if nearby {
+                    ProgressView()
                 }
-            } else if failure {
-                Button("重新加载图片") { retry += 1 }
-            } else {
-                ProgressView().frame(maxWidth: .infinity)
             }
-        }.task(id: retry) {
-            failure = false
-            do {
-                let bytes: Data
-                if let device = model.room.channel.device {
-                    let result = try await model.api.relay(
-                        device, "image", ["conversation_id": model.room.id, "attachment_id": id])
-                    bytes = Data(base64Encoded: result.data_base64.string) ?? Data()
-                } else {
-                    bytes = try await model.api.download(
-                        model.api.request("/haivos/attachments/" + id.escaped + "/content"))
+            .onGeometryChange(for: MediaProximity.self) { proxy in
+                MediaProximity.measure(viewport: proxy.bounds(of: .scrollView(axis: .vertical)), height: proxy.size.height)
+            } action: { nearby = $0.shouldLoad(previous: nearby) }
+            .task(id: "\(visible)-\(retry)-\(key)") {
+                guard visible else { photo = nil; return }
+                let cache = session.attachments
+                failure = false
+                if let cached = cache.resource(for: key as NSString) {
+                    display(cached)
+                    return
                 }
-                image = UIImage(data: bytes)
-                failure = image == nil
-            } catch { failure = true }
-        }
+                photo = nil
+                do {
+                    let bytes: Data
+                    if let device = room.channel.device {
+                        let result = try await model.api.relay(
+                            device, "image", ["conversation_id": room.id, "attachment_id": id])
+                        bytes = Data(base64Encoded: result.data_base64.string) ?? Data()
+                    } else {
+                        bytes = try await model.api.download(
+                            model.api.request("/haivos/attachments/" + id.escaped + "/content"))
+                    }
+                    let image = try await Photo.thumbnail(bytes, pixels: pixels)
+                    try Task.checkCancellation()
+                    let resource = PhotoResource(image: image, bytes: bytes)
+                    cache.insert(resource, key: key as NSString)
+                    display(resource)
+                } catch { if !Task.isCancelled { failure = true } }
+            }
+    }
+
+    private func display(_ resource: PhotoResource) {
+        let size = resource.image.size
+        ratio = size.width / max(1, size.height)
+        photo = resource
     }
 }
 
@@ -514,8 +594,22 @@ struct ConversationDocument: View {
     @State private var folder: URL?
     var body: some View {
         VStack(alignment: .leading) {
-            Button(file.label.string.or("查看附件"), systemImage: "doc") { open() }
-                .glassButton().disabled(busy)
+            Button { open() } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "doc.text").font(.title3)
+                        .frame(width: 38, height: 42).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(file.label.string.or("查看附件")).font(.subheadline.weight(.medium))
+                            .lineLimit(1).truncationMode(.middle)
+                        Text((file.label.string as NSString).pathExtension.uppercased().or("文件"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.down.circle").foregroundStyle(.secondary)
+                }.padding(10).frame(maxWidth: 280)
+                    .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 16))
+                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary.opacity(0.12)) }
+            }.buttonStyle(.plain).disabled(busy)
             if busy { ProgressView().frame(maxWidth: .infinity) }
             Notice(error)
         }.quickLookPreview($preview).onChange(of: preview) {
@@ -553,6 +647,7 @@ struct ConversationDocument: View {
 struct CopyControl: View {
     let value: String
     var label = "复制回复"
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var copies = 0
     @State private var copied = false
     var body: some View {
@@ -564,11 +659,14 @@ struct CopyControl: View {
         } label: {
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
                 .foregroundStyle(copied ? Color.positive : Color.subtext)
+                .contentTransition(reduced ? .identity : .symbolEffect(.replace))
+                .animation(reduced ? nil : .easeOut(duration: 0.16), value: copied)
                 .frame(width: 44, height: 44)
-        }.accessibilityLabel(copied ? "已复制" : label)
+        }.buttonStyle(IconPress()).accessibilityLabel(copied ? "已复制" : label)
+            .onDisappear { copied = false }
             .sensoryFeedback(.success, trigger: copies)
             .task(id: copies) {
-                guard copies > 0 else { return }
+                guard copies > 0, copied else { return }
                 do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
                 copied = false
             }

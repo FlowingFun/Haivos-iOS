@@ -3,11 +3,18 @@ import SwiftUI
 struct Home: View {
     @Environment(Session.self) var session
     @State private var index = HomeIndex()
+    @State private var fetching = false
+    @Environment(\.conservePower) private var lowPower
     @State private var projects = [JSON]()
     @State private var error = ""
     @State private var loading = true
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceTransparency) private var opaqueSidebar
-    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.2))) private var drawerOffset: CGFloat = 0
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ScaledMetric(relativeTo: .body) private var greetingSize: CGFloat = 20
+    @ScaledMetric(relativeTo: .body) private var rowSize: CGFloat = 16
+    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.22))) private var drag = SidebarDrag()
+    @Environment(\.dynamicTypeSize) private var typeSize
     private enum Place: Hashable {
         case projects, create, directory, search, preferences, devices
         case project(String, String)
@@ -20,6 +27,7 @@ struct Home: View {
     @State private var compose = ChatModel(room: Room(channel: .cloud), initial: "")
     @State private var submitted: ChatModel?
     @State private var showNew = false
+    @State private var focusOnReturn = false
     @State private var options = false
     @FocusState private var typing: Bool
     @Environment(\.scenePhase) var phase
@@ -35,17 +43,23 @@ struct Home: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(item: $target) { Chat(room: $0) }
+            .navigationDestination(item: $target) { Chat(room: $0, newChat: returnToComposer) }
             .navigationDestination(isPresented: $showNew) {
-                if let submitted { Chat(continuing: submitted) }
+                if let submitted { Chat(continuing: submitted, newChat: returnToComposer) }
             }
             .appSheet(isPresented: $options, onDismiss: { compose.save() }) { ModelOptions(model: compose) }
-            .onAppear { prepare() }
+            .onAppear {
+                prepare()
+                if focusOnReturn {
+                    focusOnReturn = false
+                    typing = true
+                }
+            }
             #if DEBUG
                 .task {
                     if ["homeOpen", "homeOpenDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         expandedRecent = true
-                    } else if ["sidebar", "sidebarDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                    } else if ["sidebar", "sidebarDark", "sidebarLarge"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         sidebar = true
                     } else if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("flow") {
                         do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
@@ -86,11 +100,11 @@ struct Home: View {
         switch place {
         case .projects: Projects()
         case .create: Projects(creating: true)
-        case .directory: Directory()
-        case .search: Directory(focusSearch: true)
+        case .directory: Directory(seed: index.rooms)
+        case .search: Directory(focusSearch: true, seed: index.rooms)
         case .preferences: Preferences()
         case .devices: Devices()
-        case .project(let id, let name): Directory(project: id, title: name)
+        case .project(let id, let name): Directory(project: id, title: name, seed: index.rooms)
         }
     }
 
@@ -104,104 +118,119 @@ struct Home: View {
         place = page
     }
 
-    private var workspace: some View {
+    private var showWelcome: Bool {
+        !typing && compose.draft.text.isEmpty && compose.files.isEmpty && compose.documents.isEmpty
+            && (!index.latest.isEmpty || (!loading && error.isEmpty))
+    }
+
+    private var homeContent: some View {
         VStack(spacing: 0) {
             topBar
             GeometryReader { proxy in
                 ScrollView {
                     VStack(spacing: 14) {
-                        if !typing && compose.draft.text.isEmpty && compose.files.isEmpty && compose.documents.isEmpty {
-                            if !index.latest.isEmpty {
-                                recentCard
-                            } else if !loading && error.isEmpty {
-                                Text("今天想做点什么？")
-                                    .font(.title2.weight(.semibold)).foregroundStyle(Color.ink)
-                                    .multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-                            }
-                        }
+                        if showWelcome { welcome.transition(.opacity) }
                         if !error.isEmpty { Notice(error) }
-                    }.frame(maxWidth: 368).padding(.horizontal, 26)
+                    }
+                    .animation(reduced ? nil : .easeOut(duration: 0.16), value: showWelcome)
+                    .frame(maxWidth: 480).padding(.horizontal, 32)
                         .frame(maxWidth: .infinity, minHeight: proxy.size.height)
                 }.scrollDismissesKeyboard(.interactively)
                     .refreshable { await load() }
                     .background { Color.clear.contentShape(Rectangle()).onTapGesture { typing = false } }
             }
         }
-        .background { GlassCanvas() }
+        .background { Color(uiColor: .systemBackground).ignoresSafeArea() }
         .safeAreaInset(edge: .bottom, spacing: 0) { dock }
         .allowsHitTesting(!sidebar)
         .accessibilityHidden(sidebar)
-        .overlay { sidebarLayer }
-        .toolbar(sidebar ? .hidden : .automatic, for: .tabBar)
     }
 
-    private var recentCard: some View {
+    private var greeting: String {
+        switch Calendar.current.component(.hour, from: Date()) {
+        case 5..<12: return "早上好 👋"
+        case 12..<18: return "下午好 👋"
+        default: return "晚上好 👋"
+        }
+    }
+
+    private var welcome: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 5) {
+                Text(greeting)
+                Text("今天想做点什么？").foregroundStyle(.secondary)
+            }.font(.system(size: greetingSize)).multilineTextAlignment(.center)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+            if !index.latest.isEmpty {
+                Divider().padding(.top, 30).padding(.bottom, 24)
+                recentRows
+            }
+        }.font(.system(size: rowSize)).foregroundStyle(.primary)
+    }
+
+    private var recentRows: some View {
         let items = index.latest
-        return VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(reduced ? nil : .easeInOut(duration: 0.22)) { expandedRecent.toggle() }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "clock.arrow.circlepath")
-                    Text("最近会话")
-                    if items.count > 1 {
-                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
-                            .rotationEffect(.degrees(expandedRecent ? 180 : 0))
-                    }
-                    Spacer(minLength: 0)
-                }.font(.footnote.weight(.medium)).foregroundStyle(Color.subtext)
-                    .frame(minHeight: 44).contentShape(Rectangle())
-            }.disabled(items.count < 2)
-                .accessibilityValue(items.count < 2 ? "" : (expandedRecent ? "已展开" : "已折叠"))
-            ForEach(items.prefix(expandedRecent ? 4 : 1)) { item in
+        return VStack(spacing: 0) {
+            ForEach(items.prefix(expandedRecent ? 4 : 3)) { item in
                 Button {
                     target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
                 } label: {
-                    HStack(spacing: 10) {
-                        Text(item.title.string.or("新会话")).font(.callout.weight(.medium))
-                            .foregroundStyle(Color.ink).multilineTextAlignment(.leading).lineLimit(2)
+                    HStack(spacing: 14) {
+                        Image(systemName: projectName(item).isEmpty ? "bubble.left" : "folder")
+                            .font(.callout).foregroundStyle(.secondary).frame(width: 18)
+                        Text(item.title.string.or("新会话")).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                            .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                         if item.run_active.flag {
                             ProgressView().controlSize(.small).accessibilityLabel("执行中")
-                        } else if !item.shortDate.isEmpty {
-                            Text(item.shortDate).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
                         }
-                    }.frame(minHeight: 46).contentShape(Rectangle())
+                    }.frame(minHeight: 48).contentShape(Rectangle())
                 }.contextMenu { PinRoomButton(id: item.id) }
+                    .transition(reduced ? .identity : .opacity.combined(with: .offset(y: -6)))
             }
-        }.buttonStyle(GlassPress(radius: 14))
-            .padding(.horizontal, 19).padding(.top, 5).padding(.bottom, 11)
-            .glassPanel(24)
+            if items.count > 3 {
+                Button {
+                    withAnimation(reduced ? nil : .easeInOut(duration: 0.22)) { expandedRecent.toggle() }
+                } label: {
+                    Image(systemName: "chevron.down").font(.caption.weight(.medium))
+                        .rotationEffect(.degrees(expandedRecent ? 180 : 0))
+                        .foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel(expandedRecent ? "收起最近会话" : "展开最近会话")
+            }
+        }.buttonStyle(GlassPress(radius: 12))
     }
 
     private var topBar: some View {
-        HStack(spacing: 8) {
-            Button { reveal(true) } label: {
-                menuGlyph
-            }.buttonStyle(GlassPress(radius: 22)).accessibilityLabel("打开侧栏")
-            Text("Haivos").font(.headline).foregroundStyle(Color.ink)
+        HStack {
+            Button { reveal(true) } label: { menuGlyph }
+                .modifier(HomeSurface(radius: 22)).accessibilityLabel("打开侧栏")
             Spacer()
             Button { visit(.preferences) } label: {
-                AccountAvatar(size: 32).frame(width: 44, height: 44)
-            }.buttonStyle(GlassPress(radius: 22)).accessibilityLabel("设置")
-        }.padding(.horizontal, 12).padding(.top, 2)
+                AccountAvatar(size: 28).frame(width: 44, height: 44).contentShape(Circle())
+            }.modifier(HomeSurface(radius: 22)).accessibilityLabel("设置")
+        }.buttonStyle(IconPress()).padding(.horizontal, 16).padding(.vertical, 6)
     }
 
     private var menuGlyph: some View {
         VStack(alignment: .leading, spacing: 6) {
             Capsule().frame(width: 18, height: 2)
             Capsule().frame(width: 12, height: 2)
-        }.foregroundStyle(Color.ink).frame(width: 24, height: 24)
-            .frame(width: 44, height: 44).contentShape(Rectangle())
+        }.foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Circle())
     }
 
-    private var sidebarLayer: some View {
+    private var workspace: some View {
         GeometryReader { geometry in
             let width = max(1, min(560, geometry.size.width))
-            let travel = min(width, max(0, (sidebar ? width : 0) + drawerOffset))
+            let offset = reduced ? 0 : min(width, drag.distance)
+            let travel = sidebar ? width - offset : offset
             let progress = travel / width
+            let solid = opaqueSidebar || contrast == .increased
             ZStack(alignment: .leading) {
-                sidebarBackdrop
+                homeContent
+                    .blur(radius: lowPower && !solid ? 18 * progress : 0)
+                    .modifier(SidebarBlur(progress: solid || lowPower ? 0 : progress))
+                (solid ? Color(uiColor: .systemBackground) : Color.clear)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea(.container)
                     .opacity(Double(progress))
@@ -222,58 +251,44 @@ struct Home: View {
                         .accessibilityHidden(true)
                 }
             }
-        }
+        }.background { Color(uiColor: .systemBackground).ignoresSafeArea() }
+            .toolbar(sidebar ? .hidden : .automatic, for: .tabBar)
     }
 
     private func sidebarGesture(opening: Bool, width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 12)
-            .updating($drawerOffset) { drag, offset, transaction in
-                let x = drag.translation.width
-                guard !reduced, abs(x) > abs(drag.translation.height) else { return }
+        let sign: CGFloat = opening == (layoutDirection == .leftToRight) ? 1 : -1
+        return DragGesture(minimumDistance: 12)
+            .updating($drag) { value, state, transaction in
                 transaction.disablesAnimations = true
-                offset = opening ? max(0, x) : min(0, x)
-            }.onEnded { drag in
-                let distance = drag.translation.width * (opening ? 1 : -1)
-                let projected = drag.predictedEndTranslation.width * (opening ? 1 : -1)
-                guard distance > abs(drag.translation.height) else { return }
-                if distance > width * 0.32 || projected > width * 0.5 { reveal(opening) }
-            }
-    }
-
-    // Only content slides. One continuous material spans the window and safe areas.
-    @ViewBuilder private var sidebarBackdrop: some View {
-        if opaqueSidebar {
-            Color.canvas
-        } else {
-            Rectangle().fill(.thinMaterial)
-                .overlay {
-                    LinearGradient(
-                        colors: [Color.pearlLight.opacity(0.18), Color.paper.opacity(0.32),
-                                 Color.silverLight.opacity(0.20)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing)
+                state.update(horizontal: value.translation.width * sign, vertical: value.translation.height)
+            }.onEnded { value in
+                if drag.commits(horizontal: value.translation.width * sign, vertical: value.translation.height,
+                                projected: value.predictedEndTranslation.width * sign, width: width) {
+                    reveal(opening)
                 }
-        }
+            }
     }
 
     private var sidebarPanel: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 6) {
-                Button { reveal(false) } label: { menuGlyph }.accessibilityLabel("关闭侧栏")
+            HStack(spacing: 8) {
+                Button { reveal(false) } label: { menuGlyph }
+                    .background(Color.primary.opacity(0.055), in: Circle()).accessibilityLabel("关闭侧栏")
                 Button { visit(.search) } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").font(.callout)
-                        Text("搜索会话").font(.callout).lineLimit(1)
+                        Text("搜索").font(.callout).lineLimit(1)
                         Spacer(minLength: 0)
-                    }.foregroundStyle(Color.subtext).padding(.horizontal, 13).frame(minHeight: 40)
-                        .background(Color.ink.opacity(0.055), in: Capsule())
+                    }.foregroundStyle(Color.secondary).padding(.horizontal, 16).frame(minHeight: 44)
+                        .background(Color.primary.opacity(0.055), in: Capsule())
                 }.accessibilityLabel("搜索会话")
                 Button {
                     reveal(false)
                     typing = true
                 } label: {
                     Image(systemName: "square.and.pencil").font(.title3).frame(width: 44, height: 44)
-                }.accessibilityLabel("回到新会话")
-            }.padding(.horizontal, 9).padding(.vertical, 8)
+                }.background(Color.primary.opacity(0.055), in: Circle()).accessibilityLabel("回到新会话")
+            }.buttonStyle(IconPress()).padding(.horizontal, 16).padding(.vertical, 6)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     sidebarLink("电脑会话", "laptopcomputer", .devices)
@@ -285,40 +300,43 @@ struct Home: View {
                             Image(systemName: "plus").font(.body.weight(.medium))
                                 .frame(width: 44, height: 44)
                         }.accessibilityLabel("新建项目").padding(.trailing, -10)
-                    }.padding(.top, 12)
+                    }.padding(.top, 16)
                     ForEach(projects.prefix(5)) { item in
                         let ready = item.source.missing || item.source.status.string == "ready"
                         sidebarLink(item.name.string, "folder", ready ? .project(item.id, item.name.string) : .projects)
                     }
                     if !loading { recent }
-                }.padding(.horizontal, 20).padding(.bottom, 20)
+                }.padding(.horizontal, 24).padding(.bottom, 20)
             }.refreshable { await load() }
                 .overlay { if loading { PageLoading() } }
             Button { visit(.preferences) } label: {
-                HStack(spacing: 12) {
-                    AccountAvatar(size: 30)
+                HStack(spacing: 16) {
+                    AccountAvatar(size: 32)
                     Text(session.displayName).font(.callout.weight(.medium)).lineLimit(1)
                     Spacer()
                     Image(systemName: "gearshape").font(.body).foregroundStyle(Color.subtext)
-                }.padding(.horizontal, 20).frame(minHeight: 56).contentShape(Rectangle())
-            }.accessibilityLabel("账号与设置")
-        }.buttonStyle(GlassPress()).foregroundStyle(Color.ink)
+                }.padding(.horizontal, 24).frame(minHeight: 64).contentShape(Rectangle())
+            }.overlay(alignment: .top) { Divider().padding(.horizontal, 24) }
+                .accessibilityLabel("账号与设置")
+        }.buttonStyle(GlassPress()).foregroundStyle(.primary)
     }
 
     private func sidebarLink(_ title: String, _ icon: String, _ page: Place) -> some View {
         Button { visit(page) } label: {
-            HStack(spacing: 12) {
-                Image(systemName: icon).font(.title3).foregroundStyle(Color.graphite).frame(width: 24)
-                Text(title).lineLimit(1)
+            HStack(spacing: 16) {
+                Image(systemName: icon).font(.title3).frame(width: 24)
+                Text(title).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                    .multilineTextAlignment(.leading).frame(minHeight: rowSize * 1.5)
                 Spacer(minLength: 0)
-            }.font(.callout).frame(minHeight: 44).contentShape(Rectangle())
+            }.font(.system(size: rowSize)).tracking(0.1)
+                .frame(minHeight: 48).contentShape(Rectangle())
         }
     }
 
     private func sectionHeading(_ name: String, page: Place) -> some View {
         Button { visit(page) } label: {
-            HStack(spacing: 6) {
-                Text(name).font(.callout.weight(.semibold))
+            HStack(spacing: 8) {
+                Text(name).font(.system(size: rowSize, weight: .medium)).tracking(0.1)
                 Image(systemName: "chevron.forward").font(.caption2.weight(.semibold))
             }.foregroundStyle(Color.subtext).frame(minHeight: 44).contentShape(Rectangle())
         }.accessibilityLabel("查看全部" + name)
@@ -326,7 +344,7 @@ struct Home: View {
 
     private var recent: some View {
         Group {
-            sectionHeading("最近会话", page: .directory).padding(.top, 14)
+            sectionHeading("最近会话", page: .directory).padding(.top, 16)
             let visible = index.recent(session.pins)
             if visible.isEmpty && error.isEmpty {
                 Text("暂无会话").font(.subheadline).foregroundStyle(Color.quiet)
@@ -337,13 +355,15 @@ struct Home: View {
                     target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
                 } label: {
                     HStack(spacing: 8) {
-                        Text(item.title.string.or("新会话")).lineLimit(1)
+                        Text(item.title.string.or("新会话")).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                            .multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                         if session.pins.ids.contains(item.id) {
                             Image(systemName: "pin.fill").font(.caption).accessibilityLabel("已置顶")
                         }
                         if item.run_active.flag { ProgressView().controlSize(.small).accessibilityLabel("执行中") }
-                    }.font(.callout).frame(minHeight: 44).contentShape(Rectangle())
+                    }.font(.system(size: rowSize)).tracking(0.1)
+                        .frame(minHeight: max(48, rowSize * 1.5)).contentShape(Rectangle())
                 }.contextMenu {
                     PinRoomButton(id: item.id)
                     Button("复制标题", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.title.string }
@@ -368,6 +388,12 @@ struct Home: View {
         }.frame(maxWidth: .infinity)
     }
 
+    private func returnToComposer() {
+        focusOnReturn = true
+        target = nil
+        showNew = false
+    }
+
     private func submit() {
         guard !showNew, !compose.sending, compose.draft.pending.isEmpty else { return }
         typing = false
@@ -387,7 +413,9 @@ struct Home: View {
         index.nameByProject[item.project_id.string] ?? item.project_name.string
     }
     func load() async {
-        defer { loading = false }
+        guard !fetching else { return }
+        fetching = true
+        defer { loading = false; fetching = false }
         do {
             let api = session.api
             async let catalog = api.call("/haivos/projects")
@@ -404,6 +432,30 @@ struct Home: View {
             projects = items
             error = ""
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+}
+
+// Animate the same progress as the sliding panel, including gesture cancellation.
+// The prefilter softens small glyphs between the wider shader samples.
+private struct SidebarBlur: ViewModifier, Animatable {
+    @Environment(\.layoutDirection) private var direction
+    var progress: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let amount = min(1, max(0, progress))
+        let reach = 128 * amount
+        let rtl: Float = direction == .rightToLeft ? 1 : 0
+        content.blur(radius: 8 * amount)
+            .layerEffect(
+                ShaderLibrary.sidebarBlur(.boundingRect, .float2(1, 0), .float(Float(amount)), .float(rtl)),
+                maxSampleOffset: CGSize(width: reach, height: 0), isEnabled: amount > 0)
+            .layerEffect(
+                ShaderLibrary.sidebarBlur(.boundingRect, .float2(0, 1), .float(Float(amount)), .float(rtl)),
+                maxSampleOffset: CGSize(width: 0, height: reach), isEnabled: amount > 0)
     }
 }
 
@@ -424,22 +476,23 @@ struct RoomRow: View {
     var pinned = false
     var query = ""
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             if item.run_active.flag {
                 ProgressView().tint(.positive).controlSize(.small)
                     .frame(width: 18, height: 18)
                     .accessibilityLabel("执行中")
             }
             VStack(alignment: .leading, spacing: 3) {
-                SearchMatchText(text: item.title.string.or("新会话"), query: query).font(.body.weight(.medium)).lineLimit(2).foregroundStyle(Color.ink)
+                SearchMatchText(text: item.title.string.or("新会话"), query: query).font(.callout).tracking(0.1).lineLimit(2).foregroundStyle(Color.ink)
                 if !detail.isEmpty { SearchMatchText(text: detail, query: query).font(.footnote).foregroundStyle(Color.subtext).lineLimit(1) }
             }
             Spacer(minLength: 0)
             if pinned {
                 Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.slate).accessibilityLabel("已置顶")
             }
-            if !item.shortDate.isEmpty {
-                Text(item.shortDate).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
+            let date = item.shortDate
+            if !date.isEmpty {
+                Text(date).font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
             }
         }.frame(minHeight: 32).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
@@ -451,7 +504,12 @@ struct Directory: View {
     var title = "所有会话"
     var device = ""
     var focusSearch = false
-    @State private var rows = [JSON]()
+    var seed: [JSON] = []
+    @State private var index = DirectoryIndex()
+    @State private var changing = Set<String>()
+    @State private var edits = 0
+    @State private var generation = 0
+    private var pins: RoomPins { device.isEmpty ? session.pins : RoomPins() }
     @State private var query = ""
     @State private var error = ""
     @State private var loading = true
@@ -492,31 +550,25 @@ struct Directory: View {
     var projectTitle: String { updatedName.or(title) }
     var channel: Channel { device.isEmpty ? .cloud : .computer(device) }
     var body: some View {
-        GlassList(loading: loading && rows.isEmpty) {
+        let results = index.results(term)
+        return GlassList(loading: loading && index.isEmpty, placeholder: true) {
             if !error.isEmpty {
                 Notice(error)
                 Button("重新加载", systemImage: "arrow.clockwise") { Task { await load() } }
             }
-            if globalSearch && focusSearch && term.isEmpty && !session.recentSearches.terms.isEmpty { recent }
+            if globalSearch && term.isEmpty && !session.recentSearches.terms.isEmpty { recent }
             if !device.isEmpty && !project.isEmpty { BranchPicker(device: device, project: project) }
-            if device.isEmpty && query.trimmed.isEmpty {
+            if device.isEmpty && !project.isEmpty && term.isEmpty {
                 NavigationLink {
                     Chat(room: Room(channel: .cloud, project: project, context: project.isEmpty ? "" : projectTitle))
                 } label: {
                     Label("新建会话", systemImage: "square.and.pencil").foregroundStyle(Color.brand)
                 }
-            }
-            if !project.isEmpty && device.isEmpty && term.isEmpty {
                 NavigationLink {
                     ProjectBranches(project: project, name: projectTitle)
                 } label: {
                     Label("分支与工作树", systemImage: "arrow.triangle.branch")
                 }
-            }
-            let results = rows.filter {
-                (project.isEmpty || $0.project_id.string == project)
-                    && (term.isEmpty
-                        || ($0.title.string.localizedCaseInsensitiveContains(term) || $0.project_name.string.localizedCaseInsensitiveContains(term)))
             }
             if results.isEmpty && !loading && error.isEmpty {
                 if term.isEmpty {
@@ -527,15 +579,14 @@ struct Directory: View {
                     StatePanel(title: "没有匹配的会话", detail: device.isEmpty ? "输入至少两个字符可搜索消息内容。" : "换个关键词试试。", symbol: "magnifyingglass")
                 }
             }
-            ForEach(HistorySection.group(results, pinned: device.isEmpty ? session.pins : RoomPins(), searching: !query.trimmed.isEmpty)) { section in
+            ForEach(results) { section in
                 Section(section.title) {
                     ForEach(section.rows) { row in roomLink(row) }
                 }
             }
-            if searchesMessages {
-                MessageHits(
-                    query: term, hasTitles: !results.isEmpty,
-                    allowed: project.isEmpty ? nil : Set(rows.filter { $0.project_id.string == project }.map(\.id)))
+            if searchesMessages && (project.isEmpty || index.allowed != nil) {
+                MessageHits(query: term, hasTitles: !results.isEmpty, allowed: index.allowed)
+                    .id(edits)
             }
         }.navigationTitle(projectTitle)
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -554,7 +605,15 @@ struct Directory: View {
         .appSheet(isPresented: $settings, onDismiss: { if removed { dismiss() } else { Task { await load() } } }) {
             ProjectSettings(id: project, title: $updatedName, removed: $removed)
         }
-        .task { await load() }.refreshable { await load() }
+        .task {
+            if loading && device.isEmpty && !seed.isEmpty {
+                index = DirectoryIndex(rows: seed, project: project, pins: pins)
+            }
+            await load()
+        }
+        .refreshable { await load() }
+        .onChange(of: session.pins) { if device.isEmpty { index.regroup(pins) } }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in index.regroup(pins) }
         .appSheet(item: $move, onDismiss: { Task { await load() } }) { MoveRoom(item: $0, device: device) }
         .alert(
             "修改会话名称", isPresented: .init(get: { rename != nil }, set: { if !$0 { rename = nil } }),
@@ -608,57 +667,80 @@ struct Directory: View {
                 }.tint(.brand)
             }
         }
+        .disabled(changing.contains(row.id))
     }
 
     func change(_ id: String, _ name: String?) {
+        guard !id.isEmpty, changing.insert(id).inserted else { return }
+        let api = session.api
+        let token = session.account?.token
         Task {
+            defer { changing.remove(id) }
             do {
                 let path = "/haivos/conversations/" + id.escaped
                 if !device.isEmpty {
                     var fields = ["conversation_id": id]
                     if let name { fields["title"] = name }
-                    _ = try await session.api.relay(
+                    _ = try await api.relay(
                         device, name == nil ? "delete-conversation" : "rename-conversation", fields)
                 } else if let name {
-                    try await session.api.call(path + "/rename", ["title": name])
+                    try await api.call(path + "/rename", ["title": name])
                 } else {
-                    try await session.api.call(path, method: "DELETE")
+                    try await api.call(path, method: "DELETE")
                 }
+                guard token == session.account?.token else { return }
                 if name == nil {
                     session.history.remove(Room(channel: channel, id: id))
+                    session.attachments = AttachmentCache()
                     if device.isEmpty && session.pins.ids.contains(id) { session.togglePin(id) }
                 }
+                index.applyConfirmed(id: id, title: name, pins: pins)
+                edits += 1
                 await load()
-            } catch { self.error = error.localizedDescription }
+            } catch {
+                if token == session.account?.token { self.error = error.localizedDescription }
+            }
         }
     }
     func load() async {
-        defer { loading = false }
+        generation += 1
+        let request = generation
+        defer { if request == generation { loading = false } }
         do {
+            let rows: [JSON]
             if device.isEmpty {
                 rows = try await session.api.call("/haivos/conversations").rows()
             } else {
                 rows = try await session.api.relay(device, "conversations").rows()
             }
+            guard request == generation, !Task.isCancelled else { return }
+            index = DirectoryIndex(rows: rows, project: project, pins: pins)
             error = ""
-        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        } catch { if request == generation && !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }
 
 struct Projects: View {
     @Environment(Session.self) var session
+    @Environment(\.scenePhase) private var phase
     @State var creating = false
     @State private var importing = false
     @State private var name = ""
     @State private var error = ""
     @State private var rows = [JSON]()
     @State private var query = ""
-    @State private var busy = false
+    @State private var requests = ProjectRequests()
+    private var busy: Bool { requests.busy }
     var body: some View {
-        GlassList(loading: busy && rows.isEmpty) {
+        let search = ListSearch(query)
+        let matches = search.term.isEmpty ? rows : rows.filter {
+            search.matches($0.name.string) || search.matches($0.source.full_name.string)
+        }
+        let polling = phase == .active && rows.contains { ["accepted", "cloning", "preparing"].contains($0.source.status.string) }
+        return GlassList(loading: busy && rows.isEmpty, placeholder: true) {
             if !error.isEmpty { Notice(error) }
             Section {
-                ForEach(rows.filter { query.isEmpty || $0.name.string.localizedCaseInsensitiveContains(query) }) {
+                ForEach(matches) {
                     row in
                     NavigationLink {
                         Directory(project: row.id, title: row.name.string)
@@ -666,7 +748,8 @@ struct Projects: View {
                         VStack(alignment: .leading, spacing: 6) {
                             FeatureRow(
                                 title: row.name.string,
-                                detail: row.source.missing ? "" : row.source.full_name.string, icon: row.source.missing ? "folder" : "arrow.triangle.branch")
+                                detail: row.source.missing ? "" : row.source.full_name.string,
+                                icon: row.source.missing ? "folder" : "arrow.triangle.branch", query: search.term)
                             if !row.source.missing {
                                 Text(
                                     row.source.branch.string + " · "
@@ -678,22 +761,13 @@ struct Projects: View {
                     }.disabled(!row.source.missing && row.source.status.string != "ready")
                     if ["failed", "interrupted"].contains(row.source.status.string) {
                         Button("重试导入 " + row.name.string) {
-                            Task {
-                                do {
-                                    try await session.api.call(
-                                        "/haivos/projects/" + row.id.escaped + "/source/retry",
-                                        ["request_id": identifier(), "expected_revision": row.source.revision.number])
-                                    await load()
-                                } catch { self.error = error.localizedDescription }
-                            }
-                        }
+                            Task { await load(retry: row) }
+                        }.disabled(busy)
                     }
                 }
-                if !busy && rows.isEmpty {
+                if !busy && rows.isEmpty && error.isEmpty {
                     StatePanel(title: "还没有项目", detail: "点右上角的加号创建项目，或导入已有仓库。", symbol: "folder.badge.plus")
-                } else if !busy && !query.isEmpty
-                    && !rows.contains(where: { $0.name.string.localizedCaseInsensitiveContains(query) })
-                {
+                } else if !busy && matches.isEmpty && error.isEmpty {
                     ContentUnavailableView.search(text: query)
                 }
             }
@@ -711,28 +785,32 @@ struct Projects: View {
                 TextField("项目名称", text: $name)
                 Button("新建") { Task { await load(create: true) } }.disabled(name.trimmed.isEmpty)
                 Button("取消", role: .cancel) {}
-            }.task { await load() }.refreshable { await load() }
-            .task(id: rows.contains { ["accepted", "cloning", "preparing"].contains($0.source.status.string) }) {
-                while rows.contains(where: { ["accepted", "cloning", "preparing"].contains($0.source.status.string) })
-                    && !Task.isCancelled
-                {
+            }.task(id: phase) { if phase == .active { await load() } }.refreshable { await load() }
+            .task(id: polling) {
+                while polling && !Task.isCancelled {
                     do { try await Task.sleep(for: .seconds(4)) } catch { break }
-                    await load()
+                    if !busy { await load() }
                 }
             }
     }
-    func load(create: Bool = false) async {
-        busy = true
-        defer { busy = false }
+    func load(create: Bool = false, retry: JSON? = nil) async {
+        guard let ticket = requests.begin(write: create || retry != nil) else { return }
+        defer { requests.finish(ticket) }
         do {
             if create {
                 try await session.api.call(
                     "/haivos/projects", ["name": name.trimmed, "mode": "new", "user_id": "default"])
                 name = ""
+                query = ""
+            } else if let retry {
+                try await session.api.call("/haivos/projects/" + retry.id.escaped + "/source/retry",
+                                           ["request_id": identifier(), "expected_revision": retry.source.revision.number])
             }
-            rows = try await session.api.call("/haivos/projects").rows()
+            let snapshot = try await session.api.call("/haivos/projects").rows()
+            guard requests.current(ticket), !Task.isCancelled else { return }
+            rows = snapshot
             error = ""
-        } catch { self.error = error.localizedDescription }
+        } catch { if requests.current(ticket) && !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }
 
@@ -742,6 +820,11 @@ private struct MessageHits: View {
     let allowed: Set<String>?
     @Environment(Session.self) private var session
     @State private var hits = [JSON]()
+    @State private var retry = 0
+    private struct SearchRequest: Hashable {
+        let term: String
+        let retry: Int
+    }
     @State private var last = ""
     @State private var error = ""
     var body: some View {
@@ -752,6 +835,10 @@ private struct MessageHits: View {
                 ProgressView().frame(maxWidth: .infinity)
             } else if !error.isEmpty {
                 Notice(error)
+                Button("重新搜索", systemImage: "arrow.clockwise") {
+                    last = ""
+                    retry += 1
+                }
             } else {
                 let matches = hits.filter { allowed?.contains($0.conversation_id.string) ?? true }
                 if matches.isEmpty {
@@ -771,7 +858,7 @@ private struct MessageHits: View {
                     }
                 }
             }
-        }.task(id: query) {
+        }.task(id: SearchRequest(term: query, retry: retry)) {
             guard (2...200).contains(query.unicodeScalars.count) else { return }
             do {
                 try await Task.sleep(for: .milliseconds(380))

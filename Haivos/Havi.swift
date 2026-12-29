@@ -1,8 +1,10 @@
 import SwiftUI
 
 struct HaviHub: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(Session.self) var session
     @State private var boot = JSON()
+    @State private var loadGeneration = 0
     @State private var error = ""
     @State private var creating = false
     @State private var rename: JSON?
@@ -15,25 +17,89 @@ struct HaviHub: View {
     @State private var cursor = ""
     @State private var paging = false
     @State private var paged = false
+    @State private var topicRevision = 0
     @Environment(\.scenePhase) var phase
+    @State private var main: ChatModel?
+    @State private var showingTopics = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
+        Group {
+            if let main {
+                Chat(continuing: main, tabRoot: true)
+                    .environment(\.pauseHaviPortrait, showingTopics)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button { showingTopics = true } label: {
+                                Image(systemName: "list.bullet")
+                                    .overlay(alignment: .topTrailing) {
+                                        if main.haviAttentionCount > 0 {
+                                            Circle().fill(.red).frame(width: 8, height: 8).offset(x: 3, y: -3)
+                                                .transition(.opacity)
+                                        }
+                                    }
+                                    .animation(reduceMotion ? nil : .easeOut(duration: 0.16),
+                                               value: main.haviAttentionCount > 0)
+                            }.accessibilityLabel("话题与活动")
+                                .accessibilityValue("待处理及未读 \(main.haviAttentionCount) 条")
+                        }
+                    }
+                    .appSheet(isPresented: $showingTopics, onDismiss: {
+                        room = nil
+                        shortcut = nil
+                    }) {
+                        NavigationStack {
+                            panel.toolbar { ToolbarItem(placement: .topBarLeading) { SheetClose() } }
+                        }
+                    }
+            } else if !boot.missing {
+                panel
+            } else if !error.isEmpty {
+                VStack {
+                    Notice(error)
+                    Button("重试") { Task { await start() } }
+                }.padding()
+            } else {
+                PageLoading()
+            }
+        }.task(id: phase) {
+            if phase == .active && main == nil { await start() }
+        }
+    }
+
+    private func start() async {
+        error = ""
+        do {
+            let snapshot = try await session.api.call("/havi/bootstrap")
+            try Task.checkCancellation()
+            let id = snapshot.main_conversation_id.string
+            guard !id.isEmpty else { boot = snapshot; return }
+            let model = ChatModel(room: Room(channel: .havi, id: id, title: "Havi"), initial: "")
+            model.initialHaviBoot = snapshot
+            boot = snapshot
+            main = model
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+
+    private var panel: some View {
         GlassList(loading: boot.missing && error.isEmpty) {
             if !error.isEmpty { Notice(error) }
-            greeting
             let pending = boot.attention.items.filter { $0.status.string == "pending" && $0.kind.string != "memory" }
             if !pending.isEmpty {
                 Section("等待你处理") {
                     ForEach(pending) { item in
                         Decision(item: item, busy: busy, refresh: { Task { await load(keepPage: true) } }) { result in
-                            action { try await session.api.haviResponse(item, result) }
+                            action {
+                                try await session.api.haviResponse(item, result)
+                                main?.reload += 1
+                            }
                         }
                     }
                 }
             }
             shortcuts
             topicsSection
-            resources
-        }.navigationTitle("Havi").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("话题与活动").navigationBarTitleDisplayMode(.inline)
             .contentMargins(.top, 0, for: .scrollContent)
             .navigationDestination(item: $shortcut) { Inventory(mode: $0) }
             .toolbar {
@@ -121,14 +187,21 @@ struct HaviHub: View {
 
     @ViewBuilder private var topicsSection: some View {
         Section {
-            HStack(spacing: 10) {
-                Button("新建话题", systemImage: "plus.circle.fill") {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: 10))
+            layout {
+                Button {
                     name = ""
                     creating = true
+                } label: {
+                    Label("新建话题", systemImage: "plus.circle.fill").frame(minHeight: 44)
                 }.disabled(busy || boot.missing)
-                Spacer()
-                Button("已归档", systemImage: "archivebox") { shortcut = .archived }
-                    .font(.subheadline).foregroundStyle(Color.subtext)
+                if !typeSize.isAccessibilitySize { Spacer() }
+                Button { shortcut = .archived } label: {
+                    Label("已归档", systemImage: "archivebox").font(.subheadline)
+                        .foregroundStyle(Color.subtext).frame(minHeight: 44)
+                }
             }.buttonStyle(GlassPress()).padding(.vertical, 2)
             ForEach(
                 (boot.conversations.items + more).filter { $0.kind.string == "topic" && $0.archived_at.missing }
@@ -137,44 +210,35 @@ struct HaviHub: View {
             }
             if !cursor.isEmpty {
                 Button(paging ? "正在读取…" : "更多话题") {
+                    guard !paging, !busy else { return }
                     paging = true
+                    let request = cursor
+                    let revision = topicRevision
+                    let api = session.api
                     Task {
-                        defer { paging = false }
+                        defer { if revision == topicRevision { paging = false } }
                         do {
-                            let page = try await session.api.call(
-                                "/havi/conversations?archived=false&before=" + cursor.escaped)
-                            let existing = Set((boot.conversations.items + more).map(\.id))
-                            more += page.topics.items.filter { !existing.contains($0.id) }
-                            cursor = page.next_before.string
+                            let page = try await api.call("/havi/conversations?archived=false&before=" + request.escaped)
+                            guard revision == topicRevision, request == cursor else { return }
+                            let known = Set(boot.conversations.items.map(\.id))
+                            let additions = HaviPages.additions(page.topics.items, after: more, excluding: known)
+                            more += additions
+                            cursor = page.next_before.string == request ? "" : page.next_before.string
                             paged = true
-                        } catch { self.error = error.localizedDescription }
+                            error = ""
+                        } catch { if revision == topicRevision { self.error = error.localizedDescription } }
                     }
-                }.disabled(paging)
+                }.disabled(paging || busy)
             }
 
         }
     }
 
-    @ViewBuilder private var greeting: some View {
-        if !boot.main_conversation_id.string.isEmpty {
-            VStack(spacing: 12) {
-                HaviStage(size: 104)
-                Text("今天想聊什么？").font(.title3.weight(.semibold))
-                    .multilineTextAlignment(.center).foregroundStyle(Color.ink)
-                Button {
-                    room = Room(channel: .havi, id: boot.main_conversation_id.string, title: "Havi")
-                } label: {
-                    HStack(spacing: 14) {
-                        Text("开始对话").font(.headline)
-                    }.padding(.horizontal, 25).frame(minHeight: 50)
-                }.buttonStyle(GlassTile(radius: 25, prominent: true))
-                    .padding(.top, 6)
-            }.padding(.vertical, 12).frame(maxWidth: .infinity).coverRow()
-        }
-    }
-
     private var shortcuts: some View {
-        HStack(alignment: .top, spacing: 4) {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 4))
+        return layout {
             HaviShortcut(selection: $shortcut, mode: .activity, symbol: "waveform.path.ecg", color: .graphite)
             HaviShortcut(selection: $shortcut, mode: .results, symbol: "tray.full", color: .graphite)
             HaviShortcut(
@@ -182,22 +246,8 @@ struct HaviHub: View {
         }.padding(.vertical, 4).coverRow()
     }
 
-    private var resources: some View {
-        Section("更多") {
-            NavigationLink {
-                OfficeHub()
-            } label: {
-                Label("办公与交付", systemImage: "doc.richtext")
-            }
-            NavigationLink {
-                Inventory(mode: .books)
-            } label: {
-                Label("工作簿", systemImage: "tablecells")
-            }
-        }
-    }
-
     func action(_ work: @escaping () async throws -> Void) {
+        guard !busy else { return }
         busy = true
         Task {
             defer { busy = false }
@@ -208,22 +258,29 @@ struct HaviHub: View {
         }
     }
     func load(keepPage: Bool = false) async {
+        if !keepPage { topicRevision += 1; paging = false }
+        loadGeneration += 1
+        let ticket = loadGeneration
         do {
-            let result = try await session.api.call("/havi/bootstrap")
-            try Task.checkCancellation()
+            let api = session.api
+            let fetchTopics = !paging && !(keepPage && paged)
+            async let conversations: JSON? = fetchTopics ? try? api.call("/havi/conversations?archived=false") : nil
+            let result = try await api.call("/havi/bootstrap")
+            guard !Task.isCancelled && ticket == loadGeneration else { return }
             boot = result
+            main?.updateHaviBadge(result)
             error = ""
             let known = Set(result.conversations.items.map(\.id))
             more.removeAll { known.contains($0.id) }
             if paging || (keepPage && paged) { return }
-            if let topics = try? await session.api.call("/havi/conversations?archived=false") {
+            if let topics = await conversations {
                 try Task.checkCancellation()
-                guard !paging, !(keepPage && paged) else { return }
-                more = topics.topics.items.filter { !known.contains($0.id) }
+                guard ticket == loadGeneration, !paging, !(keepPage && paged) else { return }
+                more = HaviPages.additions(topics.topics.items, after: [], excluding: known)
                 cursor = topics.next_before.string
                 paged = false
             }
-        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        } catch { if ticket == loadGeneration && !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }
 
@@ -239,6 +296,7 @@ struct Inventory: View {
     @Environment(Session.self) var session
     let mode: InventoryMode
     @State private var entries = [JSON]()
+    @State private var generation = 0
     @State private var workspace = JSON()
     @State private var error = ""
     @State private var query = ""
@@ -248,7 +306,19 @@ struct Inventory: View {
     @State private var compose = false
     @State private var next = ""
     var body: some View {
-        GlassList(loading: loading) {
+        let search = ListSearch(query)
+        func matches(_ row: JSON) -> Bool {
+            if hideScheduled && (row.scheduled.flag || !row.commitment_id.missing) { return false }
+            if filter != 0 && ActivityState(rawStatus: row.status.string).filter != filter { return false }
+            return search.matches(row.title.string) || search.matches(row.content.string)
+                || search.matches(row.instruction.string) || search.matches(row.question.string)
+                || search.matches(row.conversation_title.string)
+        }
+        let visibleEntries = entries.filter(matches)
+        let requests = workspace.workbook_requests.items.filter(matches)
+        let tasks = workspace.tasks.items.filter(matches)
+        let artifacts = workspace.artifacts.items.filter(matches)
+        return GlassList(loading: loading && entries.isEmpty && workspace.missing, placeholder: true) {
             if !error.isEmpty { Notice(error) }
             if mode == .books {
                 NavigationLink {
@@ -258,40 +328,33 @@ struct Inventory: View {
                 }
             }
             if mode == .activity {
-                Picker("筛选", selection: $filter) {
-                    Text("全部").tag(0)
-                    Text("进行中").tag(1)
-                    Text("待处理").tag(2)
-                    Text("已完成").tag(3)
-                }.pickerStyle(.segmented).padding(.vertical, 4)
-                Toggle("隐藏定时任务", isOn: $hideScheduled)
-                ForEach(workspace.workbook_requests.items.filter { matches($0) }, id: \.message_id.string) { item in
+                ForEach(requests, id: \.message_id.string) { item in
                     NavigationLink {
                         Chat(
                             room: Room(
                                 channel: .workbook, id: item.conversation_id.string,
                                 title: item.conversation_title.string))
                     } label: {
-                        InventoryLabel(row: item, title: item.question.string.or(item.conversation_title.string))
+                        InventoryLabel(row: item, title: item.question.string.or(item.conversation_title.string), query: search.term)
                     }
                 }
-                ForEach(workspace.tasks.items.filter { matches($0) }) { item in
+                ForEach(tasks) { item in
                     NavigationLink {
                         WorkDetail(row: item, book: true)
                     } label: {
-                        InventoryLabel(row: item, title: item.instruction.string)
+                        InventoryLabel(row: item, title: item.instruction.string, query: search.term)
                     }
                 }
             }
             if mode == .results {
-                ForEach(workspace.artifacts.items.filter { matches($0) }) { item in
+                ForEach(artifacts) { item in
                     NavigationLink(item.title.string) {
                         ResultPage(
                             id: item.id, version: item.latest_version_id.string, title: item.title.string, book: true)
                     }
                 }
             }
-            ForEach(entries.filter { matches($0) }) { item in
+            ForEach(visibleEntries) { item in
                 switch mode {
                 case .books:
                     NavigationLink(item.title.string.or("工作簿")) {
@@ -301,7 +364,7 @@ struct Inventory: View {
                     NavigationLink {
                         WorkDetail(row: item)
                     } label: {
-                        InventoryLabel(row: item, title: item.content.string)
+                        InventoryLabel(row: item, title: item.content.string, query: search.term)
                     }
                 case .results:
                     NavigationLink(item.title.string) {
@@ -311,7 +374,7 @@ struct Inventory: View {
                     NavigationLink {
                         Commitment(row: item)
                     } label: {
-                        InventoryLabel(row: item, title: item.title.string)
+                        InventoryLabel(row: item, title: item.title.string, query: search.term)
                     }
                 case .archived:
                     HStack {
@@ -331,15 +394,42 @@ struct Inventory: View {
                 }
             }
             if !next.isEmpty { Button("查看更多") { Task { await load(next) } }.disabled(loading) }
-            if !loading && entries.isEmpty && workspace.tasks.items.isEmpty && workspace.artifacts.items.isEmpty
-                && workspace.workbook_requests.items.isEmpty
-            {
-                StatePanel(title: "暂无" + mode.rawValue, detail: mode == .activity ? "新建任务后可在这里查看进度" : "", havi: true)
+            if !loading && error.isEmpty && mode == .activity && (filter != 0 || hideScheduled || !search.term.isEmpty)
+                && visibleEntries.isEmpty && tasks.isEmpty && requests.isEmpty {
+                Button("没有匹配的活动，清除筛选") {
+                    filter = 0
+                    hideScheduled = false
+                    query = ""
+                }
+            } else if !loading && error.isEmpty && visibleEntries.isEmpty
+                && (mode != .activity || (tasks.isEmpty && requests.isEmpty))
+                && (mode != .results || artifacts.isEmpty) {
+                if !query.trimmed.isEmpty {
+                    ContentUnavailableView.search(text: query)
+                } else {
+                    StatePanel(title: "暂无" + mode.rawValue, detail: mode == .activity ? "新建任务后可在这里查看进度" : "", havi: true)
+                }
             }
         }.navigationTitle(mode.rawValue).searchable(text: $query)
             .toolbar {
-                if mode == .activity || mode == .commitments {
-                    Button("新建", systemImage: "plus") { compose = true }
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    if mode == .activity {
+                        Menu {
+                            Picker("筛选", selection: $filter) {
+                                Text("全部").tag(0)
+                                Text("进行中").tag(1)
+                                Text("待处理").tag(2)
+                                Text("已完成").tag(3)
+                            }
+                            Toggle("隐藏定时任务", isOn: $hideScheduled)
+                        } label: {
+                            Label("筛选活动", systemImage: filter == 0 && !hideScheduled
+                                ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                        }
+                    }
+                    if mode == .activity || mode == .commitments {
+                        Button("新建", systemImage: "plus") { compose = true }
+                    }
                 }
             }
             .appSheet(isPresented: $compose, onDismiss: { Task { await load() } }) {
@@ -349,28 +439,18 @@ struct Inventory: View {
             .task { await load() }
     }
 
-    func matches(_ row: JSON) -> Bool {
-        let text = row.title.string + row.content.string + row.instruction.string + row.question.string
-        if !query.isEmpty && !text.localizedCaseInsensitiveContains(query) { return false }
-        if hideScheduled && (row.scheduled.flag || !row.commitment_id.missing) { return false }
-        let status = row.status.string
-        let group =
-            ["queued", "running", "planning", "stopping"].contains(status)
-            ? 1 : (["needs_input", "waiting"].contains(status) ? 2 : 3)
-        return filter == 0 || filter == group
-    }
-
     func load(_ cursor: String = "") async {
+        generation += 1
+        let ticket = generation
         loading = true
-        defer { loading = false }
+        defer { if generation == ticket { loading = false } }
         do {
             let api = session.api
             let suffix = cursor.isEmpty ? "" : "&before=" + cursor.escaped
             var rows = [JSON]()
             var after = ""
-            if mode == .activity || mode == .results {
-                workspace = (try? await api.call("/assistant/bootstrap")) ?? JSON()
-            }
+            let includeBooks = cursor.isEmpty && (mode == .activity || mode == .results)
+            async let books: JSON? = includeBooks ? try? api.call("/assistant/bootstrap") : nil
             switch mode {
             case .books:
                 rows = try await api.call(
@@ -392,29 +472,57 @@ struct Inventory: View {
                 rows = page.topics.items
                 after = page.next_before.string
             }
-            entries = (cursor.isEmpty ? [] : entries) + rows
-            next = after
+            let snapshot = await books
+            guard ticket == generation && !Task.isCancelled else { return }
+            if let snapshot { workspace = snapshot }
+            let previous = cursor.isEmpty ? [] : entries
+            entries = previous + HaviPages.additions(rows, after: previous)
+            next = after == cursor ? "" : after
             error = ""
-        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+        } catch { if generation == ticket && !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }
 
 struct InventoryLabel: View {
     let row: JSON
     let title: String
+    var query = ""
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title.or("任务")).font(.body.weight(.medium)).foregroundStyle(Color.ink).lineLimit(3)
-            HStack {
-                StatusPill(status: row.status.string)
-                Spacer()
-                Text(row.shortDate).foregroundStyle(Color.quiet)
-            }.font(.caption)
-        }.padding(.vertical, 2)
+        let status = row.status.string
+        let tint = StatusPill(status: status).tint
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol).font(.system(size: 20)).foregroundStyle(tint)
+                .frame(width: 24, height: 24).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                SearchMatchText(text: title.or("任务"), query: query)
+                    .font(.callout).foregroundStyle(Color.ink).lineLimit(type.isAccessibilitySize ? nil : 3)
+                let stacked = type.isAccessibilitySize
+                let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    Text(statusName(status)).foregroundStyle(tint)
+                    if !stacked { Spacer() }
+                    if !row.shortDate.isEmpty { Text(row.shortDate).foregroundStyle(Color.quiet) }
+                }.font(.caption)
+            }
+        }.padding(.vertical, 4).accessibilityElement(children: .combine)
+    }
+
+    private var symbol: String {
+        switch ActivityState(rawStatus: row.status.string) {
+        case .completed: "checkmark.circle.fill"
+        case .stopped: "xmark.circle"
+        case .attention: "exclamationmark.circle"
+        case .running: "circle.dotted"
+        case .other: "circle"
+        }
     }
 }
 
 struct WorkDetail: View {
+    @Environment(\.scenePhase) private var phase
+    @State private var revision = 0
     @Environment(Session.self) var session
     @State var row: JSON
     var book = false
@@ -448,11 +556,12 @@ struct WorkDetail: View {
             } else if book && ["failed", "interrupted", "cancelled"].contains(row.status.string) {
                 Button("重新执行") { update("retries") }.disabled(busy)
             }
-        }.navigationTitle("任务详情").task(id: row.id) {
+        }.navigationTitle("任务详情").task(id: "\(phase)-\(row.id)-\(revision)-\(busy)") {
+            guard phase == .active, !busy else { return }
             while !Task.isCancelled {
                 do {
                     try await read()
-                    if !["queued", "running", "waiting", "stopping"].contains(row.status.string) { return }
+                    if ActivityState(rawStatus: row.status.string) != .running && row.status.string != "waiting" { return }
                     try await Task.sleep(for: .seconds(4))
                 } catch {
                     if !Task.isCancelled { self.error = error.localizedDescription }
@@ -462,7 +571,9 @@ struct WorkDetail: View {
         }
     }
     func read() async throws {
-        row = try await session.api.call((book ? "/assistant/tasks/" : "/havi/work-tasks/") + row.id.escaped)
+        let snapshot = try await session.api.call((book ? "/assistant/tasks/" : "/havi/work-tasks/") + row.id.escaped)
+        try Task.checkCancellation()
+        row = snapshot
     }
     func update(_ action: String) {
         busy = true
@@ -476,7 +587,8 @@ struct WorkDetail: View {
                 } else {
                     try await session.api.call("/havi/work-tasks/" + row.id.escaped + "/actions", ["action": action])
                 }
-                try await read()
+                error = ""
+                revision += 1
             } catch { self.error = error.localizedDescription }
         }
     }
@@ -637,6 +749,7 @@ struct HaviStage: View {
 }
 
 private struct HaviShortcut: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Binding var selection: InventoryMode?
     let mode: InventoryMode
     let symbol: String
@@ -645,11 +758,15 @@ private struct HaviShortcut: View {
         Button {
             selection = mode
         } label: {
-            VStack(spacing: 9) {
+            let stacked = !typeSize.isAccessibilitySize
+            let layout = stacked ? AnyLayout(VStackLayout(spacing: 9)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
                 Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(color)
-                    .frame(width: 36, height: 30)
-                Text(mode.rawValue).font(.subheadline.weight(.medium)).multilineTextAlignment(.center)
-            }.frame(maxWidth: .infinity).padding(.vertical, 3)
+                    .frame(minWidth: 36, minHeight: 30)
+                Text(mode.rawValue).font(.subheadline.weight(.medium))
+                    .multilineTextAlignment(stacked ? .center : .leading)
+            }.frame(maxWidth: .infinity, minHeight: 44, alignment: stacked ? .center : .leading)
+                .padding(.vertical, 3).contentShape(Rectangle())
         }.buttonStyle(GlassPress())
     }
 }

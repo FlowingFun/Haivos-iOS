@@ -16,29 +16,40 @@ xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimu
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 rm -f "$container/Documents/motion-start"
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
-       preferences projects desk directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
-if [[ "${1:-}" = --sidebar ]]; then
-    pages=(home sidebar dark sidebarDark)
+       preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
+if [[ "${1:-}" = --settings ]]; then
+    pages=(preferences preferencesDark preferencesLarge preferencesSearch preferencesColors preferencesColorsDark profile reading memories memoriesDark haviMemories)
+elif [[ "${1:-}" = --pages ]]; then
+    pages=(havi haviLarge haviReduced haviDark haviActivity haviActivityLarge haviActivityDark tools toolsLarge toolsSearch toolsDark devices computer computerOpen computerLarge computerLoading computerDark activity activityOpen activityOpenDark)
+elif [[ "${1:-}" = --sidebar ]]; then
+    pages=(home sidebar sidebarLarge dark sidebarDark)
+elif [[ "${1:-}" = --chat ]]; then
+    pages=(flowStart flowStream flowDone streamPreview richReply richReplyLarge historyStart historyAdded activityOpen send stopping dark richReplyDark activityOpenDark sendDark)
 elif [[ "${1:-}" = --layout ]]; then
-    pages=(home tools computer directory projects office library schedule preferences personalization haviMemories reading models modelsOpen memories extensions extensionsLarge picker approval activityOpen haviReduced haviChat dark computerDark toolsDark preferencesDark personalizationDark memoriesDark extensionsDark activityOpenDark)
+    pages=(home tools computer directory projects office library schedule preferences preferencesColors haviMemories reading models modelsOpen memories extensions extensionsLarge picker approval activityOpen haviReduced haviChat dark computerDark toolsDark preferencesDark preferencesColorsDark memoriesDark extensionsDark activityOpenDark)
 elif [[ "${1:-}" = --activity ]]; then
     pages=(home homeOpen sidebar homeKeyboard flowStart flowStream flowDone long historyStart historyAdded streamPreview activity activityOpen devices computer computerOpen computerLoading preferences projects directory agent office library schedule dark homeOpenDark sidebarDark activityOpenDark)
 elif [[ "${1:-}" = --glass ]]; then
-    pages=(home devices computer activity activityOpen tools projects office library schedule preferences personalization memories login register haviReduced haviChat directory dark toolsDark activityDark activityOpenDark loginDark computerDark preferencesDark personalizationDark memoriesDark)
+    pages=(home devices computer activity activityOpen tools projects office library schedule preferences preferencesColors memories login register haviReduced haviChat directory dark toolsDark activityDark activityOpenDark loginDark computerDark preferencesDark preferencesColorsDark memoriesDark)
 elif [[ "${1:-}" = --sheets ]]; then
     pages=(avatar home tools directory preferences picker approval agent compactDraft stopping emptyExpanded stopExpanded send access search selection dark toolsDark preferencesDark pickerDark sendDark agentDark)
 elif [[ "${1:-}" = --essentials ]]; then
     pages=(launch login register loginKeyboard registerKeyboard home homeKeyboard havi tools agent keyboard quote search selection preferences office dark launchDark composeDark loginDark agentDark toolsDark preferencesDark officeDark haviDark)
 fi
-xcrun simctl ui "$device" appearance light
+appearance=""
 for page in "${pages[@]}"; do
-    if [[ "$page" = dark ]]; then xcrun simctl ui "$device" appearance dark; fi
+    target=light
+    if [[ "$page" = dark || "$page" = *Dark ]]; then target=dark; fi
+    if [[ "$target" != "$appearance" ]]; then
+        xcrun simctl ui "$device" appearance "$target"
+        appearance="$target"
+    fi
     echo "Rendering $page"
     ready="$container/Documents/ready-$page"
     rm -f "$ready"
     accent=默认
     if [[ "$page" = sendAccent ]]; then accent=松石青; fi
-    SIMCTL_CHILD_GALLERY="$page" xcrun simctl launch --terminate-running-process "$device" app.haivos.ios -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN -accent "$accent"
+    SIMCTL_CHILD_GALLERY="$page" xcrun simctl launch --terminate-running-process "$device" app.haivos.ios -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN -appearance 0 -accent "$accent"
     for n in {1..180}; do
         if test -f "$ready"; then break; fi
         sleep 1

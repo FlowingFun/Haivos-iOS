@@ -11,6 +11,88 @@ import Foundation
 #endif
 
 @main struct FlowTests {
+    @MainActor private static func testRemoteCreation(_ origin: URL) async throws {
+        var ledger = DeviceWrites()
+        let operation = RemoteCreation(host: "mac", kind: .conversation(project: "work"))
+        let other = RemoteCreation(host: "pc", kind: .project(name: "草稿"))
+        precondition(ledger.begin(operation) && ledger.begin(other))
+        precondition(!ledger.begin(operation) && ledger.check("mac") == nil)
+        var writes = 0
+        var api = Service(origin)
+        api.sampleWrite = { path, body in
+            precondition(path == "/remote/devices/mac/commands")
+            let command = JSON(body)
+            precondition(command.request_id.string == operation.requestID)
+            precondition(command.payload.project_id.string == "work")
+            precondition(command.payload.client_conversation_id.string == operation.conversationID)
+            writes += 1
+            throw Failure("回复丢失")
+        }
+        api.sample = { path in
+            precondition(path == "/remote/devices/mac/commands/" + operation.requestID)
+            return JSON(["request_id": operation.requestID, "state": "completed",
+                         "result": ["ok": true, "value": ["id": operation.conversationID]] as Fields] as Fields)
+        }
+        do {
+            _ = try await operation.perform(api, recover: false)
+            preconditionFailure("Expected lost response")
+        } catch {
+            precondition(ledger.finish(operation, resolved: false))
+        }
+        precondition(!ledger.begin(operation))
+        let pending = ledger.check("mac")!
+        let confirmed = try await pending.perform(api, recover: true)
+        precondition(writes == 1 && confirmed == operation.conversationID)
+        precondition(ledger.finish(pending, resolved: true) && ledger.operation("mac") == nil)
+        precondition(ledger.busy("pc"))
+        ledger.forget("pc")
+        precondition(!ledger.finish(other, resolved: true))
+        // Simulate process termination after POST but before its receipt arrived.
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent(identifier())
+        defer { try? FileManager.default.removeItem(at: temp) }
+        let url = temp.appendingPathComponent("pending.json")
+        var cold = DeviceWrites(file: url)
+        precondition(cold.begin(operation) && cold.begin(other))
+        let saved = try Data(contentsOf: url)
+        let body = String(decoding: saved, as: UTF8.self)
+        precondition(!body.contains("草稿") && !body.contains(operation.conversationID))
+        var restarted = DeviceWrites(file: url)
+        precondition(!restarted.busy("mac") && !restarted.begin(operation))
+        let restored = restarted.check("mac")!
+        precondition(restored.receipt.project == "work" && restored.requestID == operation.requestID)
+        // A restored operation must be incapable of issuing a new POST.
+        let original = try await restored.perform(api, recover: false)
+        precondition(original == operation.conversationID && writes == 1)
+        precondition(restarted.finish(restored, resolved: true))
+        var remaining = DeviceWrites(file: url)
+        precondition(remaining.operation("mac") == nil)
+        let recoveredProject = remaining.check("pc")!
+        precondition(recoveredProject.requestID == other.requestID && recoveredProject.receipt.project == nil)
+        precondition(remaining.finish(recoveredProject, resolved: false))
+        remaining.forget("pc")
+        precondition(!FileManager.default.fileExists(atPath: url.path))
+        let noProject = RemoteCreation(host: "mac", kind: .conversation(project: ""))
+        precondition(remaining.begin(noProject))
+        var reopened = DeviceWrites(file: url)
+        precondition(reopened.operation("mac")?.receipt.project == "")
+        reopened.clear()
+        precondition(!FileManager.default.fileExists(atPath: url.path))
+        let malformed = Data("invalid".utf8)
+        try malformed.write(to: url)
+        let damaged = DeviceWrites(file: url)
+        precondition(!damaged.storageError.isEmpty && damaged.operation("mac") == nil)
+        print("Receipt restoration, read-only recovery, data minimization and cleanup passed")
+        let project = RemoteCreation(host: "pc", kind: .project(name: "周报"))
+        api.sampleWrite = { _, body in
+            precondition(JSON(body).payload.name.string == "周报")
+            return JSON(["request_id": project.requestID, "state": "completed",
+                         "result": ["ok": true, "value": Fields()] as Fields] as Fields)
+        }
+        let invalid = try? await project.perform(api, recover: false)
+        precondition(invalid == nil)
+        print("Remote creation receipt recovery, host isolation and malformed results passed")
+    }
+
     @MainActor static func testCloudTurn(_ origin: URL) async throws {
         let question = "第一条消息"
         let chat = ChatModel(room: Room(channel: .cloud), initial: question)
@@ -37,7 +119,7 @@ import Foundation
             trace.append("history")
             let rows: [Fields] = [
                 ["message_id": "q", "display_type": "user", "data": ["content": question]],
-                ["message_id": "a", "display_type": "assistant", "data": ["content": "第一段\n\n第二段"]],
+                ["message_id": "a", "display_type": "assistant", "data": ["content": "第一段\n\n第二段", "run_id": "r"]],
             ]
             return JSON(["messages": rows, "run": ["active": false]] as Fields)
         }
@@ -76,6 +158,7 @@ import Foundation
         try await chat.agent()
         precondition(chat.activeInput == nil && chat.run.isEmpty && chat.live == nil)
         precondition(chat.timeline.rows.map(\.id) == ["q", "a"])
+        precondition(chat.justCompleted("a") && !chat.justCompleted("q"))
         var failing = api
         failing.sampleWrite = { _, _ in throw Failure("创建失败") }
         let retry = ChatModel(room: Room(channel: .cloud), initial: question)
@@ -86,8 +169,157 @@ import Foundation
         print("Cloud submission, first stream, duplicate events, terminal handoff and draft rollback passed")
     }
 
+    private static func testPageDetails() {
+        precondition(ListSearch(" cafe ").matches("CAFÉ"))
+        precondition(ListSearch("Havi").matches("Ｈａｖｉ"))
+        precondition(ListSearch(" \n ").matches(""))
+        precondition(!ListSearch("活动").matches("项目"))
+        precondition(SettingsEntry.results(for: "ＴＯＫＥＮ", name: "测试") == [.profile])
+        var vertical = SidebarDrag()
+        vertical.update(horizontal: 8, vertical: 15)
+        vertical.update(horizontal: 170, vertical: 22)
+        precondition(vertical.distance == 0)
+        precondition(!vertical.commits(horizontal: 170, vertical: 22, projected: 230, width: 390))
+        var swipe = SidebarDrag()
+        swipe.update(horizontal: 17, vertical: 2)
+        precondition(swipe.distance == 17)
+        precondition(!swipe.commits(horizontal: 20, vertical: 1, projected: 23, width: 390))
+        precondition(swipe.commits(horizontal: 20, vertical: 1, projected: 200, width: 390))
+        precondition(swipe.commits(horizontal: 145, vertical: 1, projected: 150, width: 390))
+        precondition(!swipe.commits(horizontal: 145, vertical: 1, projected: 30, width: 390))
+        swipe.update(horizontal: -5, vertical: 1)
+        precondition(swipe.distance == 0)
+
+        var timeline = Timeline()
+        let older = Line(id: "older", text: "first", tool: "read", runID: "r")
+        let step = Line(id: "step", text: "work", commentary: true, runID: "r")
+        let answer = Line(id: "answer", text: "result")
+        timeline.replace([step, answer])
+        timeline.prepend([older])
+        precondition(timeline.blocks.map(\.range) == [0..<2, 2..<3])
+        let previous = timeline
+        for n in 0..<48 {
+            var update = step
+            update.failed = n.isMultiple(of: 3)
+            update.photos = n.isMultiple(of: 5) ? ["image"] : []
+            update.runID = n.isMultiple(of: 7) ? "different" : "r"
+            update.text = "step \(n)"
+            timeline.replace([update, answer])
+            let split = update.failed || !update.photos.isEmpty || update.runID != "r"
+            let ids = split ? ["older", "step", "answer"] : ["older", "answer"]
+            precondition(timeline.blocks.map(\.id) == ids)
+            precondition(timeline.blocks.flatMap(\.range) == Array(timeline.rows.indices))
+            precondition(timeline.blocks == TranscriptBlock.group(timeline.rows))
+        }
+        precondition(previous.blocks.map(\.range) == [0..<2, 2..<3])
+        timeline.replace([answer, Line(id: "new", text: "last")])
+        precondition(timeline.blocks == TranscriptBlock.group(timeline.rows))
+        timeline.clear()
+        precondition(timeline.blocks.isEmpty)
+        print("Page search, swipe direction, interrupted swipes and transcript grouping boundaries passed")
+    }
+
+    private static func testRefreshedContent() {
+        let focus = PhotoFocus(offset: CGPoint(x: 550, y: -100), viewport: CGSize(width: 400, height: 800),
+                               image: CGSize(width: 1000, height: 600))
+        let rotated = focus.offset(viewport: CGSize(width: 800, height: 400), image: CGSize(width: 2000, height: 1200))
+        precondition(rotated == CGPoint(x: 1100, y: 400))
+        let edges = focus.offset(viewport: CGSize(width: 800, height: 400), image: CGSize(width: 850, height: 300))
+        precondition(edges == CGPoint(x: 50, y: -50))
+        let first = PhotoFocus(offset: .zero, viewport: .zero, image: .zero)
+        precondition(first.x == 0.5 && first.y == 0.5)
+        let page = ["p", "a", "b", "b", "c"].map { JSON(["id": $0]) }
+        let additions = HaviPages.additions(page, after: [page[1]], excluding: ["p"])
+        precondition(additions.map(\.id) == ["b", "c"])
+        print("Image zoom focus, bounds and overlapping Havi pages passed")
+        var directory = ComputerDirectory()
+        let idle = JSON(["id": "one", "project_id": "p"] as Fields)
+        let live = JSON(["id": "two", "project_id": "p", "run_active": true] as Fields)
+        let third = JSON(["id": "three"] as Fields)
+        directory.replaceRooms([idle, live, third])
+        precondition(directory.groups.recent.map(\.id) == ["two", "one", "three"])
+        directory.replaceProjects([JSON(["id": "p"] as Fields)])
+        precondition(directory.groups.recent.map(\.id) == ["three"])
+        precondition(directory.groups.byProject["p"]?.map(\.id) == ["two", "one"])
+        directory.replaceRooms([idle])
+        precondition(directory.groups.byProject["p"]?.first?.id == "one")
+        directory.replaceProjects([])
+        precondition(directory.groups.recent.map(\.id) == ["one"] && directory.groups.byProject.isEmpty)
+
+        var loaded = false
+        let offsets: [CGFloat] = [641, 321, 320, 321, 640, 641, 325, 0]
+        let sequence = offsets.map { distance in
+            let rect = CGRect(x: 0, y: 100 + distance, width: 375, height: 800)
+            loaded = MediaProximity.measure(viewport: rect, height: 100).shouldLoad(previous: loaded)
+            return loaded
+        }
+        precondition(sequence == [false, false, true, true, true, false, false, true])
+        let below = CGRect(x: 0, y: -1200, width: 375, height: 800)
+        precondition(MediaProximity.measure(viewport: below, height: 90) == .buffer)
+        precondition(MediaProximity.measure(viewport: nil, height: 0) == .near)
+
+        var feed = Timeline()
+        feed.replace([Line(id: "b", text: "old"), Line(id: "c", text: "same")])
+        feed.prepend([Line(id: "a", text: "first")])
+        let snapshot = feed.rows
+        feed.replace([Line(id: "b", text: "new"), Line(id: "c", text: "same", photos: ["x"])])
+        precondition(snapshot[1].text == "old" && snapshot[2].photos.isEmpty)
+        precondition(feed.rows[1].text == "new" && feed.rows[2].photos == ["x"])
+        feed.replace([Line(id: "c", text: "changed"), Line(id: "d", text: "tail")])
+        precondition(feed.rows.map(\.id) == ["a", "b", "c", "d"])
+        feed.replace([Line(id: "c", text: "stale"), Line(id: "c", text: "fresh")])
+        precondition(feed.rows.map(\.text) == ["first", "new", "fresh"])
+        feed.replace([Line(id: "a", text: "start")])
+        precondition(feed.rows.map(\.text) == ["start"])
+        print("Late project groups, media loading thresholds and changed or overlapping history pages passed")
+    }
+
     @MainActor static func main() async throws {
+        testPageDetails()
+        testRefreshedContent()
         let origin = try Account.address("example.invalid")
+        func settings(_ query: String) -> [SettingsEntry] {
+            SettingsEntry.results(for: query, name: "小林")
+        }
+        precondition(settings(" ") == SettingsEntry.allCases)
+        precondition(settings(" 个性化 ") == [.memories, .havi])
+        precondition(settings("自动记忆") == [.havi])
+        precondition(settings("项目记忆") == [.memories])
+        precondition(settings("小林") == [.profile] && settings("token") == [.profile])
+        precondition(settings("密码") == [.password] && settings("登出") == [.logout])
+        precondition(settings("云端网页") == [.browser] && settings("可用模型").isEmpty)
+        precondition(settings("强调色") == [.accent] && settings("固定") == [.pinned])
+        print("Settings search, account actions and memory destinations passed")
+        let laptop = JSON(["id": "laptop", "online": true] as Fields)
+        let desktop = JSON(["id": "desktop", "online": true] as Fields)
+        let offline = JSON(["id": "desktop", "online": false] as Fields)
+        precondition(ComputerRooms.host(in: [offline], selected: "") == nil)
+        precondition(ComputerRooms.host(in: [offline, laptop], selected: "")?.id == "laptop")
+        precondition(ComputerRooms.host(in: [laptop, desktop], selected: "") == nil)
+        precondition(ComputerRooms.host(in: [laptop, desktop], selected: "desktop")?.id == "desktop")
+        precondition(ComputerRooms.host(in: [laptop, offline], selected: "desktop") == nil)
+        precondition(ActivityState(rawStatus: "failed").filter != ActivityState.completed.filter)
+        precondition(ActivityState(rawStatus: "pending_approval") == .attention)
+        precondition(ActivityState(rawStatus: "in_progress") == .running)
+        let haviHome = ChatModel(room: Room(channel: .havi, id: "main"), initial: "")
+        var homeAPI = Service(origin)
+        homeAPI.sample = { path in
+            if path.hasPrefix("/havi/messages?") { return JSON([Fields]()) }
+            if path.hasPrefix("/havi/updates?") { return JSON(["items": [Fields]()]) }
+            if path == "/havi/bootstrap" { return JSON(Fields()) }
+            throw Failure("Unexpected Havi read")
+        }
+        haviHome.configure(homeAPI, account: nil)
+        haviHome.initialHaviBoot = JSON([
+            "attention": [["status": "pending", "kind": "memory"], ["status": "pending", "kind": "approval"]],
+            "read_states": [["unread_count": 2]]
+        ] as Fields)
+        try await haviHome.havi()
+        precondition(haviHome.writable && haviHome.haviAttentionCount == 3 && haviHome.initialHaviBoot == nil)
+        try await haviHome.havi()
+        precondition(haviHome.haviAttentionCount == 0)
+        print("Computer selection, Havi bootstrap reuse, badges and activity filters passed")
+        try await testRemoteCreation(origin)
         try await testCloudTurn(origin)
         let profile = AccountProfile<String>()
         var profileAPI = Service(origin)
@@ -123,6 +355,49 @@ import Foundation
         precondition(grouped.map(\.title) == ["已置顶", "今天", "昨天", "过去 7 天", "其他会话"])
         precondition(grouped.flatMap(\.rows).map(\.id) == records.map(\.id))
         precondition(HistorySection.group(records, pinned: favorites, searching: true).count == 1)
+        var projectRequests = ProjectRequests()
+        let poll = projectRequests.begin(write: false)!
+        let create = projectRequests.begin(write: true)!
+        precondition(!projectRequests.current(poll) && projectRequests.current(create))
+        precondition(projectRequests.begin(write: false) == nil)
+        precondition(projectRequests.begin(write: true) == nil)
+        projectRequests.finish(poll)
+        precondition(projectRequests.busy)
+        projectRequests.finish(create)
+        precondition(!projectRequests.busy && projectRequests.begin(write: false) != nil)
+        print("Project creation, late polls and duplicate mutation guards passed")
+        let catalog = [
+            JSON(["id": "1", "project_id": "p", "project_name": "计划", "title": "Swift 模型"]),
+            JSON(["id": "2", "project_id": "q", "project_name": "其他", "title": "Swift 资料"]),
+            JSON(["id": "3", "project_id": "p", "project_name": "计划", "title": "发布"])
+        ]
+        var directory = DirectoryIndex(rows: catalog, project: "p")
+        precondition(directory.allowed == Set(["1", "3"]))
+        precondition(directory.results("swift").flatMap(\.rows).map(\.id) == ["1"])
+        precondition(directory.results("计划").flatMap(\.rows).map(\.id) == ["1", "3"])
+        precondition(directory.results("其他").isEmpty)
+        var projectPins = RoomPins()
+        projectPins.toggle("3")
+        directory.regroup(projectPins)
+        precondition(directory.results("").first?.rows.first?.id == "3")
+        precondition(DirectoryIndex(rows: catalog).allowed == nil)
+        directory.applyConfirmed(id: "1", title: "Café 笔记", pins: projectPins)
+        precondition(directory.results("swift").isEmpty)
+        let renamed = directory.results(" Ｃａｆｅ ").flatMap(\.rows).first
+        precondition(renamed?.id == "1" && renamed?.title.string == "Café 笔记" && renamed?.project_id.string == "p")
+        directory.applyConfirmed(id: "3", title: nil, pins: projectPins)
+        precondition(directory.allowed == Set(["1"]) && directory.results("").flatMap(\.rows).map(\.id) == ["1"])
+        directory.applyConfirmed(id: "1", title: nil, pins: projectPins)
+        precondition(directory.allowed == Set<String>() && directory.isEmpty)
+        let imageKeys = [
+            AttachmentKey.make(room: Room(channel: .cloud, id: "a:b"), id: "c", pixels: 432),
+            AttachmentKey.make(room: Room(channel: .cloud, id: "a"), id: "b:c", pixels: 432),
+            AttachmentKey.make(room: Room(channel: .cloud, id: "a"), id: "b:c", pixels: 780),
+            AttachmentKey.make(room: Room(channel: .computer("x"), id: "a"), id: "b:c", pixels: 432),
+            AttachmentKey.make(room: Room(channel: .computer("y"), id: "a"), id: "b:c", pixels: 432)
+        ]
+        precondition(Set(imageKeys).count == imageKeys.count)
+        print("History snapshot, scoped search, pin refresh and thumbnail keys passed")
         var pins = RoomPins()
         let rooms = (1...20).map { JSON(["id": String($0)]) }
         pins.toggle("14")
@@ -160,6 +435,44 @@ import Foundation
         draft.pending = "in-flight"
         draft.insert("不要覆盖", quoting: true)
         precondition(draft.text == savedText && draft.quotation == copy.quotation)
+        let steps = [
+            Line(id: "plain", text: "hello"),
+            Line(id: "start", text: "one", commentary: true, runID: "r"),
+            Line(id: "second", text: "two", tool: "test", runID: "r"),
+            Line(id: "third", text: "three", commentary: true, runID: "s"),
+            Line(id: "error", text: "four", commentary: true, runID: "s", failed: true)
+        ]
+        for block in TranscriptBlock.group(steps) {
+            for line in steps[block.range] {
+                precondition(TranscriptBlock.target(for: line.id, in: steps) == block.id)
+            }
+        }
+        precondition(TranscriptBlock.target(for: "unknown", in: steps) == nil)
+        let jpeg = Data([1, 2, 3])
+        let one = PendingPhoto(bytes: jpeg)
+        let two = PendingPhoto(bytes: jpeg)
+        var items = [one, two]
+        items.removeAll { $0.id == one.id }
+        precondition(items.count == 1 && items[0].id == two.id && items[0].bytes == jpeg)
+        var refresh = Timeline()
+        let finalPage = [Line(id: "answer", text: "Café")]
+        refresh.replace(finalPage)
+        refresh.prepend([Line(id: "first", text: "earlier")])
+        let stableRevision = refresh.revision
+        refresh.replace(finalPage)
+        refresh.prepend([])
+        precondition(refresh.revision == stableRevision && refresh.rows.count == 2)
+        refresh.replace([Line(id: "answer", text: "Cafe\u{301}")])
+        precondition(refresh.revision > stableRevision)
+        refresh.replace([Line(id: "answer", text: "Café", photos: ["photo"])])
+        precondition(refresh.rows.last?.photos == ["photo"])
+        refresh.replace(finalPage)
+        precondition(refresh.rows.last?.photos.isEmpty == true)
+        let oldRevision = refresh.revision
+        refresh.clear()
+        refresh.replace(finalPage)
+        precondition(refresh.revision > oldRevision && refresh.rows.count == 1)
+        print("Stable history refresh, changed attachments and grouped scroll destinations passed")
         var sample = Timeline()
         sample.replace([
             Line(id: "a", text: "Café 发布", mine: true),
@@ -226,6 +539,23 @@ import Foundation
         precondition(TranscriptViewport(top: 690, height: 600, content: 1300).atEnd)
         precondition(!TranscriptViewport(top: 690, height: 600, content: 1400).atEnd)
         precondition(TranscriptViewport(top: 0, height: 600, content: 200).atEnd)
+        let endView = TranscriptViewport(top: 700, height: 600, content: 1300)
+        let grown = TranscriptViewport(top: 700, height: 600, content: 1400)
+        precondition(grown.incrementalGrowth(from: endView))
+        precondition(!endView.incrementalGrowth(from: grown))
+        precondition(!grown.incrementalGrowth(from: nil))
+        precondition(!grown.incrementalGrowth(from: TranscriptViewport(top: 0, height: 550, content: 1300)))
+        precondition(!grown.incrementalGrowth(from: TranscriptViewport(top: 0, height: 600, content: 1000)))
+        var mode = TranscriptScrollMode.following
+        precondition(mode.moved(from: endView, to: grown, draggingBack: false))
+        precondition(!mode.moved(from: grown, to: near, draggingBack: true) && mode == .readingHistory)
+        precondition(!mode.moved(from: near, to: grown, draggingBack: false) && mode == .readingHistory)
+        precondition(!mode.moved(from: grown, to: endView, draggingBack: false) && mode == .following)
+        mode = .jumpingToLatest
+        precondition(!mode.moved(from: near, to: endView, draggingBack: true) && mode == .readingHistory)
+        mode = .jumpingToLatest
+        precondition(mode.moved(from: near, to: grown, draggingBack: false) && mode == .jumpingToLatest)
+        precondition(mode.moved(from: grown, to: endView, draggingBack: false) && mode == .following)
         var stream = StreamingReply()
         let prefix = "**先检查** 🧭\r\n\r\n"
         let code = "```swift\nlet x = 1\n\nprint(x)\n```"
@@ -268,6 +598,76 @@ import Foundation
         guard partsMD.count == 5, case .code("swift", "let a = 2") = partsMD[3], case .table(let rows) = partsMD.last,
             rows.last == ["1", "2"]
         else { fatalError("Markdown parsing failed") }
+        // Deliver every possible byte-aligned character boundary, including CRLF, as a separate event.
+        let fenced = "~~~~swift\r\nlet x = 1\r\n\r\n```\r\n~~~\r\n~~~~"
+        var replay = StreamingReply()
+        for ch in fenced + "\r\n\r\n下一段" { replay.append(String(ch)) }
+        precondition(replay.sections == [fenced] && replay.tail == "下一段")
+        precondition(ReplyBlock.split(fenced) == [.code("swift", "let x = 1\n\n```\n~~~")])
+        var emphasis = StreamingReply()
+        emphasis.append("先看 **重点**，再看 **附录")
+        precondition(emphasis.paragraph(0) == "先看 **重点**，再看 **附录**")
+        emphasis.append("** 和 `foo")
+        precondition(emphasis.paragraph(0).hasSuffix("`foo`") && emphasis.tail.hasSuffix("`foo"))
+        emphasis.append("`。")
+        precondition(emphasis.paragraph(0) == emphasis.tail)
+        emphasis.update("前言\n\n```swift\n**not bold")
+        precondition(emphasis.paragraph(1) == "```swift\n**not bold")
+        let listSource = "开头\n1. first\n  - nested\n2) next\n- [X] done\n结尾"
+        let listBlocks = ReplyBlock.split(listSource)
+        guard listBlocks.count == 3, case .list(let items) = listBlocks[1] else { fatalError("list") }
+        precondition(items.map(\.marker) == ["1.", "◦", "2)", "☑"] && items[1].indent == 1)
+        let table = "| A | B |\n| --- | --- |\n| a\\|b | `x|y` |"
+        precondition(ReplyBlock.split(table) == [.table([["A", "B"], ["a|b", "`x|y`"]])])
+        let snippet = "let emoji = \"你好 🌍\" // 12\nreturn 42"
+        let spans = CodeToken.ranges(in: snippet, language: "swift")
+        precondition(spans.map { $0.0 } == [.keyword, .literal, .comment, .keyword, .number])
+        precondition(spans.map { (snippet as NSString).substring(with: $0.1) } == ["let", "\"你好 🌍\"", "// 12", "return", "42"])
+        precondition(CodeToken.ranges(in: "n = 5 // 2 # value", language: "python").map { $0.0 } == [.number, .number, .comment])
+        precondition(CodeToken.ranges(in: snippet, language: "text").isEmpty)
+        precondition(CodeToken.ranges(in: "SELECT '你好' FROM t -- 3", language: "SQL").map(\.0) == [.keyword, .literal, .keyword, .comment])
+        precondition(CodeToken.ranges(in: "echo '👍' # ok", language: "sh").map(\.0) == [.keyword, .literal, .comment])
+        precondition(CodeToken.ranges(in: "<a>hi</a>", language: "html").count == 4)
+        precondition(CodeToken.ranges(in: "color: #abc", language: "css").map(\.0) == [.keyword, .number])
+        precondition(TurnLayout.reserve(viewport: 640, content: 940, top: 400) == 88)
+        precondition(TurnLayout.reserve(viewport: 500, content: 940, top: 400) == 0)
+        precondition(TurnLayout.reserve(viewport: 640, content: 1200, top: 400) == 0)
+        var spacingSample = StreamingReply()
+        spacingSample.append("# 标题\n\n正文\n\n## 细节\n\n```swift\nfoo()")
+        precondition(spacingSample.boundary(before: 0).spacing(before: .heading("标题", 1)) == 0)
+        precondition(spacingSample.boundary(before: 1).spacing(before: .body("正文")) == 8)
+        precondition(spacingSample.boundary(before: 2).spacing(before: .heading("细节", 2)) == 24)
+        precondition(spacingSample.boundary(before: 3).spacing(before: .code("swift", "foo()")) == 16)
+        spacingSample.update("普通段落\n\n正文")
+        precondition(spacingSample.boundary(before: 1) == .other)
+        let matrix = "\\[\n\\begin{matrix}\n1 & 2 \\\\\n\n3 & 4\n\\end{matrix}\n\\]"
+        let math = "正文 $a^2$\n\n" + matrix + "\n\n末尾"
+        var mathStream = StreamingReply()
+        for char in math { mathStream.append(String(char)) }
+        precondition(!mathStream.isPlain(0) && mathStream.sections == ["正文 $a^2$", matrix])
+        precondition(ReplyBlock.split(math) == [.body("正文 $a^2$"), .body(matrix), .body("末尾")])
+        precondition(ReplyFormula.needsTypesetting(matrix) && ReplyFormula.needsTypesetting("行内 $a^2$"))
+        precondition(!ReplyFormula.needsTypesetting("单价 $12"))
+        precondition(PreviewLanguage(tag: "TSX title", code: "export default App") == .tsx)
+        precondition(PreviewLanguage(tag: "xml", code: "<svg></svg>") == .svg)
+        precondition(PreviewLanguage(tag: "xml", code: "<doc/>") == nil)
+        precondition(PreviewLanguage(tag: "sh", code: "ls") == nil)
+        precondition(PreviewLanguage(tag: "html", code: "") == nil)
+        let html = PreviewLanguage.html.document(code: #""</iframe><script>test()</script>"#)
+        precondition(html.contains("sandbox=\"allow-scripts\"") && !html.contains("allow-same-origin"))
+        precondition(!html.contains("<script>test()") && html.contains("connect-src 'none'"))
+        let svgText = #"<svg data-a="&<你好">✨</svg>"#
+        let svgPage = PreviewLanguage.svg.document(code: svgText)
+        precondition(svgPage.contains("&lt;svg data-a=&quot;&amp;&lt;你好&quot;>✨&lt;/svg>"))
+        let jsPage = PreviewLanguage.js.document(code: "1", runtime: "let a='</ScRiPt>';")
+        precondition(jsPage.contains(#"&lt;\/ScRiPt>"#) && !jsPage.contains("</ScRiPt>"))
+        print("Math stream boundaries, preview language dispatch and isolated document checks passed")
+        let markdownSample = [listSource, fenced, table, "**结束**"].joined(separator: "\n\n")
+        var segmented = StreamingReply()
+        for ch in markdownSample { segmented.append(String(ch)) }
+        let rendered = (0..<segmented.visibleCount).flatMap { ReplyBlock.split(segmented.paragraph($0)) }
+        precondition(rendered == ReplyBlock.split(markdownSample))
+        print("Streaming fences, inline repairs, lists, tables and source token ranges passed")
         let snapshot: Fields = [
             "workspace_key": "abc", "version": "one", "path": "a.txt", "text": "\u{feff}a\r\nb", "newline": "crlf",
         ]
@@ -292,6 +692,9 @@ import Foundation
         precondition(massive == nil)
         print("Source identity, version, read-only mode, BOM, CRLF and bounded Git review passed")
         let remote = Room(channel: .computer("mac"), id: "C")
+        precondition(DeviceWrites.location(owner) != DeviceWrites.location(other))
+        let rotated = Account(server: origin, user: "other", userID: "one", token: "rotated")
+        precondition(DeviceWrites.location(owner) == DeviceWrites.location(rotated))
         precondition(Draft.location(owner, room) != Draft.location(other, room))
         precondition(Draft.location(owner, room) != Draft.location(owner, remote))
         precondition(Draft.location(owner, room) == Draft.location(owner, Room(channel: .cloud, id: "C", project: "P")))
@@ -302,10 +705,26 @@ import Foundation
         let cache = HistoryCache(capacity: 1)
         var history = Timeline()
         history.replace([Line(id: "old", text: "cached")])
-        cache.remember(room, timeline: history, before: "previous")
-        cache.remember(remote, timeline: history, before: "")
+        let mark = ReadingAnchor(id: "old", fraction: 0.35)
+        cache.remember(room, timeline: history, before: "previous", position: mark)
+        precondition(cache.position(room) == mark && cache.position(remote) == nil)
+        cache.remember(remote, timeline: history, before: "", position: mark)
+        precondition(cache.position(remote) == mark)
         precondition(cache.lookup(room)?.before == "previous" && cache.lookup(remote) != nil)
         cache.forget("mac")
+        precondition(cache.position(remote) == nil && cache.position(room) == mark)
+        let positionCache = HistoryCache()
+        var big = Timeline()
+        big.replace((0..<300).map { Line(id: "item-\($0)", text: "row") })
+        let deep = ReadingAnchor(id: "item-32", fraction: 0.5)
+        positionCache.remember(room, timeline: big, before: "", position: deep)
+        precondition(positionCache.lookup(room) == nil && positionCache.position(room) == deep)
+        positionCache.remember(room, timeline: history, before: "", position: deep)
+        precondition(positionCache.position(room) == nil)
+        positionCache.remember(room, timeline: history, before: "", position: mark)
+        positionCache.clear()
+        precondition(positionCache.position(room) == nil)
+        print("Stream growth, reading positions, large history and device isolation passed")
         precondition(cache.lookup(remote) == nil && cache.lookup(room) != nil)
         var api = Service(origin)
         var calls = [String]()

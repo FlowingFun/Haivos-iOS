@@ -50,9 +50,9 @@ struct ApprovalPicker: View {
                             else { choose(mode) }
                         } label: {
                             HStack(spacing: 10) {
-                                mode.icon.font(.body).frame(width: 22).accessibilityHidden(true)
+                                mode.icon.font(.body).frame(width: 24).accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(mode.title).font(.body.weight(.medium))
+                                    Text(mode.title).font(.callout.weight(.medium))
                                     Text(mode.detail).font(.footnote).foregroundStyle(Color.subtext)
                                 }
                                 Spacer(minLength: 0)

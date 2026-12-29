@@ -1,22 +1,5 @@
 import SwiftUI
 
-struct PersonalizationSettings: View {
-    var body: some View {
-        GlassList {
-            NavigationLink {
-                MemoryList()
-            } label: {
-                FeatureRow(title: "用户与项目记忆", detail: "查看和修正不同范围的记忆", icon: "brain")
-            }
-            NavigationLink {
-                MemoryList(havi: true)
-            } label: {
-                FeatureRow(title: "Havi 记忆", detail: "管理已保存的内容和自动记忆", icon: "bubble.left.and.text.bubble.right")
-            }
-        }.navigationTitle("个性化")
-    }
-}
-
 enum Shortcut: String, CaseIterable {
     case none = "不固定"
     case projects = "项目"
@@ -91,52 +74,95 @@ struct Palette {
     }
 }
 
-struct Customization: View {
-    let showPinned: Bool
-    let showAccent: Bool
-    @AppStorage("pinned") var pinned = Shortcut.none
-    @AppStorage("accent") var accent = "默认"
+struct SettingLabel: View {
+    let title: String
+    let icon: String
+    let query: String
+
+    init(_ title: String, icon: String, query: String) {
+        self.title = title
+        self.icon = icon
+        self.query = query
+    }
+
     var body: some View {
-        if showPinned {
-            Picker(selection: $pinned) {
-                ForEach(Shortcut.allCases, id: \.self) { key in Label(key.rawValue, systemImage: key.symbol).tag(key) }
-            } label: {
-                Label("底栏快捷入口", systemImage: "pin")
+        HStack(spacing: 12) {
+            Image(systemName: icon).font(.system(size: 19))
+                .frame(width: 24, height: 24).accessibilityHidden(true)
+            SearchMatchText(text: title, query: query).font(.callout).tracking(0.1)
+                .multilineTextAlignment(.leading)
+        }.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .contentShape(Rectangle())
+    }
+}
+
+struct PinnedSetting: View {
+    let query: String
+    @AppStorage("pinned") private var pinned = Shortcut.none
+
+    var body: some View {
+        Picker(selection: $pinned) {
+            ForEach(Shortcut.allCases, id: \.self) { key in
+                Label(key.rawValue, systemImage: key.symbol).tag(key)
+            }
+        } label: {
+            SettingLabel("底栏快捷入口", icon: "pin", query: query)
+        }.pickerStyle(.menu)
+    }
+}
+
+struct AccentSetting: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let query: String
+    @AppStorage("accent") private var accent = "默认"
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var expanded = false
+
+    private var name: String { accent == "默认" ? "石墨" : accent }
+
+    var body: some View {
+        Button {
+            withAnimation(reduced ? nil : .snappy(duration: 0.2)) { expanded.toggle() }
+        } label: {
+            let stacked = typeSize.isAccessibilitySize
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                : AnyLayout(HStackLayout(spacing: 8))
+            layout {
+                SettingLabel("强调色", icon: "paintpalette", query: query)
+                HStack(spacing: 8) {
+                    Circle().fill(Palette.fill(accent)).frame(width: 16, height: 16)
+                    Text(name).foregroundStyle(Color.subtext).font(.callout)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.subtext).rotationEffect(.degrees(expanded ? 90 : 0))
+                }.padding(.leading, stacked ? 36 : 0)
+            }.foregroundStyle(Color.ink).contentShape(Rectangle())
+        }.accessibilityLabel("强调色").accessibilityValue(name + (expanded ? "，已展开" : "，已收起"))
+        #if DEBUG
+        .onAppear {
+            if ProcessInfo.processInfo.environment["GALLERY"]?.hasPrefix("preferencesColors") == true {
+                expanded = true
             }
         }
-        if showAccent {
-            NavigationLink {
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 14)], spacing: 20) {
-                        ForEach(Palette.choices.indices, id: \.self) { i in
-                            let label = Palette.choices[i].0
-                            Button {
-                                accent = label
-                            } label: {
-                                VStack(spacing: 10) {
-                                    Circle().fill(Palette.fill(label)).frame(width: 45, height: 45)
-                                        .overlay {
-                                            if label == accent {
-                                                Image(systemName: "checkmark").font(.headline.bold()).foregroundStyle(
-                                                    Palette.foreground(label))
-                                            }
-                                        }
-                                    Text(label == "默认" ? "石墨 · 默认" : label).font(.footnote).fontWeight(
-                                        label == accent ? .bold : .regular)
-                                }.padding(8).frame(maxWidth: .infinity)
-                            }.buttonStyle(GlassPress(radius: 20))
-                                .accessibilityAddTraits(label == accent ? .isSelected : [])
-                        }
-                    }.padding(22).frame(maxWidth: 700)
-                }.background { GlassCanvas() }.navigationTitle("强调色")
-            } label: {
-                HStack {
-                    Label("强调色", systemImage: "paintpalette")
-                    Spacer()
-                    Circle().fill(Palette.color(accent)).frame(width: 17, height: 17)
-                    Text(accent == "默认" ? "石墨" : accent).foregroundStyle(Color.subtext)
+        #endif
+        if expanded {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 8)], spacing: 8) {
+                ForEach(Palette.choices.indices, id: \.self) { index in
+                    let color = Palette.choices[index].0
+                    Button { accent = color } label: {
+                        Circle().fill(Palette.fill(color)).frame(width: 32, height: 32)
+                            .overlay {
+                                if color == accent {
+                                    Image(systemName: "checkmark").font(.callout.bold())
+                                        .foregroundStyle(Palette.foreground(color))
+                                }
+                            }
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }.buttonStyle(GlassPress(radius: 22))
+                        .accessibilityLabel(color == "默认" ? "石墨，默认" : color)
+                        .accessibilityAddTraits(color == accent ? .isSelected : [])
                 }
-            }
+            }.padding(.bottom, 8).sensoryFeedback(.selection, trigger: accent)
+                .transition(.opacity)
         }
     }
 }

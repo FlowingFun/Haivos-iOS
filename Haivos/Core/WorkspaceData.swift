@@ -96,3 +96,194 @@ struct ReviewLine: Identifiable, Sendable {
         return output
     }
 }
+
+// A user mutation supersedes an older read. A timer must never supersede
+// the mutation or publish a stale list while that mutation is in flight.
+struct ProjectRequests {
+    private var generation = 0
+    private var writing = false
+    private(set) var busy = false
+
+    mutating func begin(write: Bool) -> Int? {
+        guard !writing else { return nil }
+        generation += 1
+        writing = write
+        busy = true
+        return generation
+    }
+
+    func current(_ ticket: Int) -> Bool { ticket == generation && busy }
+
+    mutating func finish(_ ticket: Int) {
+        guard current(ticket) else { return }
+        busy = false
+        writing = false
+    }
+}
+
+// A lost response must not turn the next tap into a second remote write.
+struct RemoteCreation {
+    enum Kind {
+        case conversation(project: String)
+        case project(name: String)
+    }
+
+    let host: String
+    let kind: Kind
+    let requestID: String
+    let conversationID: String
+    private let restored: Bool
+
+    init(host: String, kind: Kind) {
+        self.host = host
+        self.kind = kind
+        requestID = identifier()
+        conversationID = identifier()
+        restored = false
+    }
+
+    // Recovery only needs the receipt and destination. Do not store names,
+    // credentials, message contents or a replayable POST body.
+    struct Receipt: Codable {
+        let requestID: String
+        let project: String?
+    }
+
+    var receipt: Receipt {
+        switch kind {
+        case .conversation(let project): Receipt(requestID: requestID, project: project)
+        case .project: Receipt(requestID: requestID, project: nil)
+        }
+    }
+
+    init(host: String, receipt: Receipt) {
+        self.host = host
+        requestID = receipt.requestID
+        conversationID = ""
+        restored = true
+        if let project = receipt.project { kind = .conversation(project: project) }
+        else { kind = .project(name: "") }
+    }
+
+    var title: String {
+        switch kind {
+        case .conversation: "新建会话"
+        case .project: "新建项目"
+        }
+    }
+
+    func perform(_ service: Service, recover: Bool) async throws -> String {
+        let operation: String
+        let payload: Fields
+        switch kind {
+        case .project(let name):
+            operation = "create-project"
+            payload = ["name": name]
+        case .conversation(let project):
+            operation = "create-conversation"
+            payload = ["project_id": project.isEmpty ? NSNull() : project as Any,
+                       "client_conversation_id": conversationID]
+        }
+        let response = try await service.relay(host, operation, payload, requestID: requestID, recover: recover || restored)
+        return try response[dynamicMember: "id"].required()
+    }
+}
+
+struct DeviceWrites {
+    private var pending = [String: RemoteCreation]()
+    private var running = Set<String>()
+    private let file: URL?
+    private(set) var storageError = ""
+
+    static func location(_ account: Account) -> URL {
+        var folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("DeviceReceipts", isDirectory: true)
+        let identity = account.server.absoluteString + "\n" + account.userID.or(account.user)
+        var key = identity.utf8.map { String(format: "%02x", $0) }.joined()[...]
+        while key.count > 200 {
+            folder.appendPathComponent("part-" + key.prefix(200), isDirectory: true)
+            key = key.dropFirst(200)
+        }
+        return folder.appendingPathComponent(String(key) + ".json")
+    }
+
+    init(file: URL? = nil) {
+        self.file = file
+        guard let file, FileManager.default.fileExists(atPath: file.path) else { return }
+        do {
+            let receipts = try JSONDecoder().decode([String: RemoteCreation.Receipt].self, from: Data(contentsOf: file))
+            for (host, receipt) in receipts where !host.isEmpty && !receipt.requestID.isEmpty {
+                pending[host] = RemoteCreation(host: host, receipt: receipt)
+            }
+        } catch {
+            storageError = "无法读取上次操作的回执，请先在电脑上核对结果。"
+        }
+    }
+
+    private mutating func persist() {
+        guard let file else { return }
+        do {
+            let manager = FileManager.default
+            if pending.isEmpty {
+                if manager.fileExists(atPath: file.path) { try manager.removeItem(at: file) }
+            } else {
+                try manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                let data = try JSONEncoder().encode(pending.mapValues(\.receipt))
+                try data.write(to: file, options: [.atomic, .completeFileProtection])
+            }
+            storageError = ""
+        } catch {
+            storageError = "回执未能保存，重启后请先在电脑上核对结果。"
+        }
+    }
+
+    mutating func clear() {
+        pending.removeAll()
+        running.removeAll()
+        persist()
+    }
+
+    func operation(_ host: String) -> RemoteCreation? { pending[host] }
+    func busy(_ host: String) -> Bool { running.contains(host) }
+
+    mutating func begin(_ operation: RemoteCreation) -> Bool {
+        guard !operation.host.isEmpty, pending[operation.host] == nil else { return false }
+        pending[operation.host] = operation
+        running.insert(operation.host)
+        persist()
+        return true
+    }
+
+    mutating func check(_ host: String) -> RemoteCreation? {
+        guard let operation = pending[host], running.insert(host).inserted else { return nil }
+        return operation
+    }
+
+    @discardableResult mutating func finish(_ operation: RemoteCreation, resolved: Bool) -> Bool {
+        let host = operation.host
+        guard pending[host]?.requestID == operation.requestID, running.remove(host) != nil else { return false }
+        if resolved { pending[host] = nil }
+        persist()
+        return true
+    }
+
+    mutating func forget(_ host: String) {
+        pending[host] = nil
+        running.remove(host)
+        persist()
+    }
+}
+
+
+// An older page can overlap both the bootstrap snapshot and the previous page.
+// Keep the newer copy and preserve the server's ordering.
+enum HaviPages {
+    static func additions(_ page: [JSON], after existing: [JSON], excluding known: Set<String> = []) -> [JSON] {
+        var ids = known
+        ids.formUnion(existing.lazy.map(\.id))
+        return page.filter { row in
+            let id = row.id
+            return id.isEmpty || ids.insert(id).inserted
+        }
+    }
+}

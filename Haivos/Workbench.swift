@@ -1,40 +1,45 @@
 import SwiftUI
 
-struct ConversationDesk: View {
-    let room: Room
-    var body: some View {
-        GlassList {
-            Section(room.title.or("当前会话")) {
-                entry("执行目标", "target", .slate) { Mission(path: room.desk + "/goal") }
-                entry("任务计划", "checklist", .graphite) { PlanList(path: room.desk + "/plans") }
-            }
-            Section("文件与版本") {
-                entry("浏览与搜索文件", "folder.fill", .graphite) { SourceTree(root: room.desk + "/files") }
-                entry("Git 变更", "arrow.triangle.branch", .positive) { GitChanges(root: room.desk + "/git") }
-                entry("分支对比", "arrow.left.arrow.right", .subtext) { BranchComparison(root: room.desk + "/git") }
-                entry("工作目录", "externaldrive", .subtext) {
-                    RemoteList(path: room.desk + "/workspace-directories") { data in
-                        Section("当前位置") { Text(data.cwd.string).textSelection(.enabled) }
-                        Section("目录权限") {
-                            ForEach(data.directories.items, id: \.path.string) { folder in
-                                VStack(alignment: .leading, spacing: 5) {
-                                    Text(folder.path.string).textSelection(.enabled)
-                                    Text(folder.exists.flag ? (folder.writable.flag ? "可读写" : "只读") : "不可用").font(
-                                        .caption
-                                    ).foregroundStyle(Color.subtext)
-                                }
-                            }
-                        }
-                    }.navigationTitle("工作目录")
-                }
-            }
-        }.navigationTitle("会话工作台").navigationBarTitleDisplayMode(.inline)
+enum ConversationAction: String, CaseIterable, Hashable {
+    case goal = "执行目标"
+    case plans = "任务计划"
+    case files = "项目文件"
+    case changes = "Git 变更"
+    case compare = "分支对比"
+    case directories = "工作目录"
+
+    var icon: String {
+        switch self {
+        case .goal: "target"
+        case .plans: "checklist"
+        case .files: "folder"
+        case .changes: "arrow.triangle.branch"
+        case .compare: "arrow.left.arrow.right"
+        case .directories: "externaldrive"
+        }
     }
-    func entry<Destination: View>(
-        _ title: String, _ symbol: String, _ color: Color, @ViewBuilder destination: () -> Destination
-    ) -> some View {
-        NavigationLink(destination: destination()) {
-            FeatureRow(title: title, icon: symbol, tint: color)
+
+    @MainActor @ViewBuilder func destination(_ room: Room) -> some View {
+        switch self {
+        case .goal: Mission(path: room.desk + "/goal")
+        case .plans: PlanList(path: room.desk + "/plans")
+        case .files: SourceTree(root: room.desk + "/files")
+        case .changes: GitChanges(root: room.desk + "/git")
+        case .compare: BranchComparison(root: room.desk + "/git")
+        case .directories:
+            RemoteList(path: room.desk + "/workspace-directories") { data in
+                Section("当前位置") { Text(data.cwd.string).textSelection(.enabled) }
+                Section("目录权限") {
+                    ForEach(data.directories.items, id: \.path.string) { folder in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(folder.path.string).textSelection(.enabled)
+                            Text(folder.exists.flag ? (folder.writable.flag ? "可读写" : "只读") : "不可用").font(
+                                .caption
+                            ).foregroundStyle(Color.subtext)
+                        }
+                    }
+                }
+            }.navigationTitle("工作目录")
         }
     }
 }
