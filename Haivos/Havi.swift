@@ -305,6 +305,7 @@ struct Inventory: View {
     @State private var hideScheduled = false
     @State private var compose = false
     @State private var next = ""
+    @State private var restoring: String?
     var body: some View {
         let search = ListSearch(query)
         func matches(_ row: JSON) -> Bool {
@@ -377,23 +378,23 @@ struct Inventory: View {
                         InventoryLabel(row: item, title: item.title.string, query: search.term)
                     }
                 case .archived:
-                    HStack {
-                        Text(item.title.string)
-                        Spacer()
-                        Button("恢复") {
-                            Task {
-                                do {
-                                    try await session.api.call(
-                                        "/havi/conversations/" + item.id.escaped + "/actions",
-                                        ["action": "restore", "expected_version": item.version.number])
-                                    await load()
-                                } catch { self.error = error.localizedDescription }
-                            }
+                    HStack(spacing: 12) {
+                        SearchMatchText(text: item.title.string.or("未命名话题"), query: search.term)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        Button { restore(item) } label: {
+                            ZStack {
+                                Text("恢复").opacity(restoring == item.id ? 0 : 1)
+                                if restoring == item.id { ProgressView().controlSize(.small) }
+                            }.frame(minWidth: 44, minHeight: 44)
                         }
+                        .buttonStyle(GlassPress())
+                        .accessibilityLabel(restoring == item.id ? "正在恢复" : "恢复话题")
+                        .disabled(restoring != nil || loading)
                     }
                 }
             }
-            if !next.isEmpty { Button("查看更多") { Task { await load(next) } }.glassButton().disabled(loading) }
+            if !next.isEmpty { Button("查看更多") { Task { await load(next) } }.glassButton().disabled(loading || restoring != nil) }
             if !loading && error.isEmpty && mode == .activity && (filter != 0 || hideScheduled || !search.term.isEmpty)
                 && visibleEntries.isEmpty && tasks.isEmpty && requests.isEmpty {
                 Button("没有匹配的活动，清除筛选") {
@@ -439,7 +440,24 @@ struct Inventory: View {
             .task { await load() }
     }
 
+    private func restore(_ item: JSON) {
+        guard restoring == nil, !loading else { return }
+        restoring = item.id
+        Task {
+            defer { restoring = nil }
+            do {
+                try await session.api.call(
+                    "/havi/conversations/" + item.id.escaped + "/actions",
+                    ["action": "restore", "expected_version": item.version.number])
+                // Keep the current page and scroll position after a successful restore.
+                entries.removeAll { $0.id == item.id }
+                error = ""
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
     func load(_ cursor: String = "") async {
+        guard restoring == nil else { return }
         generation += 1
         let ticket = generation
         loading = true
@@ -491,6 +509,7 @@ struct InventoryLabel: View {
     var body: some View {
         let status = row.status.string
         let tint = StatusPill(status: status).tint
+        let date = row.shortDate
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol).font(.system(size: 20)).foregroundStyle(tint)
                 .frame(width: 24, height: 24).accessibilityHidden(true)
@@ -503,7 +522,7 @@ struct InventoryLabel: View {
                 layout {
                     Text(statusName(status)).foregroundStyle(tint)
                     if !stacked { Spacer() }
-                    if !row.shortDate.isEmpty { Text(row.shortDate).foregroundStyle(Color.quiet) }
+                    if !date.isEmpty { Text(date).foregroundStyle(Color.quiet) }
                 }.font(.caption)
             }
         }.padding(.vertical, 4).accessibilityElement(children: .combine)
