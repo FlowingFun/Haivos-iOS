@@ -197,12 +197,12 @@ struct MainTabs: View {
     private var topBar: some View {
         HStack {
             Button { reveal(true) } label: { MenuGlyph() }
-                .glassPanel(22, interactive: true, clear: true).accessibilityLabel("打开侧栏")
+                .accessibilityLabel("打开侧栏")
             Spacer()
             Button { visit(.preferences) } label: {
                 AccountAvatar(size: 28).frame(width: 44, height: 44).contentShape(Circle())
-            }.glassPanel(22, interactive: true, clear: true).accessibilityLabel("设置")
-        }.buttonStyle(IconPress()).padding(.horizontal, 16).padding(.vertical, 6)
+            }.accessibilityLabel("设置")
+        }.buttonStyle(SidebarGlass()).padding(.horizontal, 16).padding(.vertical, 6)
     }
 
     private var sidebarPanel: some View {
@@ -242,7 +242,7 @@ struct MainTabs: View {
                 .frame(height: 80).allowsHitTesting(false)
         }
         .ignoresSafeArea(.container, edges: .bottom)
-        // GlassTile owns each lens. An outer glass container can composite
+        // Each button owns its lens. An outer glass container can composite
         // the whole footer above the glyphs when the drawer fades in.
         .overlay(alignment: .bottom) { sidebarActions }
     }
@@ -322,7 +322,7 @@ struct MainTabs: View {
                     Text("新建").font(.body.weight(.medium)).lineLimit(1)
                 }.padding(.horizontal, 16).frame(minWidth: 100, minHeight: 45)
                     .contentShape(Capsule())
-            }.buttonStyle(GlassTile(radius: 100, prominent: true))
+            }.buttonStyle(SidebarGlass(prominent: true))
                 .accessibilityLabel("新建聊天")
             Spacer(minLength: 0)
             HStack(spacing: 10) {
@@ -333,7 +333,7 @@ struct MainTabs: View {
                     SidebarSettingsIcon().stroke(style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                         .frame(width: 22, height: 22).frame(width: 45, height: 45).contentShape(Circle())
                 }.accessibilityLabel("设置")
-            }.font(.system(size: 20, weight: .medium)).buttonStyle(GlassTile(radius: 22.5, clear: false))
+            }.font(.system(size: 20, weight: .medium)).buttonStyle(SidebarGlass())
         }.padding(.horizontal, typeSize.isAccessibilitySize ? 20 : 33)
     }
 

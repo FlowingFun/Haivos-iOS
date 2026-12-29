@@ -265,8 +265,34 @@ struct GlassTile: ButtonStyle {
     }
 }
 
-// The composer is already a lens. Compress the glyph and its single disk
-// together on press, keeping the outer 44 pt target stationary.
+// Floating controls sit over the scrolling list or the home canvas. Keep
+// the native lens on the label, with no painted fill or clipped highlights.
+struct SidebarGlass: ButtonStyle {
+    var prominent = false
+    @AppStorage("accent") private var accent = "默认"
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let label = configuration.label
+            .foregroundStyle(prominent ? Palette.foreground(accent) : Color.ink)
+            .contentShape(Capsule())
+        if #available(iOS 26.0, *), !solid, contrast != .increased {
+            if prominent {
+                label.glassEffect(.regular.tint(Palette.fill(accent)).interactive(!reduced), in: Capsule())
+            } else {
+                label.glassEffect(.regular.interactive(!reduced), in: Capsule())
+            }
+        } else {
+            label.glassPanel(100, pressed: configuration.isPressed, dye: prominent ? Palette.fill(accent) : nil)
+                .opacity(configuration.isPressed ? 0.76 : 1)
+        }
+    }
+}
+
+// The composer owns the glass. A single flat disk keeps the trailing
+// action legible without another refractive edge or shadow inside it.
 private struct ComposerActionStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduced
 
@@ -286,7 +312,7 @@ struct StopButton: View {
         Button { model.stop() } label: {
             RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .fill(Color.paper).frame(width: 14, height: 14)
-                .frame(width: 36, height: 36).glassPanel(18, interactive: true, dye: Color.ink)
+                .frame(width: 36, height: 36).background(Color.ink, in: Circle())
         }.buttonStyle(ComposerActionStyle()).accessibilityLabel("停止执行")
             .disabled(model.sending || model.run.isEmpty)
     }
@@ -302,8 +328,7 @@ struct SendButton: View {
             Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold))
                 .foregroundStyle(enabled ? Palette.foreground(accent) : Color.quiet)
                 .frame(width: 36, height: 36)
-                .glassPanel(18, interactive: enabled, tint: enabled ? .clear : Color.ink.opacity(0.10),
-                            dye: enabled ? Palette.fill(accent) : nil)
+                .background(enabled ? Palette.fill(accent) : Color.ink.opacity(0.10), in: Circle())
         }.buttonStyle(ComposerActionStyle())
             .accessibilityLabel("发送")
             .keyboardShortcut(.return, modifiers: .command)
