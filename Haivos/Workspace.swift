@@ -25,12 +25,10 @@ struct MainTabs: View {
     @State private var error = ""
     @State private var loading = true
     @ScaledMetric(relativeTo: .body) private var greetingSize: CGFloat = 20
-    @ScaledMetric(relativeTo: .body) private var rowSize: CGFloat = 16
     @Environment(\.dynamicTypeSize) private var typeSize
     private enum Place: Hashable { case search, preferences }
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var sidebar = SidebarPresentation()
-    @State private var expandedRecent = false
     @State private var place: Place?
     @State private var target: Room?
     @State private var compose = ChatModel(room: Room(channel: .cloud), initial: "")
@@ -92,9 +90,7 @@ struct MainTabs: View {
             }
             #if DEBUG
                 .task {
-                    if ["homeOpen", "homeOpenDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
-                        expandedRecent = true
-                    } else if ["sidebar", "sidebarDark", "sidebarLarge", "sidebarAccent", "sidebarAccentDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                    if ["sidebar", "sidebarDark", "sidebarLarge", "sidebarAccent", "sidebarAccentDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         sidebar.open = true
                     } else if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("flow") {
                         do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
@@ -163,7 +159,7 @@ struct MainTabs: View {
                         if !error.isEmpty { Notice(error) }
                     }
                     .animation(reduced ? nil : .easeOut(duration: 0.16), value: showWelcome)
-                    .frame(maxWidth: 480).padding(.horizontal, 32)
+                    .frame(maxWidth: 480).padding(.horizontal, 24)
                         .frame(maxWidth: .infinity, minHeight: proxy.size.height)
                 }.scrollDismissesKeyboard(.interactively)
                     .refreshable { await load() }
@@ -191,42 +187,11 @@ struct MainTabs: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             if !index.latest.isEmpty {
-                Divider().padding(.top, 30).padding(.bottom, 24)
-                recentRows
-            }
-        }.font(.system(size: rowSize)).foregroundStyle(.primary)
-    }
-
-    private var recentRows: some View {
-        let items = index.latest
-        return VStack(spacing: 0) {
-            ForEach(items.prefix(expandedRecent ? 4 : 3)) { item in
-                Button {
+                RecentStack(items: index.latest, project: projectName) { item in
                     target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
-                } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: projectName(item).isEmpty ? "bubble.left" : "folder")
-                            .font(.callout).foregroundStyle(.secondary).frame(width: 18)
-                        Text(item.title.string.or("新会话")).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                            .multilineTextAlignment(.leading)
-                        Spacer(minLength: 0)
-                        if item.run_active.flag {
-                            ProgressView().controlSize(.small).accessibilityLabel("执行中")
-                        }
-                    }.frame(minHeight: 48).contentShape(Rectangle())
-                }.contextMenu { PinRoomButton(id: item.id) }
-                    .transition(reduced ? .identity : .opacity.combined(with: .offset(y: -6)))
+                }.padding(.top, 32)
             }
-            if items.count > 3 {
-                Button {
-                    withAnimation(reduced ? nil : .easeInOut(duration: 0.22)) { expandedRecent.toggle() }
-                } label: {
-                    Image(systemName: "chevron.down").font(.caption.weight(.medium))
-                        .rotationEffect(.degrees(expandedRecent ? 180 : 0))
-                        .foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle())
-                }.accessibilityLabel(expandedRecent ? "收起最近会话" : "展开最近会话")
-            }
-        }.buttonStyle(GlassPress(radius: 12))
+        }.foregroundStyle(.primary)
     }
 
     private var topBar: some View {
@@ -288,30 +253,41 @@ struct MainTabs: View {
 
     private func historyRow(_ item: JSON) -> some View {
         let pinned = session.pins.ids.contains(item.id)
-        return Button {
-            sidebar.open = false
-            target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
-        } label: {
-            HStack(spacing: 8) {
+        let running = item.run_active.flag
+        // Only the title owns the action. Keep spacing, alignment and status
+        // outside the button so the trailing gutter remains a drag surface.
+        return HStack(spacing: 8) {
+            Button {
+                sidebar.open = false
+                target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
+            } label: {
                 Text(item.title.string.or("新会话"))
+                    .font(.system(size: historySize)).tracking(0.1)
                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                if pinned {
-                    Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary)
-                        .accessibilityLabel("已置顶")
-                }
-                if item.run_active.flag {
-                    ProgressView().controlSize(.small).accessibilityLabel("执行中")
-                }
-            }.font(.system(size: historySize)).tracking(0.1)
-                .frame(minHeight: max(47.5, historySize * 1.5)).contentShape(Rectangle())
-        }.contextMenu {
-            PinRoomButton(id: item.id)
-            Button("复制标题", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.title.string }
+                    .multilineTextAlignment(.leading)
+                    .contentShape(.interaction, Rectangle())
+            }
+            .buttonStyle(.plain)
+            #if DEBUG
+            .modifier(SidebarTitleCheck(id: item.id))
+            #endif
+            .accessibilityValue(pinned ? (running ? "已置顶，执行中" : "已置顶") : (running ? "执行中" : ""))
+            .contextMenu {
+                PinRoomButton(id: item.id)
+                Button("复制标题", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.title.string }
+            }
+            .accessibilityAction(named: pinned ? "取消置顶" : "置顶会话") {
+                session.togglePin(item.id)
+            }
+            Spacer(minLength: 0)
+            if pinned {
+                Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            if running {
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+            }
         }
-        .accessibilityAction(named: pinned ? "取消置顶" : "置顶会话") {
-            session.togglePin(item.id)
-        }
+        .frame(minHeight: max(47.5, historySize * 1.5))
     }
 
     private func sidebarLink(_ title: String, tab: Int) -> some View {
@@ -334,8 +310,9 @@ struct MainTabs: View {
                     }
                 }.frame(width: 28).accessibilityHidden(true)
                 Text(title).font(.system(size: linkSize, weight: .medium))
-            }.frame(maxWidth: .infinity, minHeight: 55.5, alignment: .leading).contentShape(Rectangle())
+            }.contentShape(Rectangle())
         }
+        .frame(maxWidth: .infinity, minHeight: 55.5, alignment: .leading)
     }
 
     private var sidebarActions: some View {
@@ -421,6 +398,116 @@ struct MainTabs: View {
             projects = items
             error = ""
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+    }
+}
+
+// Use real conversation metadata. The rear plate is decorative, so a
+// collapsed stack doesn't build views or hit targets for hidden cards.
+private struct RecentStack: View {
+    let items: ArraySlice<JSON>
+    let project: (JSON) -> String
+    let open: (JSON) -> Void
+    @State private var expanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var scheme
+    @ScaledMetric(relativeTo: .subheadline) private var textSize: CGFloat = 15
+    private var stacked: Bool { items.count > 1 && !expanded }
+    private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ForEach(items.prefix(stacked ? 1 : items.count)) { item in
+                Button {
+                    if stacked { setExpanded(true) } else { open(item) }
+                } label: {
+                    card(item)
+                }
+                .buttonStyle(RecentPress())
+                .contextMenu { PinRoomButton(id: item.id) }
+                .accessibilityHint(stacked ? "展开最近会话" : "打开会话")
+                .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+            }
+            if expanded && items.count > 1 {
+                Button { setExpanded(false) } label: {
+                    Image(systemName: "chevron.down").font(.callout.weight(.medium))
+                        .foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Circle())
+                }.buttonStyle(IconPress()).accessibilityLabel("收起最近会话")
+            }
+        }
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12, coordinateSpace: .global).onEnded { value in
+                let delta = value.translation
+                guard items.count > 1, abs(delta.height) > max(32, abs(delta.width) * 1.5) else { return }
+                if stacked && delta.height < 0 { setExpanded(true) }
+                else if expanded && delta.height > 0 && !typeSize.isAccessibilitySize { setExpanded(false) }
+            }
+        )
+        #if DEBUG
+        .onAppear {
+            if ["homeOpen", "homeOpenDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                expanded = true
+            }
+        }
+        #endif
+    }
+
+    private func setExpanded(_ value: Bool) {
+        withAnimation(reduced ? nil : .spring(response: 0.34, dampingFraction: 0.92)) { expanded = value }
+    }
+
+    private var plate: some View {
+        shape.fill(Color.sheetSurface)
+            .overlay { shape.strokeBorder(Color.primary.opacity(scheme == .dark ? 0.15 : 0.085), lineWidth: 0.5) }
+    }
+
+    private func card(_ item: JSON) -> some View {
+        let name = project(item)
+        let tint = name.isEmpty ? Color.slate : Color.adaptive(0x2479c9, 0x69bbff)
+        let running = item.run_active.flag
+        return HStack(spacing: 12) {
+            Image(systemName: name.isEmpty ? "bubble.left" : "folder.fill")
+                .symbolRenderingMode(.hierarchical).font(.system(size: 21, weight: .medium))
+                .foregroundStyle(tint).frame(width: 44, height: 44)
+                .background(tint.opacity(0.10), in: Circle()).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.title.string.or("新会话")).fontWeight(.medium)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                HStack(spacing: 6) {
+                    Text(name.isEmpty ? item.shortDate.or("最近会话") : name).lineLimit(1)
+                    if running {
+                        Circle().fill(Color.positive).frame(width: 5, height: 5)
+                        Text("执行中").lineLimit(1).layoutPriority(1)
+                    }
+                }.foregroundStyle(.secondary)
+            }.font(.system(size: textSize)).multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            Image(systemName: stacked ? "chevron.up" : "chevron.forward")
+                .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                .accessibilityHidden(true).padding(.trailing, 6)
+        }
+        .padding(12).contentShape(shape)
+        .background {
+            ZStack {
+                if stacked {
+                    plate.scaleEffect(0.96, anchor: .bottom).offset(y: 13)
+                }
+                plate
+            }.shadow(color: .black.opacity(scheme == .dark ? 0.14 : 0.05), radius: 8, y: 3)
+        }
+        .padding(.bottom, stacked ? 13 : 0)
+    }
+}
+
+private struct RecentPress: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduced ? 0.95 : 1)
+            .opacity(configuration.isPressed && reduced ? 0.72 : 1)
+            .animation(reduced ? nil : .snappy(duration: configuration.isPressed ? 0.1 : 0.23),
+                       value: configuration.isPressed)
     }
 }
 

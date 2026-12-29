@@ -1,5 +1,26 @@
 #if DEBUG
 import UIKit
+import SwiftUI
+
+// Read the button itself, before the row's spacer and minimum height. The
+// gallery fixture's first title is eight CJK characters at 17 pt.
+struct SidebarTitleCheck: ViewModifier {
+    let id: String
+    private static let measuring = ProcessInfo.processInfo.environment["GALLERY"] == "sidebar"
+
+    func body(content: Content) -> some View {
+        if Self.measuring && id == "1" {
+            content.onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                guard size.width > 0 && size.height > 0 else { return }
+                let result = "\(size.width) \(size.height)\n"
+                try? result.write(to: URL.documentsDirectory.appendingPathComponent("sidebar-title.txt"),
+                                  atomically: true, encoding: .utf8)
+            }
+        } else {
+            content
+        }
+    }
+}
 
 // Main-run-loop delivery gaps are not GPU presentation times. Collect the
 // samples in memory without simctl recording, and write only after settling.

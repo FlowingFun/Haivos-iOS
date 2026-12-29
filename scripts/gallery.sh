@@ -21,8 +21,8 @@ if [[ "${1:-}" = --settings ]]; then
 elif [[ "${1:-}" = --pages ]]; then
     pages=(havi haviLarge haviReduced haviDark haviActivity haviActivityLarge haviActivityDark tools toolsLarge toolsSearch toolsDark devices computer computerOpen computerLarge computerLoading computerDark activity activityOpen activityOpenDark)
 elif [[ "${1:-}" = --sidebar ]]; then
-    pages=(sidebarProbe home sidebar sidebarAccent sidebarMotion sidebarMotionSlow tools homeKeyboard sidebarLarge toolsLarge toolsSearch
-           login profile haviChat computer sendAccent preferences reading directory richReply homeLoadingDark dark sidebarDark sidebarAccentDark toolsDark composeDark loginDark computerDark)
+    pages=(sidebarProbe home homeOpen homeLarge sidebar sidebarAccent sidebarMotion sidebarMotionSlow tools homeKeyboard sidebarLarge toolsLarge toolsSearch
+           login profile haviChat computer sendAccent preferences reading directory richReply homeLoadingDark dark homeOpenDark sidebarDark sidebarAccentDark toolsDark composeDark loginDark computerDark)
 elif [[ "${1:-}" = --chat ]]; then
     pages=(flowStart flowStream flowDone streamPreview richReply richReplyLarge historyStart historyAdded activityOpen send stopping dark richReplyDark activityOpenDark sendDark)
 elif [[ "${1:-}" = --layout ]]; then
@@ -46,7 +46,7 @@ for page in "${pages[@]}"; do
     fi
     echo "Rendering $page"
     ready="$container/Documents/ready-$page"
-    rm -f "$ready" "$container/Documents/sidebar-frames.csv"
+    rm -f "$ready" "$container/Documents/sidebar-frames.csv" "$container/Documents/sidebar-title.txt"
     accent=默认
     case "$page" in
         sendAccent|sidebarAccent) accent=松石青 ;;
@@ -68,6 +68,10 @@ for page in "${pages[@]}"; do
     done
     test -f "$ready" || exit 1
     xcrun simctl io "$device" screenshot "build/screens/$page.png"
+    if [[ "$page" = sidebar ]]; then
+        cp "$container/Documents/sidebar-title.txt" build/screens/
+        awk '{print "Sidebar title button (pt):", $1, $2; ok=($1 >= 120 && $1 <= 156 && $2 >= 16 && $2 < 35)} END {exit !ok}' build/screens/sidebar-title.txt
+    fi
     if [[ "$page" = sidebarMotion* || ( "$page" = havi && "${1:-}" != --essentials ) ]]; then
         movie=build/screens/havi-motion.mp4
         if [[ "$page" = sidebarMotion* ]]; then
