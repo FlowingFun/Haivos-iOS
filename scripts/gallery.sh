@@ -9,7 +9,7 @@ print(next((d for d in phones if d["name"]=="iPhone 16"),phones[0])["udid"])')
 defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
 xcrun simctl boot "$device" || true
 xcodebuild -quiet -project Haivos.xcodeproj -scheme Haivos -configuration Debug \
-  -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/DerivedData build
+  -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/DerivedData COMPILER_INDEX_STORE_ENABLE=NO build
 xcrun simctl bootstatus "$device" -b
 xcrun simctl status_bar "$device" override --time "9:41" --batteryLevel 100 || true
 xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimulator/Haivos.app
@@ -68,25 +68,47 @@ for page in "${pages[@]}"; do
         fi
         xcrun simctl io "$device" recordVideo --codec=h264 "$movie" >build/movie.log 2>&1 &
         video=$!
-        sleep 4
+        # simctl can spend longer than the whole gesture sequence connecting
+        # to the display. Wait for the recorder instead of racing its startup.
+        for attempt in {1..90}; do
+            if grep -q "Recording started" build/movie.log; then break; fi
+            if ! kill -0 "$video" 2>/dev/null; then break; fi
+            sleep 1
+        done
+        if ! grep -q "Recording started" build/movie.log; then
+            kill -TERM "$video" 2>/dev/null || true
+            wait "$video" || true
+            cat build/movie.log
+            exit 1
+        fi
+        sleep 1
         touch "$container/Documents/motion-start"
         if [[ "$page" = sidebarMotion* ]]; then
-            for n in {1..60}; do
+            for n in {1..120}; do
                 if test -f "$container/Documents/sidebar-done"; then break; fi
                 sleep 1
             done
         else
             sleep 15
         fi
+        # SIGINT flushes the H.264 stream. SIGTERM before the temporary file
+        # is finalized leaves a zero-byte MP4 on busy simulator hosts.
+        sleep 1
         kill -INT "$video" || true
-        for attempt in {1..30}; do
+        for attempt in {1..120}; do
             if ! kill -0 "$video" 2>/dev/null; then break; fi
             sleep 1
         done
-        kill -TERM "$video" 2>/dev/null || true
+        if kill -0 "$video" 2>/dev/null; then
+            kill -TERM "$video" 2>/dev/null || true
+            wait "$video" || true
+            cat build/movie.log
+            exit 1
+        fi
         wait "$video" || cat build/movie.log
+        test -s "$movie" || { cat build/movie.log; exit 1; }
         if [[ "$page" = sidebarMotion* ]]; then
-            test -s "$movie" && test -f "$container/Documents/sidebar-done" || { cat build/movie.log; exit 1; }
+            test -f "$container/Documents/sidebar-done" || { cat build/movie.log; exit 1; }
         fi
     fi
 done
