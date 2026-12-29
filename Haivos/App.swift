@@ -190,7 +190,7 @@ struct WorkspaceTabs<Root: View>: View {
     var body: some View {
         TabView(selection: $selected) {
             NavigationStack { home }
-                .tabItem { Label("首页", systemImage: "house") }.tag(0)
+                .tabItem { Label("首页", image: "HomeMark") }.tag(0)
             NavigationStack { HaviHub() }
                 .tabItem {
                     Label {

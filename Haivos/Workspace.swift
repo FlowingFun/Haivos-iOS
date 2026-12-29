@@ -295,8 +295,8 @@ struct MainTabs: View {
                 Group {
                     switch tab {
                     case 0:
-                        SidebarHomeIcon().stroke(style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
-                            .frame(width: 22, height: 22)
+                        Image("HomeMark").renderingMode(.template).resizable().scaledToFit()
+                            .frame(width: 24, height: 24)
                     case 1:
                         Image("HaviMark").renderingMode(.original).resizable().scaledToFit()
                             .frame(width: 28, height: 28)
@@ -506,28 +506,6 @@ private struct RecentPress: ButtonStyle {
             .opacity(configuration.isPressed && reduced ? 0.72 : 1)
             .animation(reduced ? nil : .snappy(duration: configuration.isPressed ? 0.1 : 0.23),
                        value: configuration.isPressed)
-    }
-}
-
-private struct SidebarHomeIcon: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: 1, y: 10))
-        path.addQuadCurve(to: CGPoint(x: 2.5, y: 7), control: CGPoint(x: 1, y: 8))
-        path.addLine(to: CGPoint(x: 9, y: 1.9))
-        path.addQuadCurve(to: CGPoint(x: 13, y: 1.9), control: CGPoint(x: 11, y: 0.4))
-        path.addLine(to: CGPoint(x: 19.5, y: 7))
-        path.addQuadCurve(to: CGPoint(x: 21, y: 10), control: CGPoint(x: 21, y: 8))
-        path.addLine(to: CGPoint(x: 21, y: 18.5))
-        path.addQuadCurve(to: CGPoint(x: 19, y: 20.5), control: CGPoint(x: 21, y: 20.5))
-        path.addLine(to: CGPoint(x: 14.5, y: 20.5))
-        path.addLine(to: CGPoint(x: 14.5, y: 16.5))
-        path.addCurve(to: CGPoint(x: 7.5, y: 16.5), control1: CGPoint(x: 14.5, y: 12), control2: CGPoint(x: 7.5, y: 12))
-        path.addLine(to: CGPoint(x: 7.5, y: 20.5))
-        path.addLine(to: CGPoint(x: 3, y: 20.5))
-        path.addQuadCurve(to: CGPoint(x: 1, y: 18.5), control: CGPoint(x: 1, y: 20.5))
-        path.closeSubpath()
-        return path.applying(CGAffineTransform(scaleX: rect.width / 22, y: rect.height / 22))
     }
 }
 
