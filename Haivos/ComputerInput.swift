@@ -6,10 +6,12 @@ struct ComputerInput: View {
     @Environment(Session.self) private var session
     @Environment(\.scenePhase) private var phase
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Bindable var model: ChatModel
     let projects: [JSON]
     let names: [String: String]
     let loadingProjects: Bool
+    let composing: Bool
     var typing: FocusState<Bool>.Binding
     @Binding var checking: Bool
     let send: (RemoteCreation) -> Void
@@ -26,7 +28,7 @@ struct ComputerInput: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !validProject && !loadingProjects {
+            if composing && !validProject && !loadingProjects {
                 Notice("项目不可用，请重新选择。").padding(.horizontal, 20)
             } else if validProject && !error.isEmpty {
                 let layout = size.isAccessibilitySize
@@ -34,42 +36,38 @@ struct ComputerInput: View {
                     : AnyLayout(HStackLayout(spacing: 8))
                 layout {
                     Notice(error)
-                    if !project.isEmpty {
+                    if composing && !project.isEmpty {
                         Button("刷新分支") { retry += 1 }.fixedSize().frame(minHeight: 44)
                     }
                 }.padding(.horizontal, 20)
             }
             if !model.warning.isEmpty { Notice(model.warning).padding(.horizontal, 20) }
-            if !validProject && loadingProjects {
-                ProgressView("正在读取项目").controlSize(.small).frame(minHeight: 44)
-            } else if !projects.isEmpty || !project.isEmpty {
-                destinations
-                    .padding(.horizontal, 20).frame(maxWidth: 760)
-                    .buttonStyle(.plain)
+            if composing {
+                if !validProject && loadingProjects {
+                    ProgressView("正在读取项目").controlSize(.small).frame(minHeight: 44)
+                } else if !projects.isEmpty || !project.isEmpty {
+                    destinations
+                        .padding(.horizontal, 20).frame(maxWidth: 760)
+                        .buttonStyle(.plain)
+                        .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
+                }
             }
-            Composer(model: model, typing: typing, options: $options) { prepare() }
-                .disabled(!validProject)
+            Composer(model: model, typing: typing, options: $options,
+                     keepExpanded: composing, submissionAllowed: validProject) { prepare() }
         }
+        .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: composing)
         .disabled(checking)
         .appSheet(isPresented: $options, onDismiss: { model.save() }) { ModelOptions(model: model) }
         .onAppear { visible = true }
-        #if DEBUG
-        .task {
-            guard ProcessInfo.processInfo.environment["GALLERY"] == "computerDraft" else { return }
-            do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
-            typing.wrappedValue = true
-            Gallery.settled = true
-        }
-        #endif
         .onDisappear { visible = false }
         .task(id: model.draft.text) {
             do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
             if model.room.id.isEmpty { model.save() }
         }
-        .task(id: BranchKey(host: host, project: project, available: validProject, retry: retry)) {
+        .task(id: BranchKey(host: host, project: project, available: composing && validProject, retry: retry)) {
             branches = nil
             error = ""
-            guard validProject, !project.isEmpty else { return }
+            guard composing, validProject, !project.isEmpty else { return }
             let id = project
             do {
                 let values = try await ComputerBranches.read(session.api, host: host, project: id)

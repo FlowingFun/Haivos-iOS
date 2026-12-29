@@ -18,7 +18,7 @@
             switch page {
             case "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
                 DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"]))
-            case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft": Tools()
+            case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed": Tools()
             case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
             case "profile", "reading", "memories", "memoriesDark", "haviMemories": Preferences()
             case "haviChat": HaviHub()
@@ -55,7 +55,7 @@
                             quote: .constant(""))
                     case "profile": PushedPreview(page: page) { ProfilePage() }
                     case "reading": PushedPreview(page: page) { ReadingSettings() }
-                    case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft":
+                    case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed":
                         PushedPreview(page: page) { Devices() }
                     case "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
                         PushedPreview(page: page) {
@@ -132,7 +132,7 @@
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.
                     if ["home", "homeLarge", "homeOpen", "dark", "homeOpenDark"].contains(page)
-                        || ["computer", "computerDark", "computerOpen", "computerOpenDark", "computerLarge", "computerDraft", "computerLoading"].contains(page)
+                        || ["computer", "computerDark", "computerOpen", "computerOpenDark", "computerLarge", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed", "computerLoading"].contains(page)
                         || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {

@@ -21,11 +21,11 @@ if [[ "${1:-}" = --settings ]]; then
 elif [[ "${1:-}" = --review ]]; then
     # Keep related states on the same simulator and switch appearance only once.
     # Let the simulator present any first-use keyboard tips before editing a draft.
-    pages=(computerLoading computer computerOpen computerLarge loginKeyboard computerDraft
+    pages=(computerLoading computer computerOpen computerLarge loginKeyboard computerFocus computerDraft computerDismissed
            search send stopExpanded compactDraft activityOpenDiff
            havi haviActivity haviActivityLarge tools toolsSearch projects library schedule extensions modelsOpen
            preferencesColors preferencesLarge register registerKeyboard
-           computerDark computerOpenDark toolsDark preferencesColorsDark richReplyDark sendDark)
+           computerDark computerOpenDark computerDraftDark toolsDark preferencesColorsDark richReplyDark sendDark)
 elif [[ "${1:-}" = --pages ]]; then
     pages=(home homeOpen devices computer computerOpen computerDraft computerLarge computerLoading computerEmpty computerNoHost computerSearch
            activity activityOpen activityOpenDiff activityEmpty activityLarge activityApproval computerPair

@@ -380,6 +380,8 @@ struct DeviceSpace: View {
     @State private var submitted: ChatModel?
     @State private var checking = false
     @FocusState private var typing: Bool
+    // A menu or sheet can take keyboard focus without ending the new task.
+    @State private var composing = false
     private var busy: Bool { pending != nil || checking }
     @State private var loadingRooms = true
     @State private var loadingProjects = true
@@ -442,6 +444,9 @@ struct DeviceSpace: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { GlassCanvas(context: .reading) }
         .overlay { if waiting { ListPlaceholder() } }
+        .allowsHitTesting(!composing)
+        .accessibilityHidden(composing)
+        .overlay { composerBackdrop }
         .navigationTitle(device.name.string)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
@@ -485,6 +490,9 @@ struct DeviceSpace: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) { creationFooter }
+            .onChange(of: typing) {
+                if typing && pending == nil { composing = true }
+            }
             .onAppear {
                 visible = true
                 if compose == nil { compose = newDraft() }
@@ -492,6 +500,7 @@ struct DeviceSpace: View {
             .onDisappear {
                 visible = false
                 typing = false
+                composing = false
                 compose?.save()
             }
             .onChange(of: phase) { if phase == .background { compose?.save() } }
@@ -509,6 +518,35 @@ struct DeviceSpace: View {
                 Button("新建") { createProject() }.disabled(name.trimmed.isEmpty || busy)
                 Button("取消", role: .cancel) {}
             }
+    }
+
+    private func dismissComposer() {
+        guard !checking else { return }
+        typing = false
+        composing = false
+        compose?.save()
+    }
+
+    private var composerBackdrop: some View {
+        ZStack {
+            if composing {
+                Rectangle().fill(.regularMaterial)
+                    .contentShape(Rectangle())
+                    .onTapGesture { dismissComposer() }
+                    .gesture(DragGesture(minimumDistance: 16).onEnded { value in
+                        let delta = value.translation
+                        if delta.height > 32 && delta.height > abs(delta.width) { dismissComposer() }
+                    })
+                    .accessibilityElement()
+                    .accessibilityLabel("收起新任务输入框")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { dismissComposer() }
+                    .accessibilityAction(.escape) { dismissComposer() }
+                    .transition(.opacity)
+            }
+        }
+        .allowsHitTesting(composing)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: composing)
     }
 
     private var creationFooter: some View {
@@ -535,9 +573,11 @@ struct DeviceSpace: View {
                 }
             } else if let compose {
                 ComputerInput(model: compose, projects: directory.projects, names: directory.projectNames,
-                              loadingProjects: loadingProjects, typing: $typing, checking: $checking) { operation in
+                              loadingProjects: loadingProjects, composing: composing,
+                              typing: $typing, checking: $checking) { operation in
                     guard session.deviceWrites.begin(operation) else { return }
                     typing = false
+                    composing = false
                     compose.draft.createID = operation.requestID
                     compose.save()
                     Task { await execute(operation, recover: false) }
@@ -655,7 +695,19 @@ struct DeviceSpace: View {
         #if DEBUG
             let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
             if ["computerOpen", "computerOpenDark", "computerLarge"].contains(scene) { expanded.insert("p") }
-            if scene.hasPrefix("computer"), scene != "computerDraft" { Gallery.settled = true }
+            if ["computerFocus", "computerDraft", "computerDraftDark", "computerDismissed"].contains(scene) {
+                do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
+                typing = true
+                for _ in 0..<40 {
+                    if composing { break }
+                    do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                }
+                if scene == "computerDismissed" {
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                    dismissComposer()
+                }
+            }
+            if scene.hasPrefix("computer") { Gallery.settled = true }
         #endif
     }
 
@@ -691,10 +743,10 @@ struct DeviceSpace: View {
         model.writable = true
         #if DEBUG
         let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
-        if ["computerOpen", "computerLarge", "computerOpenDark", "computerDraft"].contains(scene) {
+        if ["computerOpen", "computerLarge", "computerOpenDark", "computerDraft", "computerDraftDark", "computerDismissed"].contains(scene) {
             model.draft.computerProject = "p"
         }
-        if scene == "computerDraft" {
+        if ["computerDraft", "computerDraftDark", "computerDismissed"].contains(scene) {
             model.draft.text = "检查离线草稿的恢复逻辑"
             model.draft.computerBranch = "feature/drafts"
         }

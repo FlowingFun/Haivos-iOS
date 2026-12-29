@@ -877,6 +877,8 @@ struct Composer: View {
     @Bindable var model: ChatModel
     var typing: FocusState<Bool>.Binding
     @Binding var options: Bool
+    var keepExpanded = false
+    var submissionAllowed = true
     let send: () -> Void
     @State private var photos = [PhotosPickerItem]()
     @State private var picking = false
@@ -910,6 +912,7 @@ struct Composer: View {
     }
     private var compact: Bool {
         if model.submission != nil { return true }
+        if keepExpanded { return false }
         if model.room.channel.device != nil && !model.room.id.isEmpty && heightClass != .compact { return false }
         return !typing.wrappedValue && model.draft.quotation == nil && !longDraft && model.files.isEmpty
             && model.sheet == nil
@@ -980,7 +983,7 @@ struct Composer: View {
         }
     }
     private var canSend: Bool {
-        !locked && model.writable && (model.room.channel.agent || model.run.isEmpty)
+        submissionAllowed && !locked && model.writable && (model.room.channel.agent || model.run.isEmpty)
             && (model.draft.hasText || !model.files.isEmpty
                 || (model.room.channel.agent && !model.documents.isEmpty))
     }
