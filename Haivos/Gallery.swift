@@ -22,7 +22,7 @@
             case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
             case "profile", "reading", "memories", "memoriesDark", "haviMemories": Preferences()
             case "haviChat": HaviHub()
-            default: Home(selected: .constant(0), sidebar: .constant(false))
+            default: Color.clear.navigationTitle("首页")
             }
         }
 

@@ -182,13 +182,14 @@ extension Color {
     static let brand = Color.graphite
 }
 
-struct MainTabs: View {
-    @State var selected = 0
-    @State private var sidebar = false
+struct WorkspaceTabs<Root: View>: View {
+    @Binding var selected: Int
+    let openSidebar: () -> Void
+    let home: Root
     @AppStorage("pinned") var pinned = Shortcut.none
     var body: some View {
         TabView(selection: $selected) {
-            NavigationStack { Home(selected: $selected, sidebar: $sidebar) }
+            NavigationStack { home }
                 .tabItem { Label("首页", systemImage: "house") }.tag(0)
             NavigationStack { HaviHub() }
                 .tabItem {
@@ -203,12 +204,7 @@ struct MainTabs: View {
                     Label(pinned.rawValue, systemImage: pinned.symbol)
                 }.tag(3)
             }
-            NavigationStack {
-                Tools(openSidebar: {
-                    sidebar = true
-                    selected = 0
-                })
-            }
+            NavigationStack { Tools(openSidebar: openSidebar) }
                 .tabItem { Label("更多", systemImage: "circle.grid.2x2") }.tag(2)
         }.sensoryFeedback(.selection, trigger: selected)
             .onChange(of: pinned) { if pinned == .none && selected == 3 { selected = 2 } }

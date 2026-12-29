@@ -679,11 +679,17 @@ struct SidebarDrag: Equatable {
         distance = max(0, horizontal)
     }
 
+    func progress(open: Bool, width: CGFloat, reduced: Bool) -> CGFloat {
+        guard !reduced, width > 0 else { return open ? 1 : 0 }
+        let portion = min(1, distance / width)
+        return open ? 1 - portion : portion
+    }
+
     func commits(horizontal: CGFloat, vertical: CGFloat, projected: CGFloat, width: CGFloat) -> Bool {
         guard (accepted ?? (horizontal > abs(vertical))), horizontal > 0, width > 0 else { return false }
         // A deliberate reversal near the release point cancels the swipe.
-        if projected < horizontal - width * 0.12 && projected < width * 0.2 { return false }
-        return horizontal > width * 0.32 || projected > width * 0.5
+        if projected < horizontal - width * 0.12 && projected < width * 0.5 { return false }
+        return projected >= width * 0.5 || horizontal >= width * 0.36
     }
 }
 

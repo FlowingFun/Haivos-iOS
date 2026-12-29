@@ -14,7 +14,7 @@ xcrun simctl bootstatus "$device" -b
 xcrun simctl status_bar "$device" override --time "9:41" --batteryLevel 100 || true
 xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimulator/Haivos.app
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
-rm -f "$container/Documents/motion-start"
+rm -f "$container/Documents/motion-start" "$container/Documents/sidebar-done"
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
 if [[ "${1:-}" = --settings ]]; then
@@ -22,7 +22,7 @@ if [[ "${1:-}" = --settings ]]; then
 elif [[ "${1:-}" = --pages ]]; then
     pages=(havi haviLarge haviReduced haviDark haviActivity haviActivityLarge haviActivityDark tools toolsLarge toolsSearch toolsDark devices computer computerOpen computerLarge computerLoading computerDark activity activityOpen activityOpenDark)
 elif [[ "${1:-}" = --sidebar ]]; then
-    pages=(home sidebar tools homeKeyboard sidebarLarge toolsLarge toolsSearch homeLoadingDark dark sidebarDark toolsDark composeDark)
+    pages=(home sidebar sidebarMotion tools homeKeyboard sidebarLarge toolsLarge toolsSearch homeLoadingDark dark sidebarDark toolsDark composeDark)
 elif [[ "${1:-}" = --chat ]]; then
     pages=(flowStart flowStream flowDone streamPreview richReply richReplyLarge historyStart historyAdded activityOpen send stopping dark richReplyDark activityOpenDark sendDark)
 elif [[ "${1:-}" = --layout ]]; then
@@ -56,12 +56,21 @@ for page in "${pages[@]}"; do
     done
     test -f "$ready" || exit 1
     xcrun simctl io "$device" screenshot "build/screens/$page.png"
-    if [[ "$page" = havi && "${1:-}" != --essentials ]]; then
-        xcrun simctl io "$device" recordVideo --codec=h264 build/screens/havi-motion.mp4 >build/movie.log 2>&1 &
+    if [[ "$page" = sidebarMotion || ( "$page" = havi && "${1:-}" != --essentials ) ]]; then
+        movie=build/screens/havi-motion.mp4
+        if [[ "$page" = sidebarMotion ]]; then movie=build/screens/sidebar-motion.mp4; fi
+        xcrun simctl io "$device" recordVideo --codec=h264 "$movie" >build/movie.log 2>&1 &
         video=$!
         sleep 4
         touch "$container/Documents/motion-start"
-        sleep 15
+        if [[ "$page" = sidebarMotion ]]; then
+            for n in {1..60}; do
+                if test -f "$container/Documents/sidebar-done"; then break; fi
+                sleep 1
+            done
+        else
+            sleep 15
+        fi
         kill -INT "$video" || true
         for attempt in {1..30}; do
             if ! kill -0 "$video" 2>/dev/null; then break; fi
@@ -69,6 +78,9 @@ for page in "${pages[@]}"; do
         done
         kill -TERM "$video" 2>/dev/null || true
         wait "$video" || cat build/movie.log
+        if [[ "$page" = sidebarMotion ]]; then
+            test -s "$movie" && test -f "$container/Documents/sidebar-done" || { cat build/movie.log; exit 1; }
+        fi
     fi
 done
 if [[ "${1:-}" = --sidebar ]]; then

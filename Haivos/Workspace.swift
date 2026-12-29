@@ -9,9 +9,15 @@ struct MenuGlyph: View {
     }
 }
 
-struct Home: View {
-    @Binding var selected: Int
-    @ScaledMetric(relativeTo: .title2) private var linkSize: CGFloat = 22
+struct MainTabs: View {
+    @State private var selected: Int
+
+    init(selected: Int = 0) {
+        _selected = State(initialValue: selected)
+    }
+
+    @ScaledMetric(relativeTo: .title2) private var linkSize: CGFloat = 23
+    @ScaledMetric(relativeTo: .body) private var historySize: CGFloat = 16.8
     @Environment(Session.self) var session
     @State private var index = HomeIndex()
     @State private var fetching = false
@@ -23,7 +29,7 @@ struct Home: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     private enum Place: Hashable { case search, preferences }
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @Binding var sidebar: Bool
+    @State private var sidebar = false
     @State private var expandedRecent = false
     @State private var place: Place?
     @State private var target: Room?
@@ -36,7 +42,26 @@ struct Home: View {
     @Environment(\.scenePhase) var phase
     var active: Int { index.running.count }
     var body: some View {
-        workspace
+        // Cover the tab bar instead of hiding it. Changing its visibility resizes
+        // both the composer and the entire history viewport during the first frame.
+        WorkspaceTabs(selected: $selected, openSidebar: {
+            selected = 0
+            place = nil
+            target = nil
+            showNew = false
+            reveal(true)
+        }, home: home)
+        .allowsHitTesting(!sidebar)
+        .accessibilityHidden(sidebar)
+        .overlay {
+            if selected == 0 && place == nil && target == nil && !showNew {
+                SidebarLayer(sidebar: sidebar, reveal: reveal, sidebarPanel: sidebarPanel)
+            }
+        }
+    }
+
+    private var home: some View {
+        homeContent
             .navigationDestination(item: $place) { destination($0) }
             .sensoryFeedback(.selection, trigger: session.pins)
             .onChange(of: session.pins) { index.orderHistory(session.pins) }
@@ -113,7 +138,7 @@ struct Home: View {
 
     private func reveal(_ open: Bool) {
         if open { typing = false }
-        withAnimation(reduced ? nil : .easeOut(duration: 0.22)) { sidebar = open }
+        withAnimation(reduced ? .linear(duration: 0.12) : SidebarMotion.settle) { sidebar = open }
     }
 
     private func visit(_ page: Place) {
@@ -145,8 +170,6 @@ struct Home: View {
         }
         .background { GlassCanvas() }
         .safeAreaInset(edge: .bottom, spacing: 0) { dock.padding(.bottom, typing ? 0 : 12) }
-        .allowsHitTesting(!sidebar)
-        .accessibilityHidden(sidebar)
     }
 
     private var greeting: String {
@@ -215,22 +238,14 @@ struct Home: View {
         }.buttonStyle(IconPress()).padding(.horizontal, 16).padding(.vertical, 6)
     }
 
-    private var workspace: some View {
-        homeContent
-            .overlay {
-                SidebarLayer(sidebar: sidebar, reveal: reveal, sidebarPanel: sidebarPanel)
-            }
-            .toolbar(sidebar ? .hidden : .automatic, for: .tabBar)
-    }
-
     private var sidebarPanel: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                sidebarLink("首页", icon: "house", tab: 0)
-                sidebarLink("Havi", icon: "face.smiling", tab: 1)
-                sidebarLink("更多", icon: "circle.grid.2x2", tab: 2)
-                Text("聊天").font(.system(size: rowSize, weight: .semibold))
-                    .frame(minHeight: 46).padding(.top, 22)
+            VStack(alignment: .leading, spacing: 0) {
+                sidebarLink("首页", tab: 0)
+                sidebarLink("Havi", tab: 1)
+                sidebarLink("更多", tab: 2)
+                Text("聊天").font(.system(size: historySize, weight: .medium))
+                    .frame(minHeight: 47.5).padding(.top, 21.5)
                     .accessibilityAddTraits(.isHeader)
                 if !error.isEmpty { Notice(error) }
                 if loading {
@@ -238,33 +253,13 @@ struct Home: View {
                 } else if index.history.isEmpty && error.isEmpty {
                     Text("暂无会话").font(.callout).foregroundStyle(.secondary)
                 }
-                ForEach(index.history) { item in
-                    Button {
-                        sidebar = false
-                        target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
-                    } label: {
-                        HStack(spacing: 8) {
-                            Text(item.title.string.or("新会话"))
-                                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
-                                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                            if session.pins.ids.contains(item.id) {
-                                Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary)
-                                    .accessibilityLabel("已置顶")
-                            }
-                            if item.run_active.flag {
-                                ProgressView().controlSize(.small).accessibilityLabel("执行中")
-                            }
-                        }.font(.system(size: rowSize)).tracking(0.1)
-                            .frame(minHeight: max(46, rowSize * 1.5)).contentShape(Rectangle())
-                    }.contextMenu {
-                        PinRoomButton(id: item.id)
-                        Button("复制标题", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.title.string }
-                    }
-                    .accessibilityAction(named: session.pins.ids.contains(item.id) ? "取消置顶" : "置顶会话") {
-                        session.togglePin(item.id)
-                    }
+                // Lay out one phone viewport while the drawer is at rest. Avoid
+                // instantiating rows as the leading edge crosses the screen.
+                ForEach(index.history.prefix(12)) { historyRow($0) }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(index.history.dropFirst(12)) { historyRow($0) }
                 }
-            }.padding(.horizontal, 25).padding(.top, 18).padding(.bottom, 106)
+            }.padding(.horizontal, 26).padding(.top, 17).padding(.bottom, 108)
                 .buttonStyle(.plain)
         }
         .refreshable { await load() }
@@ -272,24 +267,63 @@ struct Home: View {
         .mask {
             VStack(spacing: 0) {
                 Color.black
-                LinearGradient(colors: [.black, .black.opacity(0.55), .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 88)
+                LinearGradient(colors: [.black, .black.opacity(0.70), .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 80)
             }.ignoresSafeArea(.container, edges: .bottom)
         }
         .ignoresSafeArea(.container, edges: .bottom)
         .overlay(alignment: .bottom) { sidebarActions }
     }
 
-    private func sidebarLink(_ title: String, icon: String, tab: Int) -> some View {
+    private func historyRow(_ item: JSON) -> some View {
+        let pinned = session.pins.ids.contains(item.id)
+        return Button {
+            sidebar = false
+            target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
+        } label: {
+            HStack(spacing: 8) {
+                Text(item.title.string.or("新会话"))
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                if pinned {
+                    Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary)
+                        .accessibilityLabel("已置顶")
+                }
+                if item.run_active.flag {
+                    ProgressView().controlSize(.small).accessibilityLabel("执行中")
+                }
+            }.font(.system(size: historySize)).tracking(0.1)
+                .frame(minHeight: max(47.5, historySize * 1.5)).contentShape(Rectangle())
+        }.contextMenu {
+            PinRoomButton(id: item.id)
+            Button("复制标题", systemImage: "doc.on.doc") { UIPasteboard.general.string = item.title.string }
+        }
+        .accessibilityAction(named: pinned ? "取消置顶" : "置顶会话") {
+            session.togglePin(item.id)
+        }
+    }
+
+    private func sidebarLink(_ title: String, tab: Int) -> some View {
         Button {
             reveal(false)
             if selected != tab { selected = tab }
         } label: {
             HStack(spacing: 16) {
-                Image(systemName: icon).font(.system(size: 22, weight: .medium))
-                    .frame(width: 27).accessibilityHidden(true)
-                Text(title).font(.system(size: linkSize, weight: .semibold))
-            }.frame(maxWidth: .infinity, minHeight: 54, alignment: .leading).contentShape(Rectangle())
+                Group {
+                    switch tab {
+                    case 0:
+                        SidebarHomeIcon().stroke(style: StrokeStyle(lineWidth: 2.1, lineCap: .round, lineJoin: .round))
+                            .frame(width: 22, height: 22)
+                    case 1:
+                        Image("HaviMark").renderingMode(.original).resizable().scaledToFit()
+                            .frame(width: 28, height: 28)
+                    default:
+                        Image(systemName: "circle.grid.2x2").font(.system(size: 23, weight: .semibold))
+                            .symbolVariant(.none)
+                    }
+                }.frame(width: 28).accessibilityHidden(true)
+                Text(title).font(.system(size: linkSize, weight: .medium))
+            }.frame(maxWidth: .infinity, minHeight: 55.5, alignment: .leading).contentShape(Rectangle())
         }
     }
 
@@ -300,25 +334,25 @@ struct Home: View {
                 typing = true
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "square.and.pencil").font(.system(size: 19, weight: .semibold))
-                    Text("新建").font(.callout.weight(.semibold)).lineLimit(1)
-                }.foregroundStyle(.white).padding(.horizontal, 16).frame(minWidth: 98, minHeight: 44)
+                    Image(systemName: "square.and.pencil").font(.system(size: 18, weight: .medium))
+                    Text("新建").font(.body.weight(.medium)).lineLimit(1)
+                }.foregroundStyle(.white).padding(.horizontal, 16).frame(minWidth: 100, minHeight: 45)
                     .contentShape(Capsule())
-            }.background(Color.adaptive(0x009ef4, 0x008bdc).gradient, in: Capsule())
+            }.background(Color.adaptive(0x00a6f4, 0x0099eb), in: Capsule())
                 .overlay { Capsule().strokeBorder(.white.opacity(0.32), lineWidth: 1).allowsHitTesting(false) }
                 .accessibilityLabel("新建聊天")
             Spacer(minLength: 0)
-            HStack(spacing: 4) {
+            HStack(spacing: 8) {
                 Button { visit(.search) } label: {
                     Image(systemName: "magnifyingglass").frame(width: 44, height: 44).contentShape(Circle())
                 }.accessibilityLabel("搜索聊天")
                 Button { visit(.preferences) } label: {
                     Image(systemName: "gearshape").frame(width: 44, height: 44).contentShape(Circle())
                 }.accessibilityLabel("设置")
-            }.font(.system(size: 21, weight: .medium)).padding(.horizontal, 3)
-                .glassPanel(22, clear: true)
-        }.buttonStyle(IconPress()).padding(.horizontal, typeSize.isAccessibilitySize ? 20 : 32)
-            .padding(.bottom, 2)
+            }.font(.system(size: 20, weight: .medium)).padding(.horizontal, 2)
+                .frame(height: 45)
+                .background { SidebarActionGlass() }
+        }.buttonStyle(IconPress()).padding(.horizontal, typeSize.isAccessibilitySize ? 20 : 33)
     }
 
     private var dock: some View {
@@ -381,6 +415,49 @@ struct Home: View {
     }
 }
 
+private struct SidebarHomeIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 1, y: 10))
+        path.addQuadCurve(to: CGPoint(x: 2.5, y: 7), control: CGPoint(x: 1, y: 8))
+        path.addLine(to: CGPoint(x: 9, y: 1.9))
+        path.addQuadCurve(to: CGPoint(x: 13, y: 1.9), control: CGPoint(x: 11, y: 0.4))
+        path.addLine(to: CGPoint(x: 19.5, y: 7))
+        path.addQuadCurve(to: CGPoint(x: 21, y: 10), control: CGPoint(x: 21, y: 8))
+        path.addLine(to: CGPoint(x: 21, y: 18.5))
+        path.addQuadCurve(to: CGPoint(x: 19, y: 20.5), control: CGPoint(x: 21, y: 20.5))
+        path.addLine(to: CGPoint(x: 14.5, y: 20.5))
+        path.addLine(to: CGPoint(x: 14.5, y: 16.5))
+        path.addCurve(to: CGPoint(x: 7.5, y: 16.5), control1: CGPoint(x: 14.5, y: 12), control2: CGPoint(x: 7.5, y: 12))
+        path.addLine(to: CGPoint(x: 7.5, y: 20.5))
+        path.addLine(to: CGPoint(x: 3, y: 20.5))
+        path.addQuadCurve(to: CGPoint(x: 1, y: 18.5), control: CGPoint(x: 1, y: 20.5))
+        path.closeSubpath()
+        return path.applying(CGAffineTransform(scaleX: rect.width / 22, y: rect.height / 22))
+    }
+}
+
+private struct SidebarActionGlass: View {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    @ViewBuilder var body: some View {
+        if opaque || contrast == .increased {
+            Capsule().fill(Color.sheetSurface).overlay { Capsule().strokeBorder(Color.line) }
+        } else if #available(iOS 26.0, *) {
+            Color.clear.glassEffect(.clear, in: Capsule())
+                .overlay { Capsule().strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.75) }
+        } else {
+            Capsule().fill(.thinMaterial).overlay { Capsule().strokeBorder(Color.primary.opacity(0.1)) }
+        }
+    }
+}
+
+private enum SidebarMotion {
+    // Critically damped settling, k = 440 with a unit mass.
+    static let settle = Animation.spring(response: 2 * Double.pi / sqrt(440.0), dampingFraction: 1, blendDuration: 0)
+}
+
 // Drag updates only move the panel and fade its backdrop. Keep the live home
 // controls outside the effect, and build the panel rows in the parent, not per frame.
 private struct SidebarLayer<Panel: View>: View {
@@ -392,14 +469,23 @@ private struct SidebarLayer<Panel: View>: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.accessibilityReduceTransparency) private var opaqueSidebar
     @Environment(\.colorSchemeContrast) private var contrast
-    @GestureState(resetTransaction: Transaction(animation: .easeOut(duration: 0.22))) private var drag = SidebarDrag()
+    @GestureState(resetTransaction: Transaction(animation: SidebarMotion.settle)) private var drag = SidebarDrag()
+    #if DEBUG
+        @State private var replay: SidebarDrag?
+    #endif
+
+    private var movement: SidebarDrag {
+        #if DEBUG
+            if let replay { return replay }
+        #endif
+        return drag
+    }
 
     var body: some View {
         GeometryReader { geometry in
             let width = max(1, min(560, geometry.size.width))
-            let offset = reduced ? 0 : min(width, drag.distance)
-            let travel = sidebar ? width - offset : offset
-            let progress = travel / width
+            let progress = movement.progress(open: sidebar, width: width, reduced: reduced)
+            let direction: CGFloat = layoutDirection == .leftToRight ? 1 : -1
             let solid = opaqueSidebar || contrast == .increased
             ZStack(alignment: .leading) {
                 sidebarBackdrop(solid: solid)
@@ -413,16 +499,22 @@ private struct SidebarLayer<Panel: View>: View {
                     .contentShape(Rectangle())
                     .accessibilityHidden(!sidebar)
                     .accessibilityAction(.escape) { reveal(false) }
-                    .offset(x: reduced ? 0 : travel - width)
-                    .opacity(Double(reduced ? progress : min(1, progress * 6)))
+                    .offset(x: reduced ? 0 : direction * (progress - 1) * width / 3)
+                    .opacity(Double(progress))
                     .simultaneousGesture(sidebarGesture(opening: false, width: width))
                     .allowsHitTesting(sidebar)
                 if !sidebar {
-                    Color.clear.frame(width: 20).contentShape(Rectangle())
+                    Color.clear.frame(width: 28).contentShape(Rectangle())
                         .gesture(sidebarGesture(opening: true, width: width))
                         .accessibilityHidden(true)
                 }
             }
+            #if DEBUG
+            .task {
+                guard ProcessInfo.processInfo.environment["GALLERY"] == "sidebarMotion" else { return }
+                await recordPreview(width: width)
+            }
+            #endif
         }
     }
 
@@ -430,28 +522,76 @@ private struct SidebarLayer<Panel: View>: View {
         if solid || lowPower {
             Color.paper
         } else {
-            Rectangle().fill(.regularMaterial)
+            // One system backdrop. Let more of the live page show at the trailing
+            // edge; the leading tint reaches zero at 60% of the viewport.
+            Rectangle().fill(.ultraThinMaterial)
                 .overlay {
                     LinearGradient(
-                        colors: [Color.primary.opacity(0.065), Color(uiColor: .systemBackground).opacity(0.54)],
-                        startPoint: .leading, endPoint: .trailing)
+                        colors: [Color.primary.opacity(0.087), .clear],
+                        startPoint: .leading, endPoint: UnitPoint(x: 0.60, y: 0.5))
+                }
+                .overlay {
+                    Color(uiColor: .systemBackground).opacity(0.23)
                 }
         }
     }
 
     private func sidebarGesture(opening: Bool, width: CGFloat) -> some Gesture {
         let sign: CGFloat = opening == (layoutDirection == .leftToRight) ? 1 : -1
-        return DragGesture(minimumDistance: 12)
+        return DragGesture(minimumDistance: 6, coordinateSpace: .global)
             .updating($drag) { value, state, transaction in
                 transaction.disablesAnimations = true
                 state.update(horizontal: value.translation.width * sign, vertical: value.translation.height)
             }.onEnded { value in
-                if drag.commits(horizontal: value.translation.width * sign, vertical: value.translation.height,
-                                projected: value.predictedEndTranslation.width * sign, width: width) {
-                    reveal(opening)
-                }
+                finish(drag, opening: opening, horizontal: value.translation.width * sign,
+                       vertical: value.translation.height, projected: value.predictedEndTranslation.width * sign,
+                       width: width)
             }
     }
+
+    private func finish(_ swipe: SidebarDrag, opening: Bool, horizontal: CGFloat, vertical: CGFloat,
+                        projected: CGFloat, width: CGFloat) {
+        if swipe.commits(horizontal: horizontal, vertical: vertical, projected: projected, width: width) {
+            reveal(opening)
+        }
+    }
+
+    #if DEBUG
+    // Feed scripted translations through the production drag math and spring.
+    // No recording or fixture code ships in the app.
+    @MainActor private func recordPreview(width: CGFloat) async {
+        let documents = URL.documentsDirectory
+        do {
+            while !FileManager.default.fileExists(atPath: documents.appendingPathComponent("motion-start").path) {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            try await Task.sleep(for: .milliseconds(650))
+            reveal(true)
+            try await Task.sleep(for: .milliseconds(1750))
+            reveal(false)
+            try await Task.sleep(for: .milliseconds(1250))
+            for (opening, amount, projected) in [(true, 0.64, 0.83), (false, 0.27, 0.09), (false, 0.69, 0.88)] {
+                var swipe = SidebarDrag()
+                let start = ProcessInfo.processInfo.systemUptime
+                var t: CGFloat = 0
+                repeat {
+                    try await Task.sleep(for: .milliseconds(16))
+                    t = min(1, CGFloat(ProcessInfo.processInfo.systemUptime - start) / 0.68)
+                    swipe.update(horizontal: width * CGFloat(amount) * t * (2 - t), vertical: 0)
+                    replay = swipe
+                } while t < 1
+                withAnimation(SidebarMotion.settle) {
+                    replay = nil
+                    finish(swipe, opening: opening, horizontal: swipe.distance, vertical: 0,
+                           projected: CGFloat(projected) * width, width: width)
+                }
+                try await Task.sleep(for: .milliseconds(1350))
+            }
+            try Data().write(to: documents.appendingPathComponent("sidebar-done"))
+        } catch { return }
+    }
+    #endif
+
 }
 
 private struct PinRoomButton: View {
