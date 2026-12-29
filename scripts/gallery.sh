@@ -21,8 +21,11 @@ if [[ "${1:-}" = --settings ]]; then
 elif [[ "${1:-}" = --pages ]]; then
     pages=(havi haviLarge haviReduced haviDark haviActivity haviActivityLarge haviActivityDark tools toolsLarge toolsSearch toolsDark devices computer computerOpen computerLarge computerLoading computerDark activity activityOpen activityOpenDark)
 elif [[ "${1:-}" = --sidebar ]]; then
-    pages=(sidebarProbe home homeOpen homeLarge sidebar sidebarAccent sidebarMotion sidebarMotionSlow tools homeKeyboard sidebarLarge toolsLarge toolsSearch
-           login profile haviChat computer sendAccent preferences reading directory richReply homeLoadingDark dark homeOpenDark sidebarDark sidebarAccentDark toolsDark composeDark loginDark computerDark)
+    # Let the simulator complete its first launch before measuring a new
+    # process. Keep both appearances of the drawer ahead of keyboard scenes.
+    pages=(home sidebarProbe homeOpen homeLarge sidebar sidebarAccent sidebarMotion sidebarMotionSlow sidebarLarge
+           dark homeOpenDark sidebarDark sidebarAccentDark composeDark homeLoadingDark toolsDark loginDark computerDark
+           sendAccent homeKeyboard tools toolsLarge toolsSearch login profile haviChat computer preferences reading directory richReply)
 elif [[ "${1:-}" = --chat ]]; then
     pages=(flowStart flowStream flowDone streamPreview richReply richReplyLarge historyStart historyAdded activityOpen send stopping dark richReplyDark activityOpenDark sendDark)
 elif [[ "${1:-}" = --layout ]]; then
@@ -53,20 +56,38 @@ for page in "${pages[@]}"; do
         sidebarAccentDark) accent=鸢尾花紫 ;;
     esac
     rm -f "$container/Documents/motion-start" "$container/Documents/sidebar-done"
-    SIMCTL_CHILD_GALLERY="$page" xcrun simctl launch --terminate-running-process "$device" app.haivos.ios -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN -appearance 0 -accent "$accent"
+    # simctl can hang while replacing the previous app. Bound both launch
+    # and readiness, keeping a diagnostic image even on the last attempt.
+    marker="$ready"
+    if [[ "$page" = sidebarProbe ]]; then marker="$container/Documents/sidebar-frames.csv"; fi
+    for attempt in 1 2; do
+        rm -f "$marker"
+        if SIMCTL_CHILD_GALLERY="$page" python3 - "$device" "$accent" <<'PYTHON'
+import subprocess, sys
+try:
+    subprocess.run(["xcrun", "simctl", "launch", "--terminate-running-process", sys.argv[1], "app.haivos.ios",
+                    "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-appearance", "0", "-accent", sys.argv[2]],
+                   timeout=90, check=True)
+except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+    print(error, file=sys.stderr)
+    sys.exit(1)
+PYTHON
+        then
+            for n in {1..180}; do
+                if test -f "$marker"; then break; fi
+                sleep 1
+            done
+            if test -f "$marker"; then break; fi
+        fi
+        echo "::warning::No readiness signal for $page (attempt $attempt)"
+        xcrun simctl io "$device" screenshot "build/screens/diagnostic-$page-$attempt.png" || true
+    done
+    test -f "$marker" || exit 1
     if [[ "$page" = sidebarProbe ]]; then
-        for n in {1..120}; do
-            if test -s "$container/Documents/sidebar-frames.csv"; then break; fi
-            sleep 1
-        done
-        cp "$container/Documents/sidebar-frames.csv" build/screens/
+        test -s "$marker" && grep -q '^dragClose-3,' "$marker" || exit 1
+        cp "$marker" build/screens/
         continue
     fi
-    for n in {1..180}; do
-        if test -f "$ready"; then break; fi
-        sleep 1
-    done
-    test -f "$ready" || exit 1
     xcrun simctl io "$device" screenshot "build/screens/$page.png"
     if [[ "$page" = sidebar ]]; then
         cp "$container/Documents/sidebar-title.txt" build/screens/
