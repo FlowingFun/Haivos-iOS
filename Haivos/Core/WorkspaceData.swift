@@ -121,6 +121,42 @@ struct ProjectRequests {
     }
 }
 
+// A branch belongs to the computer's shared checkout, not the new chat.
+// Only an explicit confirmation can perform a switch. Re-read the branch
+// before creation so a stale selection cannot silently target another one.
+struct ComputerBranches {
+    let project: String
+    let git: Bool
+    let current: String
+    let names: [String]
+
+    init(project: String, data: JSON) throws {
+        guard !project.isEmpty, data.is_git.raw is Bool else { throw Failure("无法读取项目分支。") }
+        self.project = project
+        git = data.is_git.flag
+        current = data.current_branch.string
+        names = data.branches.items.map(\.string).filter { !$0.isEmpty && !$0.hasPrefix("-") }
+    }
+
+    static func read(_ service: Service, host: String, project: String) async throws -> Self {
+        let result = try await service.relay(host, "project-branches", ["project_id": project])
+        return try Self(project: project, data: result)
+    }
+
+    func check(_ target: String) throws -> Bool {
+        if target == current { return false }
+        guard git, names.contains(target) else { throw Failure("分支已变化，请重新选择。") }
+        return true
+    }
+
+    func confirmSwitch(_ target: String, service: Service, host: String) async throws {
+        guard try check(target) else { return }
+        let value = try await service.relay(host, "switch-project-branch",
+            ["project_id": project, "branch": target, "confirm_commit": true])
+        guard value.current_branch.string == target else { throw Failure("没有确认切换结果，请核对电脑上的分支。") }
+    }
+}
+
 // A lost response must not turn the next tap into a second remote write.
 struct RemoteCreation {
     enum Kind {

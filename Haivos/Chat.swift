@@ -910,7 +910,7 @@ struct Composer: View {
     }
     private var compact: Bool {
         if model.submission != nil { return true }
-        if model.room.channel.device != nil && heightClass != .compact { return false }
+        if model.room.channel.device != nil && !model.room.id.isEmpty && heightClass != .compact { return false }
         return !typing.wrappedValue && model.draft.quotation == nil && !longDraft && model.files.isEmpty
             && model.sheet == nil
             && model.documents.isEmpty && model.selectedTools.isEmpty && model.draft.reply.isEmpty

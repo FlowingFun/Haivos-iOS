@@ -18,7 +18,7 @@
             switch page {
             case "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
                 DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"]))
-            case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost": Tools()
+            case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft": Tools()
             case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
             case "profile", "reading", "memories", "memoriesDark", "haviMemories": Preferences()
             case "haviChat": HaviHub()
@@ -55,7 +55,7 @@
                             quote: .constant(""))
                     case "profile": PushedPreview(page: page) { ProfilePage() }
                     case "reading": PushedPreview(page: page) { ReadingSettings() }
-                    case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost":
+                    case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft":
                         PushedPreview(page: page) { Devices() }
                     case "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
                         PushedPreview(page: page) {

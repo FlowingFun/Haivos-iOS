@@ -25,6 +25,9 @@ struct Draft: Codable {
     var pending = ""
     var uploadID: String?
     var createID: String?
+    // The not-yet-sent computer draft is scoped to the account and host.
+    var computerProject: String?
+    var computerBranch: String?
     var reply = ""
     var model = ""
     var taskModel: String?
@@ -630,12 +633,46 @@ final class ChatModel {
         }
     }
 
+    // Bind a confirmed desktop receipt before any upload or queue append.
+    // A restored receipt opens the draft for review, never resends it.
+    func bindComputerThread(_ operation: RemoteCreation, id: String, context: String) throws {
+        guard case .conversation(let project) = operation.kind,
+              room.channel.device == operation.host, room.id.isEmpty, !id.isEmpty,
+              draft.createID == operation.requestID, project == (draft.computerProject ?? ""),
+              draft.pending.isEmpty, !sending else { throw Failure("请核对电脑与会话回执。") }
+        let destination = Room(channel: room.channel, id: id, project: project, context: context)
+        var moved = draft
+        moved.createID = nil
+        moved.computerProject = nil
+        moved.computerBranch = nil
+        if let account {
+            let next = Draft.location(account, destination)
+            guard !FileManager.default.fileExists(atPath: next.path) else {
+                throw Failure("会话已有草稿，请在电脑会话列表中核对。")
+            }
+            try moved.write(next)
+            let old = Draft.location(account, room)
+            if FileManager.default.fileExists(atPath: old.path) {
+                try FileManager.default.removeItem(at: old)
+            }
+        }
+        draft = moved
+        room = destination
+        writable = true
+        loading = false
+    }
+
     func send() {
         guard !sending else { return }
+        // An unbound desktop draft must never fall through to cloud creation.
+        guard room.channel.device == nil || !room.id.isEmpty else {
+            warning = "请先确认电脑会话。"
+            return
+        }
         let input = draft.outgoing
         let key = draft.pending.or(identifier())
         let idleCloud = room.channel == .cloud && run.isEmpty && !selectedAgent
-        if room.channel == .cloud {
+        if room.channel == .cloud || room.channel.device != nil {
             let labels = documents.map(\.name) + (files.isEmpty ? [] : ["图片 × \(files.count)"])
             let preview = ([input] + labels).filter { !$0.isEmpty }.joined(separator: "\n")
             submission = Line(id: key, text: preview, mine: true)

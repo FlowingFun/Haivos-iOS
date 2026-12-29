@@ -373,7 +373,11 @@ struct DeviceSpace: View {
     @State private var discard: RemoteCreation?
     @State private var writeError = ""
     private var pending: RemoteCreation? { session.deviceWrites.operation(device.id) }
-    private var busy: Bool { pending != nil }
+    @State private var compose: ChatModel?
+    @State private var submitted: ChatModel?
+    @State private var checking = false
+    @FocusState private var typing: Bool
+    private var busy: Bool { pending != nil || checking }
     @State private var loadingRooms = true
     @State private var loadingProjects = true
     @Environment(\.scenePhase) private var phase
@@ -465,7 +469,7 @@ struct DeviceSpace: View {
                     }.foregroundStyle(Color.ink).padding(.horizontal, 12).frame(minHeight: 36)
                         .floatingLens().frame(minHeight: 44)
                 }.accessibilityLabel(device.name.string + "，更多操作")
-                    .disabled(session.deviceWrites.busy(device.id))
+                    .disabled(checking || session.deviceWrites.busy(device.id))
             }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { Directory(title: device.name.string, device: device.id, focusSearch: true,
@@ -474,9 +478,23 @@ struct DeviceSpace: View {
                 }
             }
         }
+        .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .bottom, spacing: 0) { creationFooter }
-            .onAppear { visible = true }
-            .onDisappear { visible = false }
+            .onAppear {
+                visible = true
+                if compose == nil { compose = newDraft() }
+            }
+            .onDisappear {
+                visible = false
+                typing = false
+                compose?.save()
+            }
+            .onChange(of: phase) { if phase == .background { compose?.save() } }
+            .navigationDestination(isPresented: Binding(
+                get: { submitted != nil }, set: { if !$0 { submitted = nil } }
+            )) {
+                if let submitted { Chat(continuing: submitted) }
+            }
             .navigationDestination(item: $management) { Management(kind: $0, device: device.id) }
             .task(id: phase) { if phase == .active { await refresh() } }
             .refreshable { await refresh() }
@@ -510,11 +528,15 @@ struct DeviceSpace: View {
                         Button { discard = pending } label: { Text("解除锁定").frame(minHeight: 44) }
                     }.glassButton().padding(.horizontal)
                 }
-            } else {
-                Button { submit(.conversation(project: "")) } label: {
-                    Label("新建会话", systemImage: "square.and.pencil")
-                        .font(.callout.weight(.medium)).padding(.horizontal, 18).frame(minHeight: 48)
-                }.buttonStyle(FloatingGlass(prominent: true))
+            } else if let compose {
+                ComputerInput(model: compose, projects: directory.projects, names: directory.projectNames,
+                              typing: $typing, checking: $checking) { operation in
+                    guard session.deviceWrites.begin(operation) else { return }
+                    typing = false
+                    compose.draft.createID = operation.requestID
+                    compose.save()
+                    Task { await execute(operation, recover: false) }
+                }
             }
         }
         .confirmationDialog("解除锁定不会撤销电脑上的操作。已核对结果？",
@@ -527,12 +549,12 @@ struct DeviceSpace: View {
                 writeError = ""
             }
         }
-        .padding(.vertical, 8).frame(maxWidth: .infinity)
+        .padding(.bottom, typing ? 0 : 8).frame(maxWidth: .infinity)
         .background {
             let base = Color(uiColor: .systemBackground)
             let clearTop = pending == nil && writeError.isEmpty && session.deviceWrites.storageError.isEmpty
             LinearGradient(colors: [clearTop ? .clear : base, base],
-                           startPoint: .top, endPoint: .bottom).allowsHitTesting(false)
+                           startPoint: .top, endPoint: .center).padding(.top, -20).allowsHitTesting(false)
         }
     }
 
@@ -563,16 +585,14 @@ struct DeviceSpace: View {
                 }.frame(minHeight: 44).contentShape(Rectangle())
             }.accessibilityValue(open ? "已展开" : "已收起")
                 .contextMenu {
-                    Button("在项目中新建会话", systemImage: "square.and.pencil") { submit(.conversation(project: project.id)) }.disabled(busy)
+                    Button("在项目中新建会话", systemImage: "square.and.pencil") { startDraft(in: project.id) }.disabled(busy)
                 }
-            Button { submit(.conversation(project: project.id)) } label: {
+            Button { startDraft(in: project.id) } label: {
                 Image(systemName: "square.and.pencil").font(.body).foregroundStyle(Color.subtext)
                     .frame(width: 44, height: 44)
             }.accessibilityLabel("在" + project.name.string + "中新建会话").disabled(busy).padding(.trailing, -10)
         }
         if open {
-            BranchPicker(device: device.id, project: project.id)
-                .font(.subheadline).padding(.leading, 36)
             conversationRows(items, project: project.id)
             if items.isEmpty && !loadingRooms {
                 Text("暂无会话").font(.subheadline).foregroundStyle(Color.quiet)
@@ -661,6 +681,34 @@ struct DeviceSpace: View {
         } catch { if ticket == projectRevision && !Task.isCancelled { self.error = error.localizedDescription } }
     }
 
+    private func newDraft() -> ChatModel {
+        let model = ChatModel(room: Room(channel: .computer(device.id), context: device.name.string), initial: "")
+        model.configure(session.api, account: session.account)
+        model.writable = true
+        #if DEBUG
+        let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
+        if ["computerOpen", "computerLarge", "computerOpenDark", "computerDraft"].contains(scene) {
+            model.draft.computerProject = "p"
+        }
+        if scene == "computerDraft" {
+            model.draft.text = "检查离线草稿的恢复逻辑"
+            model.draft.computerBranch = "feature/drafts"
+            typing = true
+        }
+        #endif
+        return model
+    }
+
+    private func startDraft(in project: String) {
+        guard let compose, !busy else { return }
+        if project != compose.draft.computerProject {
+            compose.draft.computerProject = project
+            compose.draft.computerBranch = nil
+            compose.save()
+        }
+        typing = true
+    }
+
     private func submit(_ kind: RemoteCreation.Kind) {
         let operation = RemoteCreation(host: device.id, kind: kind)
         guard session.deviceWrites.begin(operation) else { return }
@@ -672,13 +720,27 @@ struct DeviceSpace: View {
         writeError = ""
         do {
             let id = try await operation.perform(session.api, recover: recover)
-            guard session.deviceWrites.finish(operation, resolved: true), visible else { return }
+            guard pending?.requestID == operation.requestID else { return }
             switch operation.kind {
             case .conversation(let project):
-                guard phase == .active, target == nil, management == nil else { return }
-                target = Room(channel: .computer(operation.host), id: id, project: project,
-                              context: ComputerRooms.context(host: device.name.string, project: directory.projectNames[project] ?? ""))
+                // Never dispatch a first prompt after leaving the host. Preserve
+                // its receipt so the next visit can review the created thread.
+                guard visible, phase == .active, target == nil, submitted == nil, management == nil else {
+                    session.deviceWrites.finish(operation, resolved: false)
+                    return
+                }
+                let context = ComputerRooms.context(host: device.name.string, project: directory.projectNames[project] ?? "")
+                if let compose, compose.draft.createID == operation.requestID {
+                    try compose.bindComputerThread(operation, id: id, context: context)
+                    guard session.deviceWrites.finish(operation, resolved: true) else { return }
+                    submitted = compose
+                    self.compose = nil
+                    if !recover { compose.send() }
+                } else if session.deviceWrites.finish(operation, resolved: true) {
+                    target = Room(channel: .computer(operation.host), id: id, project: project, context: context)
+                }
             case .project:
+                guard session.deviceWrites.finish(operation, resolved: true), visible else { return }
                 name = ""
                 await loadProjects()
             }

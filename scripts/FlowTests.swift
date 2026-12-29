@@ -14,6 +14,72 @@ import Foundation
 #endif
 
 @main struct FlowTests {
+    @MainActor private static func testComputerDraft(_ origin: URL) async throws {
+        let operation = RemoteCreation(host: "mac", kind: .conversation(project: "mobile"))
+        var commands = [String]()
+        var api = Service(origin)
+        api.sample = { _ in JSON() }
+        api.sampleWrite = { path, body in
+            precondition(path == "/remote/devices/mac/commands")
+            let call = JSON(body)
+            let command = call.operation.string
+            commands.append(command)
+            let value: Fields
+            switch command {
+            case "project-branches":
+                precondition(call.payload.project_id.string == "mobile")
+                value = ["is_git": true, "current_branch": "main", "branches": ["main", "feature/drafts"]]
+            case "switch-project-branch":
+                precondition(call.payload.confirm_commit.flag && call.payload.branch.string == "feature/drafts")
+                precondition(call.payload.project_id.string == "mobile")
+                value = ["current_branch": "feature/drafts"]
+            case "queue":
+                precondition(call.payload.conversation_id.string == "thread")
+                value = ["messages": [], "revision": 0]
+            case "queue-action":
+                let item = call.payload.item
+                precondition(call.payload.conversation_id.string == "thread")
+                precondition(item.text.string == "检查草稿" && item.opts.permissionMode.string == "ask")
+                precondition(item.id == call.request_id.string)
+                value = ["messages": [item.raw], "revision": 1]
+            default: preconditionFailure("Unexpected command: " + command)
+            }
+            return JSON(["state": "completed", "request_id": call.request_id.string,
+                         "result": ["ok": true, "value": value] as Fields] as Fields)
+        }
+        let model = ChatModel(room: Room(channel: .computer("mac")), initial: "检查草稿")
+        model.configure(api, account: nil)
+        model.draft.computerProject = "mobile"
+        model.draft.computerBranch = "feature/drafts"
+        model.send()
+        precondition(commands.isEmpty && !model.sending && model.submission == nil)
+        let branches = try await ComputerBranches.read(api, host: "mac", project: "mobile")
+        let unchanged = try branches.check("main")
+        let changes = try branches.check("feature/drafts")
+        precondition(!unchanged && changes)
+        precondition((try? branches.check("missing")) == nil)
+        try await branches.confirmSwitch("main", service: api, host: "mac")
+        precondition(commands == ["project-branches"])
+        try await branches.confirmSwitch("feature/drafts", service: api, host: "mac")
+        precondition(commands == ["project-branches", "switch-project-branch"])
+        model.draft.createID = operation.requestID
+        let wrong = RemoteCreation(host: "pc", kind: .conversation(project: "mobile"))
+        do {
+            try model.bindComputerThread(wrong, id: "thread", context: "PC")
+            preconditionFailure("Unexpected cross-device draft")
+        } catch {}
+        try model.bindComputerThread(operation, id: "thread", context: "Mac · 移动端")
+        precondition(model.room.project == "mobile" && model.draft.text == "检查草稿" && model.draft.computerBranch == nil)
+        precondition(commands.count == 2 && !model.sending)
+        model.send()
+        model.send()
+        precondition(model.submission?.text == "检查草稿")
+        while model.sending { await Task.yield() }
+        precondition(commands == ["project-branches", "switch-project-branch", "queue", "queue-action"])
+        precondition(model.draft.text.isEmpty && model.draft.pending.isEmpty)
+        print("Desktop first message, project isolation, branch validation and single append passed")
+    }
+
     @MainActor private static func testRemoteCreation(_ origin: URL) async throws {
         var ledger = DeviceWrites()
         let operation = RemoteCreation(host: "mac", kind: .conversation(project: "work"))
@@ -360,6 +426,7 @@ import Foundation
         precondition(haviHome.haviAttentionCount == 0)
         print("Computer selection, Havi bootstrap reuse, badges and activity filters passed")
         try await testRemoteCreation(origin)
+        try await testComputerDraft(origin)
         try await testCloudTurn(origin)
         let profile = AccountProfile<String>()
         var profileAPI = Service(origin)
