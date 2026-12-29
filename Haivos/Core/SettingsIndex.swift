@@ -60,3 +60,32 @@ struct PinnedShortcuts: RawRepresentable, Equatable {
         items[index] = new
     }
 }
+
+// A shortcut is a destination, not a second copy of a tool's navigation stack.
+enum WorkspaceTab: Identifiable, Equatable {
+    case home, havi, tool(Shortcut), more
+
+    var id: Int {
+        switch self {
+        case .home: 0
+        case .havi: 1
+        case .tool(let item): item.tabID
+        case .more: 2
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .home: "首页"
+        case .havi: "Havi"
+        case .tool(let item): item.rawValue
+        case .more: "更多"
+        }
+    }
+}
+
+extension PinnedShortcuts {
+    var tabs: [WorkspaceTab] {
+        [.home, .havi] + items.map(WorkspaceTab.tool) + [.more]
+    }
+}

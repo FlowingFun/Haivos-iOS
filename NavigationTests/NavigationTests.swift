@@ -37,11 +37,22 @@ final class NavigationTests: XCTestCase {
         _ = find(app, "computer-project-p")
         capture("navFromPin")
         find(app, "workspace-tab-2").tap()
+        find(app, "打开侧栏").tap()
+        let shortcut = find(app, "sidebar-tab-7")
+        capture("navSidebarPinned")
+        shortcut.tap()
+        _ = find(app, "computer-project-p")
+        XCTAssertTrue(find(app, "workspace-tab-7").isSelected)
+        find(app, "workspace-tab-2").tap()
         find(app, "tool-7").press(forDuration: 1.2)
         let unpin = find(app, "从底部导航移除")
         capture("navUnpinMenu")
         unpin.tap()
         XCTAssertTrue(app.buttons["workspace-tab-7"].waitForNonExistence(timeout: 10))
+        find(app, "打开侧栏").tap()
+        _ = find(app, "sidebar-tab-2")
+        XCTAssertFalse(app.buttons["sidebar-tab-7"].exists)
+        capture("navSidebarRemoved")
     }
 
     func testOpenThreadFromTools() {

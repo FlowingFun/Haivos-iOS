@@ -188,32 +188,36 @@ struct WorkspaceTabs<Root: View>: View {
     @Binding var selected: Int
     let openSidebar: () -> Void
     let home: Root
-    @AppStorage("pinned") private var pinned = PinnedShortcuts()
+    let tabs: [WorkspaceTab]
     @State private var hidesTabs = false
 
     var body: some View {
         GeometryReader { proxy in
             TabView(selection: $selected) {
-                NavigationStack { home }.toolbar(.hidden, for: .tabBar).tag(0)
-                NavigationStack { HaviHub() }.toolbar(.hidden, for: .tabBar).tag(1)
-                ForEach(pinned.items, id: \.self) { item in
-                    NavigationStack { item.screen }
-                        .toolbar(.hidden, for: .tabBar).tag(item.tabID)
+                ForEach(tabs) { tab in
+                    NavigationStack {
+                        switch tab {
+                        case .home: home
+                        case .havi: HaviHub()
+                        case .tool(let item): item.screen
+                        case .more: Tools(openSidebar: openSidebar)
+                        }
+                    }
+                    .toolbar(.hidden, for: .tabBar)
+                    .tag(tab.id)
                 }
-                NavigationStack { Tools(openSidebar: openSidebar) }
-                    .toolbar(.hidden, for: .tabBar).tag(2)
             }
             .onPreferenceChange(HideWorkspaceTabs.self) { hidesTabs = $0 }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !hidesTabs && proxy.safeAreaInsets.bottom < 80 {
-                    WorkspaceTabStrip(selected: $selected, pins: pinned.items, width: proxy.size.width)
+                    WorkspaceTabStrip(selected: $selected, tabs: tabs, width: proxy.size.width)
                         .padding(.bottom, max(-14, 20 - proxy.safeAreaInsets.bottom))
                 }
             }
         }
         .sensoryFeedback(.selection, trigger: selected)
-        .onChange(of: pinned) {
-            if selected > 2 && !pinned.items.contains(where: { $0.tabID == selected }) { selected = 2 }
+        .onChange(of: tabs) {
+            if !tabs.contains(where: { $0.id == selected }) { selected = WorkspaceTab.more.id }
         }
     }
 }
@@ -225,7 +229,7 @@ struct HideWorkspaceTabs: PreferenceKey {
 
 private struct WorkspaceTabStrip: View {
     @Binding var selected: Int
-    let pins: [Shortcut]
+    let tabs: [WorkspaceTab]
     let width: CGFloat
     @Environment(\.layoutDirection) private var direction
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -234,10 +238,9 @@ private struct WorkspaceTabStrip: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let order = [0, 1] + pins.map(\.tabID) + [2]
-        let count = CGFloat(order.count)
+        let count = CGFloat(tabs.count)
         let step = min(78, max(44, (width - 32) / count))
-        let position = CGFloat(order.firstIndex(of: selected) ?? 0) - (count - 1) / 2
+        let position = CGFloat(tabs.firstIndex(where: { $0.id == selected }) ?? 0) - (count - 1) / 2
         ZStack {
             selection
                 .frame(width: min(60, step - 4), height: 37)
@@ -245,23 +248,12 @@ private struct WorkspaceTabStrip: View {
                 .animation(reduced ? nil : .snappy(duration: 0.24), value: position)
                 .allowsHitTesting(false).accessibilityHidden(true)
             HStack(spacing: 0) {
-                tab(0, "首页", step) {
-                    Image("HomeMark").renderingMode(.template).resizable().scaledToFit()
-                        .frame(width: 20, height: 20)
-                }
-                tab(1, "Havi", step) {
-                    Image("HaviMark").renderingMode(.original).resizable().scaledToFit()
-                        .frame(width: 23, height: 23)
-                }
-                ForEach(pins, id: \.self) { item in
-                    tab(item.tabID, item.rawValue, step) { Image(systemName: item.symbol) }
-                }
-                tab(2, "更多", step) {
-                    Image(systemName: "circle.grid.2x2").font(.system(size: 18, weight: .semibold))
+                ForEach(tabs) { tab in
+                    button(for: tab, step: step)
                 }
             }
         }
-        .animation(reduced ? nil : .snappy(duration: 0.22), value: pins)
+        .animation(reduced ? nil : .snappy(duration: 0.22), value: tabs)
         .accessibilityElement(children: .contain)
     }
 
@@ -276,21 +268,39 @@ private struct WorkspaceTabStrip: View {
         }
     }
 
-    private func tab<Glyph: View>(_ id: Int, _ title: String, _ step: CGFloat,
-                                  @ViewBuilder icon: () -> Glyph) -> some View {
-        let active = selected == id
-        return Button { selected = id } label: {
-            icon()
-                .font(.system(size: 18, weight: .medium))
+    private func button(for tab: WorkspaceTab, step: CGFloat) -> some View {
+        let active = selected == tab.id
+        return Button { selected = tab.id } label: {
+            WorkspaceGlyph(tab: tab)
                 .symbolVariant(active ? .fill : .none)
                 .foregroundStyle(active ? Color.ink : Color.ink.opacity(contrast == .increased ? 0.76 : 0.56))
                 .frame(width: step, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title)
+        .accessibilityLabel(tab.title)
         .accessibilityAddTraits(active ? .isSelected : [])
-        .accessibilityIdentifier("workspace-tab-\(id)")
+        .accessibilityIdentifier("workspace-tab-\(tab.id)")
+    }
+}
+
+struct WorkspaceGlyph: View {
+    let tab: WorkspaceTab
+    var sidebar = false
+
+    var body: some View {
+        switch tab {
+        case .home:
+            Image("HomeMark").renderingMode(.template).resizable().scaledToFit()
+                .frame(width: sidebar ? 24 : 20, height: sidebar ? 24 : 20)
+        case .havi:
+            Image("HaviMark").renderingMode(.original).resizable().scaledToFit()
+                .frame(width: sidebar ? 28 : 23, height: sidebar ? 28 : 23)
+        case .tool(let item):
+            Image(systemName: item.symbol).font(.system(size: sidebar ? 22 : 18, weight: .medium))
+        case .more:
+            Image(systemName: "circle.grid.2x2").font(.system(size: sidebar ? 23 : 18, weight: .semibold))
+        }
     }
 }
 

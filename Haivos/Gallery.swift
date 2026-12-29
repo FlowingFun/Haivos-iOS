@@ -133,8 +133,10 @@
                     #if targetEnvironment(simulator)
                     // Each gallery launch has its own fixture, independent of the previous pin test.
                     let initialPins = switch page {
-                    case "toolsFull", "pinnedComputer": Shortcut.computers.rawValue
-                    case "toolsUnpin", "toolsReplace": "电脑会话|项目"
+                    case "toolsFull", "pinnedComputer", "sidebarPin": Shortcut.computers.rawValue
+                    case "toolsUnpin", "toolsReplace", "sidebarFull", "sidebarFullDark": "电脑会话|项目"
+                    case "sidebarReplace": "知识库|项目"
+                    case "sidebarUnpin": "项目"
                     default: Shortcut.none.rawValue
                     }
                     UserDefaults.standard.set(initialPins, forKey: "pinned")

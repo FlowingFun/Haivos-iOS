@@ -11,6 +11,7 @@ struct MenuGlyph: View {
 
 struct MainTabs: View {
     @State private var selected: Int
+    @AppStorage("pinned") private var pinned = PinnedShortcuts()
 
     init(selected: Int = 0) {
         _selected = State(initialValue: selected)
@@ -45,17 +46,18 @@ struct MainTabs: View {
         #endif
         // Cover the tab bar instead of hiding it. Changing its visibility resizes
         // both the composer and the entire history viewport during the first frame.
+        let tabs = pinned.tabs
         WorkspaceTabs(selected: $selected, openSidebar: {
             selected = 0
             place = nil
             target = nil
             showNew = false
             reveal(true)
-        }, home: home)
+        }, home: home, tabs: tabs)
         .modifier(SidebarAccess(presentation: sidebar))
         .overlay {
             if selected == 0 && place == nil && target == nil && !showNew {
-                SidebarLayer(presentation: sidebar, reveal: reveal, sidebarPanel: sidebarPanel)
+                SidebarLayer(presentation: sidebar, reveal: reveal, sidebarPanel: sidebarPanel(tabs))
             }
         }
     }
@@ -94,7 +96,7 @@ struct MainTabs: View {
             }
             #if DEBUG
                 .task {
-                    if ["sidebar", "sidebarDark", "sidebarLarge", "sidebarAccent", "sidebarAccentDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                    if ["sidebar", "sidebarDark", "sidebarLarge", "sidebarAccent", "sidebarAccentDark", "sidebarPin", "sidebarFull", "sidebarFullDark", "sidebarUnpin", "sidebarReplace"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         sidebar.open = true
                     } else if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("flow") {
                         do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
@@ -210,15 +212,13 @@ struct MainTabs: View {
         }.buttonStyle(FloatingGlass()).padding(.horizontal, 16).padding(.vertical, 6)
     }
 
-    private var sidebarPanel: some View {
+    private func sidebarPanel(_ tabs: [WorkspaceTab]) -> some View {
         #if DEBUG
         SidebarProbe.panel()
         #endif
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                sidebarLink("首页", tab: 0)
-                sidebarLink("Havi", tab: 1)
-                sidebarLink("更多", tab: 2)
+                ForEach(tabs) { tab in sidebarLink(tab) }
                 Text("聊天").font(.system(size: historySize, weight: .medium))
                     .frame(minHeight: 47.5).padding(.top, 21.5)
                     .accessibilityAddTraits(.isHeader)
@@ -292,28 +292,18 @@ struct MainTabs: View {
         .frame(minHeight: max(47.5, historySize * 1.5))
     }
 
-    private func sidebarLink(_ title: String, tab: Int) -> some View {
+    private func sidebarLink(_ tab: WorkspaceTab) -> some View {
         Button {
             reveal(false)
-            if selected != tab { selected = tab }
+            if selected != tab.id { selected = tab.id }
         } label: {
             HStack(spacing: 16) {
-                Group {
-                    switch tab {
-                    case 0:
-                        Image("HomeMark").renderingMode(.template).resizable().scaledToFit()
-                            .frame(width: 24, height: 24)
-                    case 1:
-                        Image("HaviMark").renderingMode(.original).resizable().scaledToFit()
-                            .frame(width: 28, height: 28)
-                    default:
-                        Image(systemName: "circle.grid.2x2").font(.system(size: 23, weight: .semibold))
-                            .symbolVariant(.none)
-                    }
-                }.frame(width: 28).accessibilityHidden(true)
-                Text(title).font(.system(size: linkSize, weight: .medium))
+                WorkspaceGlyph(tab: tab, sidebar: true).symbolVariant(.none)
+                    .frame(width: 28).accessibilityHidden(true)
+                Text(tab.title).font(.system(size: linkSize, weight: .medium))
             }.contentShape(Rectangle())
         }
+        .accessibilityIdentifier("sidebar-tab-\(tab.id)")
         .frame(maxWidth: .infinity, minHeight: 55.5, alignment: .leading)
     }
 
