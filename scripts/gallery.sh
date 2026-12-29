@@ -20,7 +20,8 @@ if [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesDark preferencesLarge preferencesSearch preferencesColors preferencesColorsDark profile reading memories memoriesDark haviMemories)
 elif [[ "${1:-}" = --review ]]; then
     # Keep related states on the same simulator and switch appearance only once.
-    pages=(computerLoading computer computerOpen computerLarge computerDraft
+    # Let the simulator present any first-use keyboard tips before editing a draft.
+    pages=(computerLoading computer computerOpen computerLarge loginKeyboard computerDraft
            search send stopExpanded compactDraft activityOpenDiff
            havi haviActivity haviActivityLarge tools toolsSearch projects library schedule extensions modelsOpen
            preferencesColors preferencesLarge register registerKeyboard

@@ -644,6 +644,7 @@ struct DeviceSpace: View {
     private func refresh() async {
         #if DEBUG
             if ProcessInfo.processInfo.environment["GALLERY"] == "computerLoading" {
+                Gallery.settled = true
                 try? await Task.sleep(for: .seconds(30))
                 return
             }
@@ -652,7 +653,9 @@ struct DeviceSpace: View {
         await loadProjects()
         await recent
         #if DEBUG
-            if ["computerOpen", "computerOpenDark", "computerLarge"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") { expanded.insert("p") }
+            let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
+            if ["computerOpen", "computerOpenDark", "computerLarge"].contains(scene) { expanded.insert("p") }
+            if scene.hasPrefix("computer"), scene != "computerDraft" { Gallery.settled = true }
         #endif
     }
 

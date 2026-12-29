@@ -435,22 +435,29 @@ struct MessageMatch: Identifiable, Sendable {
                 let match = text.range(of: term, options: ListSearch.options)
             else { continue }
             let preview = excerpt(text, match: match)
-            let label = !entry.mine && !term.contains("*") && preview.contains("**") && !text.contains("`")
-                ? previewWithoutEmphasis(preview) : preview
+            // A search window can cut a pair in half. Verify the pairs in
+            // the source first, then take the excerpt around the visible term.
+            // Keep large messages, user text and literal syntax untouched.
+            let label: String
+            if !entry.mine, !term.contains("*"), preview.contains("**"), text.utf8.count <= 8192,
+               let visible = withoutEmphasis(text),
+               let hit = visible.range(of: term, options: ListSearch.options) {
+                label = excerpt(visible, match: hit)
+            } else {
+                label = preview
+            }
             results.append(MessageMatch(id: entry.id, mine: entry.mine, text: label))
         }
         return results
     }
 
-    // Only drop unambiguous paired bold markers in a bounded assistant excerpt.
-    // A clipped pair, escaped syntax or a formula should remain searchable verbatim.
-    private static func previewWithoutEmphasis(_ preview: String) -> String {
-        guard !preview.contains("\\"), !preview.contains("$"), !preview.contains("***") else { return preview }
-        let parts = preview.components(separatedBy: "**")
-        guard parts.count > 2, !parts.count.isMultiple(of: 2) else { return preview }
+    private static func withoutEmphasis(_ text: String) -> String? {
+        guard !text.contains("\\"), !text.contains("$"), !text.contains("***"), !text.contains("`") else { return nil }
+        let parts = text.components(separatedBy: "**")
+        guard parts.count > 2, !parts.count.isMultiple(of: 2) else { return nil }
         for i in stride(from: 1, to: parts.count, by: 2) {
             guard let first = parts[i].first, let last = parts[i].last,
-                  !first.isWhitespace, !last.isWhitespace else { return preview }
+                  !first.isWhitespace, !last.isWhitespace else { return nil }
         }
         return parts.joined()
     }

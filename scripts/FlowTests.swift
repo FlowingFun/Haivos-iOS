@@ -635,6 +635,15 @@ import Foundation
         precondition(previews.dropLast().map(\.text) == formatted.dropFirst().reversed().map(\.text))
         let literal = await MessageMatch.search(formatted, for: "**草稿**")
         precondition(literal.map(\.text) == ["`**草稿**`", "保留**草稿**"])
+        // The 56-character right edge falls inside the Thursday heading.
+        let releasePlan = MessageMatch(id: "plan", mine: false, text:
+            "本周有两项更新准备上线，分别是**离线草稿**和**文件预览**。\n\n**周三 · 联调**\n验证断网后重新打开会话，确认草稿能恢复。\n\n**周四 · 验收**\n用实际文档检查预览效果，补齐深色模式截图。\n\n**周五 · 发布**\n确认签名和版本号后，分批开放更新。")
+        let matchedPlan = await MessageMatch.search([releasePlan], for: "草稿")
+        precondition(matchedPlan.first?.id == "plan")
+        precondition(matchedPlan.first?.text.contains("分别是离线草稿和文件预览。 周三 · 联调") == true)
+        precondition(matchedPlan.first?.text.contains("*") == false)
+        let originalPlan = await MessageMatch.search([releasePlan], for: "**离线草稿**")
+        precondition(originalPlan.first?.text.contains("**离线草稿**") == true)
         let blank = await MessageMatch.search(sample.searchableMessages, for: " ")
         precondition(blank.isEmpty)
 

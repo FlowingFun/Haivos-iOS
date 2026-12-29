@@ -58,6 +58,7 @@ struct ComputerInput: View {
             guard ProcessInfo.processInfo.environment["GALLERY"] == "computerDraft" else { return }
             do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
             typing.wrappedValue = true
+            Gallery.settled = true
         }
         #endif
         .onDisappear { visible = false }
