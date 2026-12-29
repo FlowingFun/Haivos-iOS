@@ -1,0 +1,81 @@
+import XCTest
+
+// Launch the tools tab with offline fixtures. Gestures, menus, navigation and
+// keyboard focus use the same SwiftUI hierarchy as an ordinary launch.
+@MainActor
+final class NavigationTests: XCTestCase {
+    private func launch() -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment["GALLERY"] = "tools"
+        app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-appearance", "0"]
+        app.launch()
+        return app
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func find(_ app: XCUIApplication, _ name: String) -> XCUIElement {
+        let item = app.descendants(matching: .any).matching(identifier: name).firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 20), "Missing \(name)")
+        return item
+    }
+
+    func testLongPressAndRemove() {
+        let app = launch()
+        let computer = find(app, "tool-7")
+        computer.press(forDuration: 1.2)
+        let pin = find(app, "添加到底部导航")
+        capture("navPinMenu")
+        pin.tap()
+        find(app, "workspace-tab-7").tap()
+        _ = find(app, "computer-project-p")
+        capture("navFromPin")
+        find(app, "workspace-tab-2").tap()
+        find(app, "tool-7").press(forDuration: 1.2)
+        let unpin = find(app, "从底部导航移除")
+        capture("navUnpinMenu")
+        unpin.tap()
+        XCTAssertTrue(app.buttons["workspace-tab-7"].waitForNonExistence(timeout: 10))
+    }
+
+    func testOpenThreadFromTools() {
+        let app = launch()
+        find(app, "tool-7").tap()
+        find(app, "computer-project-p").tap()
+        find(app, "computer-thread-1").tap()
+        _ = find(app, "composer-input")
+        let more = find(app, "workspace-tab-2")
+        XCTAssertTrue(more.isSelected)
+        capture("navThread")
+    }
+
+    func testFocusAndDismiss() {
+        let app = launch()
+        find(app, "tool-7").tap()
+        _ = find(app, "computer-project-p")
+        XCTAssertFalse(app.buttons["选择项目"].exists)
+        find(app, "composer-input").tap()
+        let project = find(app, "选择项目")
+        capture("navFocus")
+        XCTAssertFalse(app.buttons["workspace-tab-2"].exists)
+        project.tap()
+        find(app, "移动端").tap()
+        let branch = find(app, "选择分支")
+        capture("navProject")
+        branch.tap()
+        find(app, "feature/drafts").tap()
+        _ = find(app, "收起新任务输入框")
+        capture("navBranch")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.27)).tap()
+        _ = find(app, "workspace-tab-2")
+        XCTAssertFalse(app.buttons["选择分支"].exists)
+        _ = find(app, "computer-project-p")
+        capture("navClosed")
+    }
+}

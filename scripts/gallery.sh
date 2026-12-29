@@ -164,3 +164,6 @@ done
 if [[ "${1:-}" = --sidebar ]]; then
     swift scripts/CheckHome.swift build/screens/{home,homeKeyboard,homeLoadingDark,dark,composeDark,sidebar,sidebarDark,sidebarAccent,sidebarAccentDark,login,loginDark,profile,sendAccent,haviChat,computer}.png
 fi
+if [[ "${1:-}" = --navigation ]]; then
+    scripts/navigation-tests.sh "$device"
+fi

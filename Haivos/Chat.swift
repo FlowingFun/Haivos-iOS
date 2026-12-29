@@ -64,7 +64,7 @@ struct Chat: View {
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .background { GlassCanvas(context: tabRoot ? .workspace : .reading) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                composerDock.padding(.bottom, tabRoot && !typing ? 4 : 0).background {
+                composerDock.padding(.bottom, typing ? 0 : 4).background {
                     LinearGradient(colors: [.clear, Color.paper.opacity(0.64)],
                                    startPoint: .top, endPoint: .center).padding(.top, -14)
                         .allowsHitTesting(false)
@@ -72,7 +72,7 @@ struct Chat: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
-            .preference(key: HideWorkspaceTabs.self, value: !tabRoot || typing)
+            .preference(key: HideWorkspaceTabs.self, value: typing)
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     let title = model.room.title.or(model.submission.map { String($0.text.prefix(32)) } ?? model.room.channel.label)
@@ -1024,6 +1024,7 @@ struct Composer: View {
             TextField("消息", text: model.submission == nil ? $model.draft.text : .constant(""), prompt: Text(prompt).foregroundColor(.quiet), axis: .vertical)
                 .foregroundStyle(Color.ink)
                 .lineLimit(1...inputLines)
+                .accessibilityIdentifier("composer-input")
                 .focused(typing)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(height: compact ? 44 : nil)

@@ -33,6 +33,7 @@ struct Tools: View {
                             }.buttonStyle(GlassTile(radius: 24))
                                 .transition(reduced ? .identity : .opacity)
                                 .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                .accessibilityIdentifier("tool-\(item.tabID)")
                                 .contextMenu { pinAction(item) }
                                 .accessibilityHint(item.detail)
                                 .accessibilityActions { pinAction(item) }
@@ -658,6 +659,7 @@ struct DeviceSpace: View {
                 if !open && items.first?.run_active.flag == true { runningMark }
             }.frame(minHeight: 48).contentShape(Rectangle())
         }.accessibilityValue(open ? "已展开" : "已收起")
+            .accessibilityIdentifier("computer-project-\(project.id)")
         if open {
             conversationRows(items, project: project.id)
             if items.isEmpty && !loadingRooms {
@@ -697,7 +699,7 @@ struct DeviceSpace: View {
                     }
                 }.padding(.vertical, 6).frame(minHeight: 44)
                     .padding(.leading, project.isEmpty ? 0 : 36).contentShape(Rectangle())
-            }
+            }.accessibilityIdentifier("computer-thread-\(item.id)")
         }
         if items.count > limit {
             Button("显示更多") { limits[project] = limit + 24 }
