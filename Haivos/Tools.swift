@@ -435,6 +435,8 @@ struct DeviceSpace: View {
                     .frame(maxWidth: 740).frame(maxWidth: .infinity)
             }
         }
+        // An empty ScrollView can be narrower than the placeholder during cold start.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { GlassCanvas(context: .reading) }
         .overlay { if waiting { ListPlaceholder() } }
         .navigationTitle(device.name.string)

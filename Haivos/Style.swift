@@ -55,7 +55,7 @@ struct ListPlaceholder: View {
             ForEach(0..<4, id: \.self) { index in
                 HStack(spacing: 12) {
                     Circle().frame(width: 24, height: 24)
-                    Capsule().frame(maxWidth: index.isMultiple(of: 2) ? 180 : 132, maxHeight: 16)
+                    Capsule().frame(height: 14).frame(maxWidth: index.isMultiple(of: 2) ? 180 : 132)
                 }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
         }.foregroundStyle(.primary.opacity(0.10))
@@ -71,8 +71,10 @@ struct ListPlaceholder: View {
             }
             .compositingGroup()
             .opacity(delayed ? 1 : 0)
+            .animation(reduced || lowPower ? nil : .easeOut(duration: 0.12), value: delayed)
+            .frame(maxWidth: 740, alignment: .leading)
             .padding(.horizontal, 20).padding(.top, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .allowsHitTesting(false).accessibilityElement(children: .ignore).accessibilityLabel("正在加载")
             .task {
                 do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
