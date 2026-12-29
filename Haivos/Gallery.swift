@@ -118,7 +118,8 @@
                     ready = true
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.
-                    if page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
+                    if ["home", "homeLarge", "homeOpen", "dark", "homeOpenDark"].contains(page)
+                        || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {
                         for _ in 0..<160 {

@@ -7,7 +7,29 @@ for path in CommandLine.arguments.dropFirst() {
     guard let image = NSBitmapImageRep(data: data) else { fatalError("Unreadable screenshot: \(path)") }
     let width = image.pixelsWide
     let height = image.pixelsHigh
-    if path.hasSuffix("/sidebarAccent.png") || path.hasSuffix("/sidebarAccentDark.png") {
+    let file = URL(fileURLWithPath: path).lastPathComponent
+    if ["sidebar.png", "sidebarDark.png", "sidebarAccent.png", "sidebarAccentDark.png"].contains(file) {
+        // The tint alone can pass even if the composited glass covers the
+        // label. Sample inside all three disks, away from shadows and rims.
+        let dark = file.hasSuffix("Dark.png")
+        func checkGlyph(_ name: String, _ left: Int, _ right: Int, light: Bool) {
+            var count = 0
+            var foreground = 0
+            for y in stride(from: height * 923 / 1000, to: height * 949 / 1000, by: 3) {
+                for x in stride(from: width * left / 1000, to: width * right / 1000, by: 3) {
+                    guard let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                    count += 1
+                    if light ? c.greenComponent > 0.75 : c.greenComponent < 0.40 { foreground += 1 }
+                }
+            }
+            guard count > 0 && foreground * 20 > count else { fatalError("Missing \(name) in \(file)") }
+            print("Checked \(name) in \(file) (\(foreground)/\(count))")
+        }
+        checkGlyph("new label", 116, 290, light: !dark || file.contains("Accent"))
+        checkGlyph("search icon", 712, 777, light: dark)
+        checkGlyph("settings icon", 843, 910, light: dark)
+        if !file.contains("Accent") { continue }
+
         // Check the lower leading action, not another tinted control elsewhere.
         let purple = path.hasSuffix("/sidebarAccentDark.png")
         var matches = 0

@@ -242,13 +242,9 @@ struct MainTabs: View {
                 .frame(height: 80).allowsHitTesting(false)
         }
         .ignoresSafeArea(.container, edges: .bottom)
-        .overlay(alignment: .bottom) {
-            if #available(iOS 26.0, *) {
-                GlassEffectContainer(spacing: 0) { sidebarActions }
-            } else {
-                sidebarActions
-            }
-        }
+        // GlassTile owns each lens. An outer glass container can composite
+        // the whole footer above the glyphs when the drawer fades in.
+        .overlay(alignment: .bottom) { sidebarActions }
     }
 
     private func historyRow(_ item: JSON) -> some View {
@@ -445,8 +441,10 @@ private struct RecentStack: View {
         )
         #if DEBUG
         .onAppear {
-            if ["homeOpen", "homeOpenDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
-                expanded = true
+            let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
+            if ["homeOpen", "homeOpenDark"].contains(scene) { expanded = true }
+            if ["home", "homeLarge", "homeOpen", "dark", "homeOpenDark"].contains(scene) {
+                Gallery.settled = true
             }
         }
         #endif
