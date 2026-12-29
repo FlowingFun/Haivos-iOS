@@ -21,7 +21,7 @@ if [[ "${1:-}" = --settings ]]; then
 elif [[ "${1:-}" = --pages ]]; then
     pages=(havi haviLarge haviReduced haviDark haviActivity haviActivityLarge haviActivityDark tools toolsLarge toolsSearch toolsDark devices computer computerOpen computerLarge computerLoading computerDark activity activityOpen activityOpenDark)
 elif [[ "${1:-}" = --sidebar ]]; then
-    pages=(home sidebar sidebarAccent sidebarMotion sidebarMotionSlow tools homeKeyboard sidebarLarge toolsLarge toolsSearch
+    pages=(sidebarProbe home sidebar sidebarAccent sidebarMotion sidebarMotionSlow tools homeKeyboard sidebarLarge toolsLarge toolsSearch
            login profile haviChat computer sendAccent preferences reading directory richReply homeLoadingDark dark sidebarDark sidebarAccentDark toolsDark composeDark loginDark computerDark)
 elif [[ "${1:-}" = --chat ]]; then
     pages=(flowStart flowStream flowDone streamPreview richReply richReplyLarge historyStart historyAdded activityOpen send stopping dark richReplyDark activityOpenDark sendDark)
@@ -46,7 +46,7 @@ for page in "${pages[@]}"; do
     fi
     echo "Rendering $page"
     ready="$container/Documents/ready-$page"
-    rm -f "$ready"
+    rm -f "$ready" "$container/Documents/sidebar-frames.csv"
     accent=默认
     case "$page" in
         sendAccent|sidebarAccent) accent=松石青 ;;
@@ -54,6 +54,14 @@ for page in "${pages[@]}"; do
     esac
     rm -f "$container/Documents/motion-start" "$container/Documents/sidebar-done"
     SIMCTL_CHILD_GALLERY="$page" xcrun simctl launch --terminate-running-process "$device" app.haivos.ios -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN -appearance 0 -accent "$accent"
+    if [[ "$page" = sidebarProbe ]]; then
+        for n in {1..120}; do
+            if test -s "$container/Documents/sidebar-frames.csv"; then break; fi
+            sleep 1
+        done
+        cp "$container/Documents/sidebar-frames.csv" build/screens/
+        continue
+    fi
     for n in {1..180}; do
         if test -f "$ready"; then break; fi
         sleep 1

@@ -42,6 +42,9 @@ struct MainTabs: View {
     @Environment(\.scenePhase) var phase
     var active: Int { index.running.count }
     var body: some View {
+        #if DEBUG
+        let _ = SidebarProbe.root()
+        #endif
         // Cover the tab bar instead of hiding it. Changing its visibility resizes
         // both the composer and the entire history viewport during the first frame.
         WorkspaceTabs(selected: $selected, openSidebar: {
@@ -239,7 +242,10 @@ struct MainTabs: View {
     }
 
     private var sidebarPanel: some View {
-        ScrollView {
+        #if DEBUG
+        SidebarProbe.panel()
+        #endif
+        return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 sidebarLink("首页", tab: 0)
                 sidebarLink("Havi", tab: 1)
@@ -503,6 +509,9 @@ private struct SidebarLayer<Panel: View>: View {
 
     var body: some View {
         GeometryReader { geometry in
+            #if DEBUG
+            let _ = SidebarProbe.layer()
+            #endif
             let width = max(1, min(560, geometry.size.width))
             let progress = movement.progress(open: sidebar, width: width, reduced: reduced)
             let phase = SidebarPhases(progress: progress)
@@ -534,8 +543,25 @@ private struct SidebarLayer<Panel: View>: View {
             }
             #if DEBUG
             .task {
-                guard ProcessInfo.processInfo.environment["GALLERY"]?.hasPrefix("sidebarMotion") == true else { return }
-                await recordPreview(width: width)
+                let page = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
+                if page == "sidebarProbe" {
+                    try? await Task.sleep(for: .seconds(4))
+                    try? await SidebarProbe.shared.run(reveal: reveal) { _, fraction in
+                        var swipe = SidebarDrag()
+                        swipe.update(horizontal: width * fraction, vertical: 0)
+                        replay = swipe
+                    } release: { opening, fraction, projection in
+                        var swipe = SidebarDrag()
+                        swipe.update(horizontal: width * fraction, vertical: 0)
+                        withAnimation(SidebarMotion.settle) {
+                            replay = nil
+                            finish(swipe, opening: opening, horizontal: swipe.distance, vertical: 0,
+                                   projected: width * projection, width: width)
+                        }
+                    }
+                } else if page.hasPrefix("sidebarMotion") {
+                    await recordPreview(width: width)
+                }
             }
             #endif
         }
