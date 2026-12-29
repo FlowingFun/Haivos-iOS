@@ -19,9 +19,9 @@ pages=(launch login register loginKeyboard registerKeyboard home avatar picker h
 if [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesDark preferencesLarge preferencesSearch preferencesColors preferencesColorsDark profile reading memories memoriesDark haviMemories)
 elif [[ "${1:-}" = --pages ]]; then
-    pages=(devices computer computerOpen computerDraft computerLarge computerLoading computerEmpty computerNoHost computerSearch
+    pages=(home homeOpen devices computer computerOpen computerDraft computerLarge computerLoading computerEmpty computerNoHost computerSearch
            activity activityOpen activityOpenDiff activityEmpty activityLarge activityApproval computerPair
-           computerDark computerOpenDark activityOpenDark activityDark haviDark haviActivityDark toolsDark
+           dark homeOpenDark computerDark computerOpenDark activityOpenDark activityDark haviDark haviActivityDark toolsDark
            havi haviLarge haviReduced haviActivity haviActivityLarge tools toolsLarge toolsSearch)
 elif [[ "${1:-}" = --sidebar ]]; then
     # Let the simulator complete its first launch before measuring a new

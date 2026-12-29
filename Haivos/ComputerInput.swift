@@ -92,11 +92,11 @@ struct ComputerInput: View {
                 }
                 ForEach(projects) { item in
                     Button { select(item.id) } label: {
-                        Label(item.name.string.or("未命名项目"), systemImage: project == item.id ? "checkmark" : "folder")
+                        Label(item.name.string.or("未命名项目"), systemImage: project == item.id ? "checkmark" : Shortcut.projects.symbol)
                     }
                 }
             } label: {
-                chip("folder", names[project]?.or("未命名项目") ?? "选择项目")
+                chip(Shortcut.projects.symbol, names[project]?.or("未命名项目") ?? "选择项目")
             }.accessibilityLabel("选择项目").accessibilityValue(names[project] ?? "不关联项目")
             if validProject && !project.isEmpty {
                 if let values = branches, values.project == project {

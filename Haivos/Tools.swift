@@ -103,7 +103,6 @@ struct Tools: View {
 extension Shortcut {
     fileprivate var cardIcon: String {
         switch self {
-        case .projects: "folder.fill"
         case .library: "books.vertical.fill"
         case .schedule: "clock.fill"
         case .computers: "terminal.fill"
@@ -571,9 +570,9 @@ struct DeviceSpace: View {
             }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: open ? "folder.fill" : "folder")
+                Image(systemName: Shortcut.projects.symbol).symbolVariant(.none)
                     .font(.title3).foregroundStyle(Color.graphite).frame(width: 24, height: 24)
-                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                    .accessibilityHidden(true)
                 Text(project.name.string.or("未命名项目")).font(.callout).foregroundStyle(Color.ink)
                     .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
                 Spacer(minLength: 0)

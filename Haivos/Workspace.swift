@@ -464,7 +464,7 @@ private struct RecentStack: View {
         let tint = name.isEmpty ? Color.slate : Color.adaptive(0x2479c9, 0x69bbff)
         let running = item.run_active.flag
         return HStack(spacing: 12) {
-            Image(systemName: name.isEmpty ? "bubble.left" : "folder.fill")
+            Image(systemName: name.isEmpty ? "bubble.left" : Shortcut.projects.symbol).symbolVariant(.none)
                 .symbolRenderingMode(.hierarchical).font(.system(size: 21, weight: .medium))
                 .foregroundStyle(tint).frame(width: 44, height: 44)
                 .background(tint.opacity(0.10), in: Circle()).accessibilityHidden(true)
