@@ -667,6 +667,19 @@ struct RecentSearches {
     mutating func remove(_ term: String) { terms.removeAll { $0 == term } }
 }
 
+// Finish covering the home transcript before showing the drawer transcript.
+// The same thresholds run backwards while closing or reversing a swipe.
+struct SidebarPhases {
+    let backdrop: Double
+    let content: Double
+
+    init(progress: CGFloat) {
+        let fraction = Double(min(1, max(0, progress)))
+        backdrop = min(1, fraction / 0.4)
+        content = max(0, (fraction - 0.4) / 0.6)
+    }
+}
+
 // A drag that began as vertical scrolling must not take over the drawer
 // when the finger moves sideways later in the same gesture.
 struct SidebarDrag: Equatable {

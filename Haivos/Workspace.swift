@@ -17,7 +17,7 @@ struct MainTabs: View {
     }
 
     @ScaledMetric(relativeTo: .title2) private var linkSize: CGFloat = 23
-    @ScaledMetric(relativeTo: .body) private var historySize: CGFloat = 16.8
+    @ScaledMetric(relativeTo: .body) private var historySize: CGFloat = 17
     @Environment(Session.self) var session
     @State private var index = HomeIndex()
     @State private var fetching = false
@@ -259,7 +259,7 @@ struct MainTabs: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(index.history.dropFirst(12)) { historyRow($0) }
                 }
-            }.padding(.horizontal, 26).padding(.top, 17).padding(.bottom, 108)
+            }.padding(.horizontal, 25.5).padding(.top, 17).padding(.bottom, 108)
                 .buttonStyle(.plain)
         }
         .refreshable { await load() }
@@ -347,7 +347,8 @@ struct MainTabs: View {
                     Image(systemName: "magnifyingglass").frame(width: 44, height: 44).contentShape(Circle())
                 }.accessibilityLabel("搜索聊天")
                 Button { visit(.preferences) } label: {
-                    Image(systemName: "gearshape").frame(width: 44, height: 44).contentShape(Circle())
+                    SidebarSettingsIcon().stroke(style: StrokeStyle(lineWidth: 2, lineJoin: .round))
+                        .frame(width: 22, height: 22).frame(width: 44, height: 44).contentShape(Circle())
                 }.accessibilityLabel("设置")
             }.font(.system(size: 20, weight: .medium)).padding(.horizontal, 2)
                 .frame(height: 45)
@@ -437,6 +438,32 @@ private struct SidebarHomeIcon: Shape {
     }
 }
 
+private struct SidebarSettingsIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let radius = min(rect.width, rect.height) / 2 - 1
+        func point(_ turn: CGFloat, _ scale: CGFloat) -> CGPoint {
+            let angle = turn * CGFloat.pi / 3 - CGFloat.pi / 2
+            return CGPoint(x: center.x + cos(angle) * radius * scale,
+                           y: center.y + sin(angle) * radius * scale)
+        }
+        var path = Path()
+        path.move(to: point(-0.5, 0.78))
+        for tooth in 0..<6 {
+            let t = CGFloat(tooth)
+            path.addCurve(to: point(t - 0.16, 1), control1: point(t - 0.22, 0.78),
+                          control2: point(t - 0.26, 0.99))
+            path.addQuadCurve(to: point(t + 0.16, 1), control: point(t, 1.02))
+            path.addCurve(to: point(t + 0.5, 0.78), control1: point(t + 0.26, 0.99),
+                          control2: point(t + 0.22, 0.78))
+        }
+        path.closeSubpath()
+        let hole = radius * 0.36
+        path.addEllipse(in: rect.insetBy(dx: rect.midX - hole, dy: rect.midY - hole))
+        return path
+    }
+}
+
 private struct SidebarActionGlass: View {
     @Environment(\.accessibilityReduceTransparency) private var opaque
     @Environment(\.colorSchemeContrast) private var contrast
@@ -454,8 +481,20 @@ private struct SidebarActionGlass: View {
 }
 
 private enum SidebarMotion {
-    // Critically damped settling, k = 440 with a unit mass.
-    static let settle = Animation.spring(response: 2 * Double.pi / sqrt(440.0), dampingFraction: 1, blendDuration: 0)
+    #if DEBUG
+        static let scale = ProcessInfo.processInfo.environment["GALLERY"] == "sidebarMotionSlow" ? 5.0 : 1.0
+    #else
+        static let scale = 1.0
+    #endif
+
+    // Critically damped settling, k = 440 with a unit mass. The fade animations
+    // are scoped to opacity so that moving the panel never waits on a timer.
+    static let settle = Animation.spring(
+        response: 2 * Double.pi / sqrt(440.0) * scale, dampingFraction: 1, blendDuration: 0)
+    static let enter = Animation.timingCurve(0, 0, 0.2, 1, duration: 0.21 * scale).delay(0.10 * scale)
+    static let exit = Animation.timingCurve(0.4, 0, 1, 1, duration: 0.10 * scale)
+    static let cover = Animation.timingCurve(0, 0, 0.2, 1, duration: 0.10 * scale)
+    static let uncover = Animation.easeOut(duration: 0.19 * scale).delay(0.10 * scale)
 }
 
 // Drag updates only move the panel and fade its backdrop. Keep the live home
@@ -485,13 +524,15 @@ private struct SidebarLayer<Panel: View>: View {
         GeometryReader { geometry in
             let width = max(1, min(560, geometry.size.width))
             let progress = movement.progress(open: sidebar, width: width, reduced: reduced)
+            let phase = SidebarPhases(progress: progress)
             let direction: CGFloat = layoutDirection == .leftToRight ? 1 : -1
             let solid = opaqueSidebar || contrast == .increased
             ZStack(alignment: .leading) {
                 sidebarBackdrop(solid: solid)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea(.container)
-                    .opacity(Double(progress))
+                    .opacity(phase.backdrop)
+                    .animation(reduced ? nil : (sidebar ? SidebarMotion.cover : SidebarMotion.uncover), value: sidebar)
                     .contentShape(Rectangle()).onTapGesture { reveal(false) }
                     .accessibilityHidden(true).allowsHitTesting(sidebar)
                 sidebarPanel
@@ -499,8 +540,9 @@ private struct SidebarLayer<Panel: View>: View {
                     .contentShape(Rectangle())
                     .accessibilityHidden(!sidebar)
                     .accessibilityAction(.escape) { reveal(false) }
+                    .opacity(phase.content)
+                    .animation(reduced ? nil : (sidebar ? SidebarMotion.enter : SidebarMotion.exit), value: sidebar)
                     .offset(x: reduced ? 0 : direction * (progress - 1) * width / 3)
-                    .opacity(Double(progress))
                     .simultaneousGesture(sidebarGesture(opening: false, width: width))
                     .allowsHitTesting(sidebar)
                 if !sidebar {
@@ -511,7 +553,7 @@ private struct SidebarLayer<Panel: View>: View {
             }
             #if DEBUG
             .task {
-                guard ProcessInfo.processInfo.environment["GALLERY"] == "sidebarMotion" else { return }
+                guard ProcessInfo.processInfo.environment["GALLERY"]?.hasPrefix("sidebarMotion") == true else { return }
                 await recordPreview(width: width)
             }
             #endif
@@ -527,11 +569,11 @@ private struct SidebarLayer<Panel: View>: View {
             Rectangle().fill(.ultraThinMaterial)
                 .overlay {
                     LinearGradient(
-                        colors: [Color.primary.opacity(0.087), .clear],
-                        startPoint: .leading, endPoint: UnitPoint(x: 0.60, y: 0.5))
-                }
-                .overlay {
-                    Color(uiColor: .systemBackground).opacity(0.23)
+                        stops: [
+                            .init(color: Color.primary.opacity(0.064), location: 0),
+                            .init(color: Color(uiColor: .systemBackground).opacity(0.44), location: 0.60),
+                            .init(color: Color(uiColor: .systemBackground).opacity(0.60), location: 1)
+                        ], startPoint: .leading, endPoint: .trailing)
                 }
         }
     }
@@ -566,17 +608,18 @@ private struct SidebarLayer<Panel: View>: View {
                 try await Task.sleep(for: .milliseconds(100))
             }
             try await Task.sleep(for: .milliseconds(650))
+            let scale = SidebarMotion.scale
             reveal(true)
-            try await Task.sleep(for: .milliseconds(1750))
+            try await Task.sleep(for: .seconds(1.25 + 0.5 * scale))
             reveal(false)
-            try await Task.sleep(for: .milliseconds(1250))
+            try await Task.sleep(for: .seconds(0.75 + 0.5 * scale))
             for (opening, amount, projected) in [(true, 0.64, 0.83), (false, 0.27, 0.09), (false, 0.69, 0.88)] {
                 var swipe = SidebarDrag()
                 let start = ProcessInfo.processInfo.systemUptime
                 var t: CGFloat = 0
                 repeat {
                     try await Task.sleep(for: .milliseconds(16))
-                    t = min(1, CGFloat(ProcessInfo.processInfo.systemUptime - start) / 0.68)
+                    t = min(1, CGFloat(ProcessInfo.processInfo.systemUptime - start) / (0.68 * scale))
                     swipe.update(horizontal: width * CGFloat(amount) * t * (2 - t), vertical: 0)
                     replay = swipe
                 } while t < 1
@@ -585,7 +628,7 @@ private struct SidebarLayer<Panel: View>: View {
                     finish(swipe, opening: opening, horizontal: swipe.distance, vertical: 0,
                            projected: CGFloat(projected) * width, width: width)
                 }
-                try await Task.sleep(for: .milliseconds(1350))
+                try await Task.sleep(for: .seconds(0.85 + 0.5 * scale))
             }
             try Data().write(to: documents.appendingPathComponent("sidebar-done"))
         } catch { return }

@@ -178,6 +178,13 @@ import Foundation
         precondition(ListSearch(" \n ").matches(""))
         precondition(!ListSearch("活动").matches("项目"))
         precondition(SettingsEntry.results(for: "ＴＯＫＥＮ", name: "测试") == [.profile])
+        for step in -1...101 {
+            let phase = SidebarPhases(progress: CGFloat(step) / 100)
+            precondition((0...1).contains(phase.content) && (0...1).contains(phase.backdrop))
+            precondition(phase.content == 0 || phase.backdrop == 1)
+            if step <= 0 { precondition(phase.backdrop == 0) }
+            if step >= 100 { precondition(phase.content == 1) }
+        }
         var vertical = SidebarDrag()
         vertical.update(horizontal: 8, vertical: 15)
         vertical.update(horizontal: 170, vertical: 22)
