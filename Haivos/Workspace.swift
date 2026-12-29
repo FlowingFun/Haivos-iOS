@@ -171,7 +171,8 @@ struct MainTabs: View {
             }
         }
         .background { GlassCanvas() }
-        .safeAreaInset(edge: .bottom, spacing: 0) { dock.padding(.bottom, typing ? 0 : 12) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { dock.padding(.bottom, typing ? 0 : 4) }
+        .preference(key: HideWorkspaceTabs.self, value: typing)
     }
 
     private var greeting: String {

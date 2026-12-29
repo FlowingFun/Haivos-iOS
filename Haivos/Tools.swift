@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct Tools: View {
-    @AppStorage("pinned") var pinned = Shortcut.none
+    @AppStorage("pinned") private var pinned = PinnedShortcuts()
     @State private var query = ""
     var openSidebar: () -> Void = {}
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -22,7 +22,7 @@ struct Tools: View {
             } else {
                 VStack(spacing: 18) {
                     if search.term.isEmpty {
-                        Text("长按卡片可固定到底栏").font(.footnote).foregroundStyle(.secondary)
+                        Text("长按卡片可添加到底部导航").font(.footnote).foregroundStyle(.secondary)
                     }
                     LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
                         ForEach(matches, id: \.self) { item in
@@ -32,9 +32,10 @@ struct Tools: View {
                                 card(item, search: search)
                             }.buttonStyle(GlassTile(radius: 24))
                                 .transition(reduced ? .identity : .opacity)
-                                .contextMenu { toggle(item) }
+                                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 24, style: .continuous))
+                                .contextMenu { pinAction(item) }
                                 .accessibilityHint(item.detail)
-                                .accessibilityActions { toggle(item) }
+                                .accessibilityActions { pinAction(item) }
                         }
                     }
                 }.frame(maxWidth: 740).padding(.horizontal, 18).padding(.vertical, 14)
@@ -44,7 +45,7 @@ struct Tools: View {
         .scrollDismissesKeyboard(.interactively)
         .background { GlassCanvas() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            GlassSearchField(text: $query, prompt: "搜索").padding(.bottom, 12)
+            GlassSearchField(text: $query, prompt: "搜索").padding(.bottom, 4)
         }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -60,14 +61,31 @@ struct Tools: View {
         .onAppear {
             if ProcessInfo.processInfo.environment["GALLERY"] == "toolsSearch" { query = "项目" }
         }
+        #if targetEnvironment(simulator)
+        .task {
+            let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
+            guard ["toolsPin", "toolsFull", "toolsReplace", "toolsUnpin"].contains(scene) else { return }
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            switch scene {
+            case "toolsFull": updatePin(.projects)
+            case "toolsReplace": updatePin(.library)
+            default: updatePin(.computers)
+            }
+        }
+        #endif
         #endif
             .sensoryFeedback(.selection, trigger: pinned)
             .confirmationDialog(
-                "要替换标签栏中的“\(pinned.rawValue)”吗？",
+                "选择要替换的底部导航项",
                 isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }),
                 titleVisibility: .visible, presenting: replacing
             ) { entry in
-                Button("替换为“\(entry.rawValue)”") { pinned = entry }
+                ForEach(pinned.items, id: \.self) { old in
+                    Button("将“\(old.rawValue)”替换为“\(entry.rawValue)”") {
+                        pinned.replace(old, with: entry)
+                    }
+                }
+                Button("取消", role: .cancel) {}
             }
     }
 
@@ -78,7 +96,7 @@ struct Tools: View {
                 SearchMatchText(text: item.rawValue, query: search.term)
                     .font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                if item == pinned {
+                if pinned.items.contains(item) {
                     Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("已固定")
                 }
             }
@@ -96,10 +114,16 @@ struct Tools: View {
             .contentShape(shape)
     }
 
-    private func toggle(_ item: Shortcut) -> some View {
-        Button(item == pinned ? "从标签栏移除" : "固定到标签栏", systemImage: item == pinned ? "pin.slash" : "pin") {
-            if pinned != .none && item != pinned { replacing = item } else { pinned = item == pinned ? .none : item }
+    private func pinAction(_ item: Shortcut) -> some View {
+        let added = pinned.items.contains(item)
+        return Button(added ? "从底部导航移除" : "添加到底部导航", systemImage: added ? "pin.slash" : "pin") {
+            updatePin(item)
         }
+    }
+
+    private func updatePin(_ item: Shortcut) {
+        if pinned.full && !pinned.items.contains(item) { replacing = item }
+        else { pinned.toggle(item) }
     }
 }
 
@@ -447,6 +471,7 @@ struct DeviceSpace: View {
         .allowsHitTesting(!composing)
         .accessibilityHidden(composing)
         .overlay { composerBackdrop }
+        .preference(key: HideWorkspaceTabs.self, value: composing)
         .navigationTitle(device.name.string)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)

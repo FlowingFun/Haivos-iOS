@@ -18,6 +18,10 @@ pages=(launch login register loginKeyboard registerKeyboard home avatar picker h
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
 if [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesDark preferencesLarge preferencesSearch preferencesColors preferencesColorsDark profile reading memories memoriesDark haviMemories)
+elif [[ "${1:-}" = --navigation ]]; then
+    pages=(home homeOpen sidebar havi tools toolsPin toolsFull toolsReplace toolsUnpin pinnedComputer
+           preferences homeKeyboard computerOpen computerFocus computerDraft computerDismissed
+           dark composeDark sidebarDark toolsDark computerDraftDark)
 elif [[ "${1:-}" = --review ]]; then
     # Keep related states on the same simulator and switch appearance only once.
     # Let the simulator present any first-use keyboard tips before editing a draft.

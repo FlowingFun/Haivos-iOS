@@ -64,7 +64,7 @@ struct Chat: View {
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .background { GlassCanvas(context: tabRoot ? .workspace : .reading) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                composerDock.padding(.bottom, tabRoot && !typing ? 12 : 0).background {
+                composerDock.padding(.bottom, tabRoot && !typing ? 4 : 0).background {
                     LinearGradient(colors: [.clear, Color.paper.opacity(0.64)],
                                    startPoint: .top, endPoint: .center).padding(.top, -14)
                         .allowsHitTesting(false)
@@ -72,7 +72,7 @@ struct Chat: View {
             }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
-            .toolbar(tabRoot ? .visible : .hidden, for: .tabBar)
+            .preference(key: HideWorkspaceTabs.self, value: !tabRoot || typing)
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     let title = model.room.title.or(model.submission.map { String($0.text.prefix(32)) } ?? model.room.channel.label)

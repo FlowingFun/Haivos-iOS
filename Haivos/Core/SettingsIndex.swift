@@ -17,3 +17,46 @@ enum SettingsEntry: String, CaseIterable {
         return allCases.filter { search.matches($0.rawValue) || ($0 == .profile && search.matches(name)) }
     }
 }
+
+enum Shortcut: String, CaseIterable {
+    case none = "不固定"
+    case projects = "项目"
+    case extensions = "扩展"
+    case memories = "记忆"
+    case models = "模型"
+    case computers = "电脑会话"
+    case library = "知识库"
+    case schedule = "定时任务"
+
+    // The built-in tabs use 0, 1 and 2. A shortcut keeps its selection when
+    // the other pin is changed, removed or moved ahead of it.
+    var tabID: Int { 2 + (Self.allCases.firstIndex(of: self) ?? 0) }
+}
+
+// The original single shortcut is already a valid one-element value.
+struct PinnedShortcuts: RawRepresentable, Equatable {
+    static let limit = 2
+    private(set) var items: [Shortcut] = []
+    var rawValue: String { items.isEmpty ? Shortcut.none.rawValue : items.map(\.rawValue).joined(separator: "|") }
+    var full: Bool { items.count == Self.limit }
+
+    init() {}
+    init(rawValue: String) {
+        for part in rawValue.split(separator: "|") {
+            guard let item = Shortcut(rawValue: String(part)), item != .none, !items.contains(item) else { continue }
+            items.append(item)
+            if full { break }
+        }
+    }
+
+    mutating func toggle(_ item: Shortcut) {
+        if item == .none { items.removeAll() }
+        else if items.contains(item) { items.removeAll { $0 == item } }
+        else if !full { items.append(item) }
+    }
+
+    mutating func replace(_ old: Shortcut, with new: Shortcut) {
+        guard let index = items.firstIndex(of: old), new != .none, !items.contains(new) else { return }
+        items[index] = new
+    }
+}

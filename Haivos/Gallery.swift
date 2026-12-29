@@ -84,7 +84,9 @@
                          "preferencesColors", "preferencesColorsDark":
                         PushedPreview(page: page) { Preferences() }
                     case "projects": PushedPreview(page: page) { Projects() }
-                    case "tools", "toolsSearch", "toolsLarge", "toolsDark": MainTabs(selected: 2)
+                    case "tools", "toolsSearch", "toolsLarge", "toolsDark", "toolsPin", "toolsFull", "toolsReplace", "toolsUnpin":
+                        MainTabs(selected: 2)
+                    case "pinnedComputer": MainTabs(selected: Shortcut.computers.tabID)
                     default: MainTabs()
                     }
                 }
@@ -128,6 +130,15 @@
                         session.profile.rename("林一")
                     }
                     if page == "directory" { session.togglePin("2") }
+                    #if targetEnvironment(simulator)
+                    // Each gallery launch has its own fixture, independent of the previous pin test.
+                    let initialPins = switch page {
+                    case "toolsFull", "pinnedComputer": Shortcut.computers.rawValue
+                    case "toolsUnpin", "toolsReplace": "电脑会话|项目"
+                    default: Shortcut.none.rawValue
+                    }
+                    UserDefaults.standard.set(initialPins, forKey: "pinned")
+                    #endif
                     ready = true
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.

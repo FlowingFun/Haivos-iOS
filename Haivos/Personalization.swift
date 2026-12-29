@@ -1,14 +1,6 @@
 import SwiftUI
 
-enum Shortcut: String, CaseIterable {
-    case none = "不固定"
-    case projects = "项目"
-    case extensions = "扩展"
-    case memories = "记忆"
-    case models = "模型"
-    case computers = "电脑会话"
-    case library = "知识库"
-    case schedule = "定时任务"
+extension Shortcut {
     var symbol: String {
         switch self {
         case .none: "minus.circle"
@@ -89,16 +81,30 @@ struct SettingLabel: View {
 
 struct PinnedSetting: View {
     let query: String
-    @AppStorage("pinned") private var pinned = Shortcut.none
+    @AppStorage("pinned") private var pinned = PinnedShortcuts()
 
     var body: some View {
-        Picker(selection: $pinned) {
-            ForEach(Shortcut.allCases, id: \.self) { key in
-                Label(key.rawValue, systemImage: key.symbol).tag(key)
+        Menu {
+            ForEach(Shortcut.allCases, id: \.self) { item in
+                let selected = item == .none ? pinned.items.isEmpty : pinned.items.contains(item)
+                if pinned.full && !selected && item != .none {
+                    Menu(item.rawValue, systemImage: item.symbol) {
+                        ForEach(pinned.items, id: \.self) { old in
+                            Button("替换“\(old.rawValue)”") { pinned.replace(old, with: item) }
+                        }
+                    }
+                } else {
+                    Button(item.rawValue, systemImage: selected ? "checkmark" : item.symbol) { pinned.toggle(item) }
+                }
             }
         } label: {
-            SettingLabel("底栏快捷入口", icon: "pin", query: query)
-        }.pickerStyle(.menu)
+            LabeledContent {
+                Text(pinned.items.isEmpty ? Shortcut.none.rawValue : pinned.items.map(\.rawValue).joined(separator: "、"))
+                    .foregroundStyle(.secondary)
+            } label: {
+                SettingLabel("底栏快捷入口", icon: "pin", query: query)
+            }
+        }.tint(Color.ink)
     }
 }
 

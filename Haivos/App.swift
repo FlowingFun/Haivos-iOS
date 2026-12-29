@@ -182,32 +182,115 @@ extension Color {
     static let brand = Color.graphite
 }
 
+// Navigation stacks remain mounted while the selection moves. Only the
+// selected icon has a glass surface, so no native bar is drawn behind it.
 struct WorkspaceTabs<Root: View>: View {
     @Binding var selected: Int
     let openSidebar: () -> Void
     let home: Root
-    @AppStorage("pinned") var pinned = Shortcut.none
+    @AppStorage("pinned") private var pinned = PinnedShortcuts()
+    @State private var hidesTabs = false
+
     var body: some View {
-        TabView(selection: $selected) {
-            NavigationStack { home }
-                .tabItem { Label("首页", image: "HomeMark") }.tag(0)
-            NavigationStack { HaviHub() }
-                .tabItem {
-                    Label {
-                        Text("Havi")
-                    } icon: {
-                        Image("HaviMark").renderingMode(.original)
-                    }
-                }.tag(1)
-            if pinned != .none {
-                NavigationStack { pinned.screen }.id(pinned).tabItem {
-                    Label(pinned.rawValue, systemImage: pinned.symbol)
-                }.tag(3)
+        GeometryReader { proxy in
+            TabView(selection: $selected) {
+                NavigationStack { home }.toolbar(.hidden, for: .tabBar).tag(0)
+                NavigationStack { HaviHub() }.toolbar(.hidden, for: .tabBar).tag(1)
+                ForEach(pinned.items, id: \.self) { item in
+                    NavigationStack { item.screen }
+                        .toolbar(.hidden, for: .tabBar).tag(item.tabID)
+                }
+                NavigationStack { Tools(openSidebar: openSidebar) }
+                    .toolbar(.hidden, for: .tabBar).tag(2)
             }
-            NavigationStack { Tools(openSidebar: openSidebar) }
-                .tabItem { Label("更多", systemImage: "circle.grid.2x2") }.tag(2)
-        }.sensoryFeedback(.selection, trigger: selected)
-            .onChange(of: pinned) { if pinned == .none && selected == 3 { selected = 2 } }
+            .onPreferenceChange(HideWorkspaceTabs.self) { hidesTabs = $0 }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !hidesTabs && proxy.safeAreaInsets.bottom < 80 {
+                    WorkspaceTabStrip(selected: $selected, pins: pinned.items, width: proxy.size.width)
+                        .padding(.bottom, max(-14, 20 - proxy.safeAreaInsets.bottom))
+                }
+            }
+        }
+        .sensoryFeedback(.selection, trigger: selected)
+        .onChange(of: pinned) {
+            if selected > 2 && !pinned.items.contains(where: { $0.tabID == selected }) { selected = 2 }
+        }
+    }
+}
+
+struct HideWorkspaceTabs: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+private struct WorkspaceTabStrip: View {
+    @Binding var selected: Int
+    let pins: [Shortcut]
+    let width: CGFloat
+    @Environment(\.layoutDirection) private var direction
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let order = [0, 1] + pins.map(\.tabID) + [2]
+        let count = CGFloat(order.count)
+        let step = min(78, max(44, (width - 32) / count))
+        let position = CGFloat(order.firstIndex(of: selected) ?? 0) - (count - 1) / 2
+        ZStack {
+            selection
+                .frame(width: min(60, step - 4), height: 37)
+                .offset(x: position * step * (direction == .rightToLeft ? -1 : 1))
+                .animation(reduced ? nil : .snappy(duration: 0.24), value: position)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            HStack(spacing: 0) {
+                tab(0, "首页", step) {
+                    Image("HomeMark").renderingMode(.template).resizable().scaledToFit()
+                        .frame(width: 20, height: 20)
+                }
+                tab(1, "Havi", step) {
+                    Image("HaviMark").renderingMode(.original).resizable().scaledToFit()
+                        .frame(width: 23, height: 23)
+                }
+                ForEach(pins, id: \.self) { item in
+                    tab(item.tabID, item.rawValue, step) { Image(systemName: item.symbol) }
+                }
+                tab(2, "更多", step) {
+                    Image(systemName: "circle.grid.2x2").font(.system(size: 18, weight: .semibold))
+                }
+            }
+        }
+        .animation(reduced ? nil : .snappy(duration: 0.22), value: pins)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var selection: some View {
+        let shade = Color.ink.opacity(scheme == .dark ? 0.12 : 0.075)
+        if solid || contrast == .increased {
+            Capsule().fill(Color.inset)
+        } else if #available(iOS 26.0, *) {
+            Color.clear.glassEffect(.regular.tint(shade), in: Capsule())
+        } else {
+            Capsule().fill(.thinMaterial).overlay { Capsule().fill(shade) }
+        }
+    }
+
+    private func tab<Glyph: View>(_ id: Int, _ title: String, _ step: CGFloat,
+                                  @ViewBuilder icon: () -> Glyph) -> some View {
+        let active = selected == id
+        return Button { selected = id } label: {
+            icon()
+                .font(.system(size: 18, weight: .medium))
+                .symbolVariant(active ? .fill : .none)
+                .foregroundStyle(active ? Color.ink : Color.ink.opacity(contrast == .increased ? 0.76 : 0.56))
+                .frame(width: step, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .accessibilityIdentifier("workspace-tab-\(id)")
     }
 }
 
