@@ -124,8 +124,9 @@ private struct FormulaWebView: UIViewRepresentable {
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-            guard ready, message.frameInfo.isMainFrame, let number = message.body as? NSNumber else { return }
-            let height = CGFloat(number.doubleValue)
+            // A queued typesetting pass already supersedes this measurement.
+            guard ready, !pending, message.frameInfo.isMainFrame, let number = message.body as? NSNumber else { return }
+            let height = CGFloat(number.doubleValue).rounded(.up)
             if height > 20_000 { input.failed = true }
             else if height > 0, height != input.height { input.height = height }
         }

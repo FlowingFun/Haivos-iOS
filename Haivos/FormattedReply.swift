@@ -235,8 +235,13 @@ private struct ReplySourceText: View, Equatable {
     let value: String
 
     var body: some View {
-        HighlightedSource(source: self)
-            .reading(code: true).fixedSize(horizontal: true, vertical: true).textSelection(.enabled)
+        Group {
+            if value.utf8.count > CodeToken.byteLimit {
+                Text(verbatim: value)
+            } else {
+                HighlightedSource(source: self)
+            }
+        }.reading(code: true).fixedSize(horizontal: true, vertical: true).textSelection(.enabled)
     }
 }
 
@@ -270,16 +275,23 @@ private struct HighlightedSource: View {
     private func highlighted(_ value: String, _ spans: [(CodeToken, NSRange)]) -> Text {
         guard !spans.isEmpty else { return Text(verbatim: value) }
         let text = NSMutableAttributedString(string: value)
+        // Reuse one dynamic color per token kind across the entire block.
+        let comment = UIColor(Color.quiet)
+        let literal = UIColor(Color.adaptive(0x136747, 0x8cdbb1))
+        let keyword = UIColor(Color.adaptive(0x823698, 0xe9a3fd))
+        let number = UIColor(Color.adaptive(0x145aaa, 0x93c4ff))
+        text.beginEditing()
         for (token, range) in spans {
-            let color: Color
+            let color: UIColor
             switch token {
-            case .comment: color = .quiet
-            case .literal: color = .adaptive(0x136747, 0x8cdbb1)
-            case .keyword: color = .adaptive(0x823698, 0xe9a3fd)
-            case .number: color = .adaptive(0x145aaa, 0x93c4ff)
+            case .comment: color = comment
+            case .literal: color = literal
+            case .keyword: color = keyword
+            case .number: color = number
             }
-            text.addAttribute(.foregroundColor, value: UIColor(color), range: range)
+            text.addAttribute(.foregroundColor, value: color, range: range)
         }
+        text.endEditing()
         return Text(AttributedString(text))
     }
 

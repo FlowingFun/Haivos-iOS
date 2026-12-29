@@ -342,8 +342,9 @@ enum CodeToken: Int {
     private static let css = try? NSRegularExpression(
         pattern: #"(/\*[\s\S]*?\*/)|("[^"]*"|'[^']*')|([\w-]+(?=\s*:))|(#[a-fA-F0-9]{3,8}\b|\b\d+(?:\.\d+)?(?:px|em|rem|vh|vw|%)?)"#)
 
+    static let byteLimit = 32_768
     static func ranges(in text: String, language: String) -> [(CodeToken, NSRange)] {
-        guard text.utf8.count <= 32_768 else { return [] }
+        guard text.utf8.count <= byteLimit else { return [] }
         let regex: NSRegularExpression?
         switch language.lowercased().split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? "" {
         case "sql", "sqlite", "postgresql": regex = sql

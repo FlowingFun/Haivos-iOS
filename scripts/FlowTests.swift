@@ -759,6 +759,9 @@ import Foundation
         let table = "| A | B |\n| --- | --- |\n| a\\|b | `x|y` |"
         precondition(ReplyBlock.split(table) == [.table([["A", "B"], ["a|b", "`x|y`"]])])
         let snippet = "let emoji = \"你好 🌍\" // 12\nreturn 42"
+        let boundary = "let " + String(repeating: "x", count: CodeToken.byteLimit - 4)
+        precondition(!CodeToken.ranges(in: boundary, language: "swift").isEmpty)
+        precondition(CodeToken.ranges(in: boundary + "x", language: "swift").isEmpty)
         let spans = CodeToken.ranges(in: snippet, language: "swift")
         precondition(spans.map { $0.0 } == [.keyword, .literal, .comment, .keyword, .number])
         precondition(spans.map { (snippet as NSString).substring(with: $0.1) } == ["let", "\"你好 🌍\"", "// 12", "return", "42"])
