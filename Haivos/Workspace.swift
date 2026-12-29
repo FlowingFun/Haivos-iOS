@@ -284,7 +284,8 @@ struct MainTabs: View {
                 Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
             }
             if running {
-                ProgressView().controlSize(.small).accessibilityHidden(true)
+                // Hidden sidebar rows stay mounted. A status dot needs no ongoing animation.
+                Circle().fill(Color.positive).frame(width: 6, height: 6).accessibilityHidden(true)
             }
         }
         .frame(minHeight: max(47.5, historySize * 1.5))

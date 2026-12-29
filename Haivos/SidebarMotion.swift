@@ -37,6 +37,20 @@ private final class SidebarTracking {
     var swipe = SidebarDrag()
 }
 
+// Only the middle of the screen can use the wider swipe area. At the
+// toolbar and input the buttons start 16 pt from the leading edge.
+private struct SidebarEdge: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addRect(CGRect(x: rect.minX, y: rect.minY, width: 16, height: rect.height))
+        if rect.height > 188 {
+            path.addRect(CGRect(x: rect.minX + 16, y: rect.minY + 56,
+                                width: rect.width - 16, height: rect.height - 188))
+        }
+        return path
+    }
+}
+
 struct SidebarLayer<Panel: View>: View {
     let presentation: SidebarPresentation
     let reveal: (Bool) -> Void
@@ -75,7 +89,8 @@ struct SidebarLayer<Panel: View>: View {
                     .animation(reduced ? nil : SidebarMotion.settle, value: open)
                     .simultaneousGesture(sidebarGesture(opening: false, width: width))
                     .allowsHitTesting(open)
-                Color.clear.frame(width: 28).contentShape(Rectangle())
+                Color.clear.frame(width: 28).contentShape(SidebarEdge())
+                    .scaleEffect(x: direction, y: 1)
                     .gesture(sidebarGesture(opening: true, width: width))
                     .allowsHitTesting(!open).accessibilityHidden(true)
             }
