@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+scripts/ensure-metal.sh
 mkdir -p build
 out=$(mktemp -d "$PWD/build/archive.XXXXXX")
 trap 'rm -rf "$out"' EXIT

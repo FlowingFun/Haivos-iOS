@@ -1,6 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+scripts/ensure-metal.sh
 mkdir -p build/screens
 device=$(xcrun simctl list devices available -j | python3 -c '
 import json,sys
