@@ -52,6 +52,16 @@ final class Session {
     }
 
     var recentSearches = RecentSearches()
+    // The tabs, drawer, settings and context menu all observe one value.
+    // Keep the original device preference, including its single-pin format.
+    var shortcuts = PinnedShortcuts(rawValue: UserDefaults.standard.string(forKey: "pinned") ?? "") {
+        didSet {
+            #if DEBUG
+            if demo != nil { return }
+            #endif
+            if shortcuts != oldValue { UserDefaults.standard.set(shortcuts.rawValue, forKey: "pinned") }
+        }
+    }
     private(set) var pins = RoomPins()
     private var pinsKey: String? {
         guard let account else { return nil }
@@ -190,36 +200,48 @@ struct WorkspaceTabs<Root: View>: View {
     let home: Root
     let tabs: [WorkspaceTab]
     @State private var hidesTabs = false
+    @State private var reading = false
 
     var body: some View {
         GeometryReader { proxy in
-            TabView(selection: $selected) {
-                ForEach(tabs) { tab in
-                    NavigationStack {
-                        switch tab {
-                        case .home: home
-                        case .havi: HaviHub()
-                        case .tool(let item): item.screen
-                        case .more: Tools(openSidebar: openSidebar)
+            // TabView does not forward an outer safeAreaInset to its navigation
+            // stacks on iOS 26. Give the buttons their own measured row.
+            VStack(spacing: 0) {
+                TabView(selection: $selected) {
+                    ForEach(tabs) { tab in
+                        NavigationStack {
+                            switch tab {
+                            case .home: home
+                            case .havi: HaviHub()
+                            case .tool(let item): item.screen
+                            case .more: Tools(openSidebar: openSidebar)
+                            }
                         }
+                        .toolbar(.hidden, for: .tabBar)
+                        .tag(tab.id)
                     }
-                    .toolbar(.hidden, for: .tabBar)
-                    .tag(tab.id)
                 }
-            }
-            .onPreferenceChange(HideWorkspaceTabs.self) { hidesTabs = $0 }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+                .onPreferenceChange(HideWorkspaceTabs.self) { hidesTabs = $0 }
+                .onPreferenceChange(ReadingPage.self) { reading = $0 }
                 if !hidesTabs && proxy.safeAreaInsets.bottom < 80 {
                     WorkspaceTabStrip(selected: $selected, tabs: tabs, width: proxy.size.width)
                         .padding(.bottom, max(-14, 20 - proxy.safeAreaInsets.bottom))
+                        .layoutPriority(1)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background((reading ? Color.paper : Color.canvas).ignoresSafeArea())
         }
         .sensoryFeedback(.selection, trigger: selected)
         .onChange(of: tabs) {
             if !tabs.contains(where: { $0.id == selected }) { selected = WorkspaceTab.more.id }
         }
     }
+}
+
+struct ReadingPage: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 struct HideWorkspaceTabs: PreferenceKey {

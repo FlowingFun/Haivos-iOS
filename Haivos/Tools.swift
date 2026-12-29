@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct Tools: View {
-    @AppStorage("pinned") private var pinned = PinnedShortcuts()
+    @Environment(Session.self) private var session
     @State private var query = ""
     var openSidebar: () -> Void = {}
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -75,15 +75,15 @@ struct Tools: View {
         }
         #endif
         #endif
-            .sensoryFeedback(.selection, trigger: pinned)
+            .sensoryFeedback(.selection, trigger: session.shortcuts)
             .confirmationDialog(
                 "选择要替换的底部导航项",
                 isPresented: Binding(get: { replacing != nil }, set: { if !$0 { replacing = nil } }),
                 titleVisibility: .visible, presenting: replacing
             ) { entry in
-                ForEach(pinned.items, id: \.self) { old in
+                ForEach(session.shortcuts.items, id: \.self) { old in
                     Button("将“\(old.rawValue)”替换为“\(entry.rawValue)”") {
-                        pinned.replace(old, with: entry)
+                        session.shortcuts.replace(old, with: entry)
                     }
                 }
                 Button("取消", role: .cancel) {}
@@ -97,7 +97,7 @@ struct Tools: View {
                 SearchMatchText(text: item.rawValue, query: search.term)
                     .font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                if pinned.items.contains(item) {
+                if session.shortcuts.items.contains(item) {
                     Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("已固定")
                 }
             }
@@ -116,15 +116,15 @@ struct Tools: View {
     }
 
     private func pinAction(_ item: Shortcut) -> some View {
-        let added = pinned.items.contains(item)
+        let added = session.shortcuts.items.contains(item)
         return Button(added ? "从底部导航移除" : "添加到底部导航", systemImage: added ? "pin.slash" : "pin") {
             updatePin(item)
         }
     }
 
     private func updatePin(_ item: Shortcut) {
-        if pinned.full && !pinned.items.contains(item) { replacing = item }
-        else { pinned.toggle(item) }
+        if session.shortcuts.full && !session.shortcuts.items.contains(item) { replacing = item }
+        else { session.shortcuts.toggle(item) }
     }
 }
 
@@ -622,7 +622,7 @@ struct DeviceSpace: View {
         }
         .padding(.bottom, typing ? 0 : 8).frame(maxWidth: .infinity)
         .background {
-            let base = Color(uiColor: .systemBackground)
+            let base = Color.paper
             let clearTop = pending == nil && writeError.isEmpty && session.deviceWrites.storageError.isEmpty
             LinearGradient(colors: [clearTop ? .clear : base, base],
                            startPoint: .top, endPoint: .center).padding(.top, -20).allowsHitTesting(false)

@@ -11,7 +11,6 @@ struct MenuGlyph: View {
 
 struct MainTabs: View {
     @State private var selected: Int
-    @AppStorage("pinned") private var pinned = PinnedShortcuts()
 
     init(selected: Int = 0) {
         _selected = State(initialValue: selected)
@@ -46,7 +45,7 @@ struct MainTabs: View {
         #endif
         // Cover the tab bar instead of hiding it. Changing its visibility resizes
         // both the composer and the entire history viewport during the first frame.
-        let tabs = pinned.tabs
+        let tabs = session.shortcuts.tabs
         WorkspaceTabs(selected: $selected, openSidebar: {
             selected = 0
             place = nil

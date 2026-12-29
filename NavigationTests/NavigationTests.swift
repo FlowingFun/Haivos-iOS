@@ -26,6 +26,16 @@ final class NavigationTests: XCTestCase {
         return item
     }
 
+    func testHomeInputClearance() {
+        let app = launch()
+        let home = find(app, "workspace-tab-0")
+        home.tap()
+        let input = find(app, "composer-input")
+        capture("navHome")
+        XCTAssertGreaterThanOrEqual(home.frame.minY - input.frame.maxY, 8)
+        XCTAssertGreaterThanOrEqual(home.frame.height, 44)
+    }
+
     func testLongPressAndRemove() {
         let app = launch()
         let computer = find(app, "tool-7")
@@ -48,7 +58,9 @@ final class NavigationTests: XCTestCase {
         let unpin = find(app, "从底部导航移除")
         capture("navUnpinMenu")
         unpin.tap()
-        XCTAssertTrue(app.buttons["workspace-tab-7"].waitForNonExistence(timeout: 10))
+        let removed = app.buttons["workspace-tab-7"].waitForNonExistence(timeout: 10)
+        capture("navRemoved")
+        XCTAssertTrue(removed)
         find(app, "打开侧栏").tap()
         _ = find(app, "sidebar-tab-2")
         XCTAssertFalse(app.buttons["sidebar-tab-7"].exists)
@@ -60,10 +72,11 @@ final class NavigationTests: XCTestCase {
         find(app, "tool-7").tap()
         find(app, "computer-project-p").tap()
         find(app, "computer-thread-1").tap()
-        _ = find(app, "composer-input")
+        let input = find(app, "composer-input")
         let more = find(app, "workspace-tab-2")
         XCTAssertTrue(more.isSelected)
         capture("navThread")
+        XCTAssertGreaterThanOrEqual(more.frame.minY - input.frame.maxY, 8)
     }
 
     func testFocusAndDismiss() {

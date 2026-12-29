@@ -139,7 +139,7 @@
                     case "sidebarUnpin": "项目"
                     default: Shortcut.none.rawValue
                     }
-                    UserDefaults.standard.set(initialPins, forKey: "pinned")
+                    session.shortcuts = PinnedShortcuts(rawValue: initialPins)
                     #endif
                     ready = true
                     // Slow simulators may still be starting up when a timer fires.

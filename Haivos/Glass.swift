@@ -45,6 +45,7 @@ struct GlassCanvas: View {
                 Color.paper
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+            .preference(key: ReadingPage.self, value: context == .reading)
     }
 }
 

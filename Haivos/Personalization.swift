@@ -81,25 +81,25 @@ struct SettingLabel: View {
 
 struct PinnedSetting: View {
     let query: String
-    @AppStorage("pinned") private var pinned = PinnedShortcuts()
+    @Environment(Session.self) private var session
 
     var body: some View {
         Menu {
             ForEach(Shortcut.allCases, id: \.self) { item in
-                let selected = item == .none ? pinned.items.isEmpty : pinned.items.contains(item)
-                if pinned.full && !selected && item != .none {
+                let selected = item == .none ? session.shortcuts.items.isEmpty : session.shortcuts.items.contains(item)
+                if session.shortcuts.full && !selected && item != .none {
                     Menu(item.rawValue, systemImage: item.symbol) {
-                        ForEach(pinned.items, id: \.self) { old in
-                            Button("替换“\(old.rawValue)”") { pinned.replace(old, with: item) }
+                        ForEach(session.shortcuts.items, id: \.self) { old in
+                            Button("替换“\(old.rawValue)”") { session.shortcuts.replace(old, with: item) }
                         }
                     }
                 } else {
-                    Button(item.rawValue, systemImage: selected ? "checkmark" : item.symbol) { pinned.toggle(item) }
+                    Button(item.rawValue, systemImage: selected ? "checkmark" : item.symbol) { session.shortcuts.toggle(item) }
                 }
             }
         } label: {
             LabeledContent {
-                Text(pinned.items.isEmpty ? Shortcut.none.rawValue : pinned.items.map(\.rawValue).joined(separator: "、"))
+                Text(session.shortcuts.items.isEmpty ? Shortcut.none.rawValue : session.shortcuts.items.map(\.rawValue).joined(separator: "、"))
                     .foregroundStyle(.secondary)
             } label: {
                 SettingLabel("底栏快捷入口", icon: "pin", query: query)
