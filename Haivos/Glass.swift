@@ -265,9 +265,31 @@ struct GlassTile: ButtonStyle {
     }
 }
 
+// Apply one system surface directly to a floating title or menu.
+private struct FloatingLens: ViewModifier {
+    let interactive: Bool
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), !solid, contrast != .increased {
+            content.glassEffect(.regular.interactive(interactive && !reduced), in: Capsule())
+        } else {
+            content.glassPanel(100, interactive: interactive)
+        }
+    }
+}
+
+extension View {
+    func floatingLens(interactive: Bool = true) -> some View {
+        modifier(FloatingLens(interactive: interactive))
+    }
+}
+
 // Floating controls sit over the scrolling list or the home canvas. Keep
 // the native lens on the label, with no painted fill or clipped highlights.
-struct SidebarGlass: ButtonStyle {
+struct FloatingGlass: ButtonStyle {
     var prominent = false
     @AppStorage("accent") private var accent = "默认"
     @Environment(\.accessibilityReduceTransparency) private var solid

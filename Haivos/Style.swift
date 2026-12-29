@@ -185,7 +185,8 @@ struct DetailFold<Content: View>: View {
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             #if DEBUG
             .onAppear {
-                if ProcessInfo.processInfo.environment["GALLERY"] == "modelsOpen" && title == "通用助手" {
+                let scene = ProcessInfo.processInfo.environment["GALLERY"]
+                if (scene == "modelsOpen" && title == "通用助手") || (scene == "activityOpenDiff" && changes != nil) {
                     expanded = true
                 }
             }

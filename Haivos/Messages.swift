@@ -147,8 +147,10 @@ struct MessageRow: View {
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "chevron.left.forwardslash.chevron.right")
-                            .font(.caption2).foregroundStyle(Color.quiet).accessibilityHidden(true)
+                        let remote = model.room.channel.device != nil
+                        Image(systemName: remote ? "terminal" : "chevron.left.forwardslash.chevron.right")
+                            .font(remote ? .system(size: 16) : .caption2)
+                            .foregroundStyle(Color.quiet).accessibilityHidden(true)
                         DetailTitle(title: line.tool, expanded: expanded).font(stepFont).foregroundStyle(Color.subtext)
                         if line.failed {
                             Label("未完成", systemImage: "exclamationmark.circle")
@@ -468,6 +470,7 @@ struct Decision: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let item: JSON
     let busy: Bool
+    var remote = false
     let refresh: () -> Void
     let submit: (Fields) -> Void
     @State private var showPage = false
@@ -488,14 +491,17 @@ struct Decision: View {
                     }
             } else if item.type.string == "permission_request" || item.kind.string == "permission" {
                 let info = item.data.missing ? item.approval : item.data
-                Label("确认操作 · " + info.tool_name.string, systemImage: "lock.shield").font(.headline)
-                if !info.action.string.isEmpty { Text(info.action.string) }
-                Text(info.reason.string)
-                Text(verbatim: info.arguments.pretty).reading(code: true).textSelection(
-                    .enabled)
+                Label(info.tool_name.string.isEmpty ? "确认操作" : "确认操作 · " + info.tool_name.string,
+                      systemImage: "lock.shield").font(.headline)
+                if !info.action.string.isEmpty { Text(verbatim: info.action.string) }
+                if !info.reason.string.isEmpty { Text(verbatim: info.reason.string) }
+                if !info.arguments.missing {
+                    Text(verbatim: info.arguments.pretty).reading(code: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                }
                 let layout =
                     typeSize.isAccessibilitySize || item.approval.allow_task.flag
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
                 layout {
                     Button("拒绝", role: .destructive) { submit(["decision": "deny"]) }.glassButton()
                     if item.approval.allow_task.flag {
@@ -540,7 +546,15 @@ struct Decision: View {
             } else {
                 Text("需要在桌面端继续处理。")
             }
-        }.padding(16).glassPanel(20, tint: Color.brand.opacity(0.07)).disabled(busy)
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                if remote {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.panel)
+                        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Color.primary.opacity(0.08)) }
+                } else {
+                    Color.clear.glassPanel(20, tint: Color.brand.opacity(0.07))
+                }
+            }.disabled(busy)
     }
     var answers: Fields {
         var result = Fields()
@@ -562,26 +576,40 @@ struct FileDiff: View {
             ForEach(files.indices, id: \.self) { index in
                 let file = files[index]
                 let diff = file.diff.missing ? file : file.diff
-                let rows = diff.hunks.items.flatMap { $0.lines.items }
-                if !rows.isEmpty {
+                let hunks = diff.hunks.items
+                if hunks.contains(where: { !($0.lines.raw as? [Any] ?? []).isEmpty }) {
                     DetailFold(title: file.file_path.string.or("文件改动"),
                                changes: (diff.additions.number, diff.deletions.number), compact: true) {
-                        ScrollView([.horizontal, .vertical]) {
-                            LazyVStack(alignment: .leading, spacing: 2) {
-                                ForEach(rows.indices, id: \.self) { i in
-                                    let row = rows[i]
-                                    let add = row.type.string == "add"
-                                    let del = row.type.string == "del"
-                                    Text(verbatim: (add ? "+ " : (del ? "− " : "  ")) + row.text.string)
-                                        .foregroundStyle(add ? Color.positive : (del ? Color.issue : Color.ink))
-                                }
-                            }.reading(code: true).textSelection(.enabled)
-                        }.frame(maxHeight: 360)
+                        DiffLines(hunks: hunks)
                         if diff.truncated.flag { Text("内容已截断，请在电脑上查看完整差异。").font(.caption) }
                     }
                 }
             }
         }
+    }
+}
+
+// Only materialize the lines of a change once the file is expanded.
+private struct DiffLines: View {
+    let hunks: [JSON]
+
+    var body: some View {
+        let rows = hunks.flatMap { $0.lines.items }
+        return ScrollView([.horizontal, .vertical]) {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(rows.indices, id: \.self) { index in
+                    let row = rows[index]
+                    let add = row.type.string == "add"
+                    let del = row.type.string == "del"
+                    let color: Color = add ? .positive : (del ? .issue : .ink)
+                    Text(verbatim: (add ? "+ " : (del ? "− " : "  ")) + row.text.string)
+                        .foregroundStyle(color).padding(.horizontal, 10).padding(.vertical, 2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(color.opacity(add || del ? 0.09 : 0))
+                }
+            }.reading(code: true).textSelection(.enabled)
+        }.frame(maxHeight: 360).background(Color.panel, in: RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
     }
 }
 

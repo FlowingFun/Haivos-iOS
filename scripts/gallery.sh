@@ -19,7 +19,10 @@ pages=(launch login register loginKeyboard registerKeyboard home avatar picker h
 if [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesDark preferencesLarge preferencesSearch preferencesColors preferencesColorsDark profile reading memories memoriesDark haviMemories)
 elif [[ "${1:-}" = --pages ]]; then
-    pages=(havi haviLarge haviReduced haviDark haviActivity haviActivityLarge haviActivityDark tools toolsLarge toolsSearch toolsDark devices computer computerOpen computerLarge computerLoading computerDark activity activityOpen activityOpenDark)
+    pages=(devices computer computerOpen computerLarge computerLoading computerEmpty computerNoHost computerSearch
+           activity activityOpen activityOpenDiff activityEmpty activityLarge activityApproval computerPair
+           computerDark computerOpenDark activityOpenDark activityDark haviDark haviActivityDark toolsDark
+           havi haviLarge haviReduced haviActivity haviActivityLarge tools toolsLarge toolsSearch)
 elif [[ "${1:-}" = --sidebar ]]; then
     # Let the simulator complete its first launch before measuring a new
     # process. Keep both appearances of the drawer ahead of keyboard scenes.

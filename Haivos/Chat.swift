@@ -75,34 +75,27 @@ struct Chat: View {
             .toolbar(tabRoot ? .visible : .hidden, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .principal) {
-                    let remote = model.room.channel.device != nil
                     let title = model.room.title.or(model.submission.map { String($0.text.prefix(32)) } ?? model.room.channel.label)
-                    let singleLine = titleType >= .xxLarge
-                    HStack(spacing: remote ? 4 : 7) {
-                        if remote {
-                            Image(systemName: "desktopcomputer").font(.system(size: 12))
-                                .foregroundStyle(Color.subtext).frame(width: 20)
+                    Group {
+                        if model.room.channel.device != nil {
+                            RemoteThreadTitle(title: title, detail: model.room.context, running: model.executing,
+                                waiting: !(model.live?.requests.isEmpty ?? true) || !model.requests.isEmpty)
+                        } else {
+                            HStack(spacing: 7) {
+                                if model.room.channel == .havi && !showHaviStage {
+                                    HaviPortrait(size: 34, listening: typing || !model.run.isEmpty)
+                                        .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.9)))
+                                }
+                                VStack(spacing: 0) {
+                                    Text(verbatim: title)
+                                        .font(.system(size: min(titleSize, 26), weight: .medium)).tracking(0.1).lineLimit(1)
+                                    if titleType < .xxLarge && !model.room.context.isEmpty {
+                                        Text(model.room.context).font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
+                                    }
+                                }
+                            }.animation(reduced ? nil : .easeOut(duration: 0.18), value: showHaviStage)
                         }
-                        if model.room.channel == .havi && !showHaviStage {
-                            HaviPortrait(size: 34, listening: typing || !model.run.isEmpty)
-                                .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.9)))
-                        }
-                        VStack(spacing: remote ? 2 : 0) {
-                            Text(verbatim: title)
-                                .font(.system(size: min(titleSize, 26), weight: .medium)).tracking(0.1).lineLimit(1)
-                            if !singleLine && !model.room.context.isEmpty {
-                                Text(model.room.context).font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
-                            }
-                        }
-                    }
-                    .animation(reduced ? nil : .easeOut(duration: 0.18), value: showHaviStage)
-                    .padding(.horizontal, remote ? 10 : 0)
-                    .padding(.vertical, remote ? 4 : 0)
-                    .background(Color.primary.opacity(remote ? 0.055 : 0), in: Capsule())
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: title))
-                    .accessibilityValue(Text(verbatim: model.room.context))
-                    .accessibilityAddTraits(.isHeader)
+                    }.accessibilityAddTraits(.isHeader)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if let newChat, !model.room.id.isEmpty {
@@ -182,7 +175,7 @@ struct Chat: View {
                     guard !model.loading else { return }
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
                     case "search": searching = true
-                    case "activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "keyboard", "long": Gallery.settled = true
+                    case "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "agent", "agentDark", "keyboard", "long": Gallery.settled = true
                     case "stopping", "stopExpanded":
                         typing = ProcessInfo.processInfo.environment["GALLERY"] == "stopExpanded"
                         Gallery.settled = true
@@ -247,7 +240,8 @@ struct Chat: View {
                     }
                 }
             }
-            if model.executing && (model.room.channel != .cloud || model.selectedAgent) {
+            if model.executing && (!model.room.channel.agent || model.selectedAgent ||
+                (model.room.channel.device != nil && titleType >= .xxLarge)) {
                 HStack {
                     ThinkingDots()
                     Text((model.live?.requests.isEmpty ?? true) && model.requests.isEmpty ? "执行中" : "等待你确认").font(
@@ -305,7 +299,7 @@ struct Chat: View {
                     }
                     queue
                     ForEach(model.requests) { item in
-                        Decision(item: item, busy: model.sending, refresh: { model.reload += 1 }) {
+                        Decision(item: item, busy: model.sending, remote: model.room.channel.device != nil, refresh: { model.reload += 1 }) {
                             model.respond(item, $0)
                         }
                     }
@@ -489,6 +483,14 @@ struct Chat: View {
             case .havi:
                 HaviStage(size: 106, listening: typing)
                 Text("今天想聊点什么？").font(.title2.bold())
+            case .computer:
+                VStack(spacing: 8) {
+                    Text("想在电脑上做什么？").font(.title3.weight(.medium))
+                    if !model.room.context.isEmpty {
+                        Label(model.room.context, systemImage: "desktopcomputer")
+                            .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }
             case .workbook:
                 Glyph(symbol: "tablecells", color: .positive, size: 64)
                 Text("处理工作簿").font(.title2.bold())
@@ -579,7 +581,7 @@ private struct LiveTranscript: View {
             ProgressCaption(text: status).id(model.run + status)
         }
         ForEach(model.live?.requests ?? [], id: \.data.call_id.string) { item in
-            Decision(item: item, busy: model.sending, refresh: { model.reload += 1 }) {
+            Decision(item: item, busy: model.sending, remote: model.room.channel.device != nil, refresh: { model.reload += 1 }) {
                 model.respond(item, $0)
             }
         }
@@ -691,6 +693,38 @@ struct TranscriptRows: View {
     }
 }
 
+private struct RemoteThreadTitle: View {
+    let title: String
+    let detail: String
+    let running: Bool
+    let waiting: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .callout) private var titleSize: CGFloat = 16
+
+    var body: some View {
+        let status = waiting ? "等待你确认" : running ? "执行中" : ""
+        let subtitle = status.or(detail)
+        return HStack(spacing: 6) {
+            Image(systemName: waiting ? "hand.raised" : "desktopcomputer")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(waiting ? Color.caution : Color.subtext)
+                .overlay(alignment: .bottomTrailing) {
+                    if running && !waiting { Circle().fill(Color.positive).frame(width: 6, height: 6).offset(x: 2, y: 1) }
+                }
+            VStack(spacing: 2) {
+                Text(verbatim: title).font(.system(size: min(titleSize, 21), weight: .medium)).lineLimit(1)
+                if !subtitle.isEmpty && typeSize < .xxLarge {
+                    Text(verbatim: subtitle).font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                }
+            }
+        }.padding(.horizontal, 12).frame(minHeight: 40)
+            .floatingLens(interactive: false)
+            .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: title))
+            .accessibilityValue(Text(verbatim: [detail, status].filter { !$0.isEmpty }.joined(separator: "，")))
+    }
+}
+
 private struct ActivitySummary: View {
     let lines: ArraySlice<Line>
     let model: ChatModel
@@ -710,9 +744,10 @@ private struct ActivitySummary: View {
             } label: {
                 let remote = model.room.channel.device != nil
                 HStack(spacing: remote ? 8 : 5) {
-                    Image(systemName: count == 0 ? "text.alignleft" : "wrench.and.screwdriver")
-                        .font(.system(size: remote ? 16 : 14))
-                    DetailTitle(title: count == 0 ? "进度摘要" : "工具调用 · \(count) 项操作", expanded: expanded)
+                    Image(systemName: count == 0 ? "text.alignleft" : remote ? "terminal" : "wrench.and.screwdriver")
+                        .font(.system(size: remote ? 16 : 14)).accessibilityHidden(true)
+                    let activity = streaming ? "正在执行" : "操作记录"
+                    DetailTitle(title: count == 0 ? "进度摘要" : remote ? "\(activity) · \(count) 项" : "工具调用 · \(count) 项操作", expanded: expanded)
                 }.font(.subheadline).foregroundStyle(Color.subtext)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
@@ -727,7 +762,7 @@ private struct ActivitySummary: View {
                         MessageRow(line: step, model: model, streaming: streaming, canFork: false)
                             .background(step.id == highlight ? Color.slate.opacity(0.17) : .clear)
                     }
-                }.padding(.leading, 14)
+                }.padding(.leading, model.room.channel.device != nil ? 16 : 14)
                     .transition(reduced ? .identity : .opacity.combined(with: .offset(y: -4)))
                     .overlay(alignment: .leading) { Capsule().fill(Color.slate.opacity(0.23)).frame(width: 2) }
             }
@@ -869,12 +904,13 @@ struct Composer: View {
         switch model.room.channel {
         case .havi: return "给 Havi 发消息"
         case .workbook: return "描述表格处理需求…"
-        case .computer: return "输入电脑任务…"
+        case .computer: return model.timeline.rows.isEmpty ? "描述任务…" : "继续对话…"
         case .cloud: return "询问 Haivos"
         }
     }
     private var compact: Bool {
         if model.submission != nil { return true }
+        if model.room.channel.device != nil && heightClass != .compact { return false }
         return !typing.wrappedValue && model.draft.quotation == nil && !longDraft && model.files.isEmpty
             && model.sheet == nil
             && model.documents.isEmpty && model.selectedTools.isEmpty && model.draft.reply.isEmpty
@@ -1031,7 +1067,7 @@ struct Composer: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 3) {
+        HStack(spacing: model.room.channel.device != nil ? 4 : 3) {
             attachments
             settings
             Spacer(minLength: 2)
@@ -1090,7 +1126,7 @@ struct Composer: View {
             .appSheet(isPresented: $approval) { ApprovalPicker(model: model) }
             #if DEBUG
                 .task {
-                    if ProcessInfo.processInfo.environment["GALLERY"] == "approval" {
+                    if ["approval", "activityApproval"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         try? await Task.sleep(for: .milliseconds(850))
                         approval = true
                     }

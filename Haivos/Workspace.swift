@@ -202,7 +202,7 @@ struct MainTabs: View {
             Button { visit(.preferences) } label: {
                 AccountAvatar(size: 28).frame(width: 44, height: 44).contentShape(Circle())
             }.accessibilityLabel("设置")
-        }.buttonStyle(SidebarGlass()).padding(.horizontal, 16).padding(.vertical, 6)
+        }.buttonStyle(FloatingGlass()).padding(.horizontal, 16).padding(.vertical, 6)
     }
 
     private var sidebarPanel: some View {
@@ -322,7 +322,7 @@ struct MainTabs: View {
                     Text("新建").font(.body.weight(.medium)).lineLimit(1)
                 }.padding(.horizontal, 16).frame(minWidth: 100, minHeight: 45)
                     .contentShape(Capsule())
-            }.buttonStyle(SidebarGlass(prominent: true))
+            }.buttonStyle(FloatingGlass(prominent: true))
                 .accessibilityLabel("新建聊天")
             Spacer(minLength: 0)
             HStack(spacing: 10) {
@@ -333,7 +333,7 @@ struct MainTabs: View {
                     SidebarSettingsIcon().stroke(style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                         .frame(width: 22, height: 22).frame(width: 45, height: 45).contentShape(Circle())
                 }.accessibilityLabel("设置")
-            }.font(.system(size: 20, weight: .medium)).buttonStyle(SidebarGlass())
+            }.font(.system(size: 20, weight: .medium)).buttonStyle(FloatingGlass())
         }.padding(.horizontal, typeSize.isAccessibilitySize ? 20 : 33)
     }
 
@@ -581,6 +581,7 @@ struct Directory: View {
     var device = ""
     var focusSearch = false
     var seed: [JSON] = []
+    var remoteProjects: [String: String] = [:]
     @State private var index = DirectoryIndex()
     @State private var changing = Set<String>()
     @State private var edits = 0
@@ -649,7 +650,7 @@ struct Directory: View {
             if results.isEmpty && !loading && error.isEmpty {
                 if term.isEmpty {
                     StatePanel(
-                        title: "还没有会话", detail: device.isEmpty ? "新建会话后，记录会保存在这里。" : "请先在电脑端新建会话。",
+                        title: "还没有会话", detail: "新建会话后，记录会保存在这里。",
                         symbol: "text.bubble")
                 } else if !searchesMessages {
                     StatePanel(title: "没有匹配的会话", detail: device.isEmpty ? "输入至少两个字符可搜索消息内容。" : "换个关键词试试。", symbol: "magnifyingglass")
@@ -682,8 +683,8 @@ struct Directory: View {
             ProjectSettings(id: project, title: $updatedName, removed: $removed)
         }
         .task {
-            if loading && device.isEmpty && !seed.isEmpty {
-                index = DirectoryIndex(rows: seed, project: project, pins: pins)
+            if loading && !seed.isEmpty {
+                index = DirectoryIndex(rows: ComputerRooms.named(seed, projects: remoteProjects), project: project, pins: pins)
             }
             await load()
         }
@@ -712,7 +713,9 @@ struct Directory: View {
             Chat(
                 room: Room(
                     channel: channel, id: row.id, title: row.title.string,
-                    context: device.isEmpty ? row.project_name.string : title))
+                    project: device.isEmpty ? "" : row.project_id.string,
+                    context: device.isEmpty ? row.project_name.string :
+                        ComputerRooms.context(host: title, project: row.project_name.string)))
         } label: {
             RoomRow(
                 item: row, detail: project.isEmpty ? row.project_name.string : "",
@@ -790,7 +793,7 @@ struct Directory: View {
                 rows = try await session.api.relay(device, "conversations").rows()
             }
             guard request == generation, !Task.isCancelled else { return }
-            index = DirectoryIndex(rows: rows, project: project, pins: pins)
+            index = DirectoryIndex(rows: ComputerRooms.named(rows, projects: remoteProjects), project: project, pins: pins)
             error = ""
         } catch { if request == generation && !Task.isCancelled { self.error = error.localizedDescription } }
     }

@@ -16,9 +16,9 @@
 
         @ViewBuilder private var parent: some View {
             switch page {
-            case "activity", "activityOpen", "activityOpenDark", "activityDark":
+            case "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
                 DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"]))
-            case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading": Tools()
+            case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost": Tools()
             case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
             case "profile", "reading", "memories", "memoriesDark", "haviMemories": Preferences()
             case "haviChat": HaviHub()
@@ -45,17 +45,22 @@
                     case "login", "loginDark", "loginKeyboard": SignIn()
                     case "register", "registerKeyboard": SignIn(register: true)
                     case "directory": PushedPreview(page: page) { Directory() }
+                    case "computerSearch":
+                        PushedPreview(page: page) {
+                            Directory(title: "MacBook Pro", device: "mac", remoteProjects: ["p": "移动端", "q": "产品研究"])
+                        }
                     case "selection":
                         TextSelectionSheet(
                             source: "这周有两项优先任务。\n\n周三前，确认离线状态下的草稿恢复。\n\n周五前，完成文件预览验收。", canQuote: true,
                             quote: .constant(""))
                     case "profile": PushedPreview(page: page) { ProfilePage() }
                     case "reading": PushedPreview(page: page) { ReadingSettings() }
-                    case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading":
+                    case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost":
                         PushedPreview(page: page) { Devices() }
-                    case "activity", "activityOpen", "activityOpenDark", "activityDark":
+                    case "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
                         PushedPreview(page: page) {
-                            Chat(room: Room(channel: .computer("mac"), id: "1", title: "梳理本周发布计划", context: "MacBook Pro"))
+                            Chat(room: Room(channel: .computer("mac"), id: "1", title: page == "activityEmpty" ? "新会话" : "梳理本周发布计划",
+                                            project: "p", context: "MacBook Pro · 移动端"))
                         }
                     case "library": PushedPreview(page: page) { Management(kind: .library) }
                     case "schedule": PushedPreview(page: page) { Management(kind: .schedule) }
@@ -100,9 +105,14 @@
                     if page.hasPrefix("flow") { Self.configureFlow(&api, page: page) }
                     api.sampleRelay = { operation in
                         switch operation {
-                        case "projects", "conversations", "models": return try Self.sample("/haivos/" + operation)
-                        case "project-branches": return JSON(["is_git": false])
-                        case "snapshot": return try Self.sample("/bootstrap?preview")
+                        case "projects", "conversations", "models":
+                            if page == "computerEmpty" && operation != "models" { return JSON([Fields]()) }
+                            return try Self.sample("/haivos/" + operation)
+                        case "project-branches":
+                            return JSON(["is_git": true, "current_branch": "main", "branches": ["main", "feature/drafts"]] as Fields)
+                        case "snapshot":
+                            if page == "activityEmpty" { return JSON(["messages": [Fields](), "run": ["active": false]] as Fields) }
+                            return try Self.sample("/bootstrap?preview")
                         case "queue": return try Self.sample("/preview/queue")
                         default: throw Failure("无示例数据")
                         }
@@ -119,7 +129,7 @@
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.
                     if ["home", "homeLarge", "homeOpen", "dark", "homeOpenDark"].contains(page)
-                        || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
+                        || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {
                         for _ in 0..<160 {
@@ -206,9 +216,12 @@
                     ]
                 ])
             case "/remote/devices":
-                if ProcessInfo.processInfo.environment["GALLERY"] == "devices" {
+                let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
+                if ["computerNoHost", "computerPair"].contains(scene) { return JSON([Fields]()) }
+                if scene == "devices" {
                     return JSON([["id": "mac", "name": "MacBook Pro", "online": true] as Fields,
-                                 ["id": "pc", "name": "工作室电脑", "online": true]])
+                                 ["id": "pc", "name": "工作室电脑", "online": true],
+                                 ["id": "office", "name": "办公室", "online": false]])
                 }
                 return JSON([["id": "mac", "name": "MacBook Pro", "online": true] as Fields,
                              ["id": "pc", "name": "工作室电脑", "online": false]])
@@ -267,6 +280,17 @@
                     rows = earlier + rows
                 }
                 let page = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
+                if page == "activityOpenDiff" {
+                    let lines = [["type": "del", "text": "let spacing = 4"], ["type": "add", "text": "let spacing = 8"]]
+                    let diff: Fields = ["file_path": "Views/Toolbar.swift", "additions": 1, "deletions": 1,
+                                        "hunks": [["lines": lines]]]
+                    rows = [
+                        ["message_id": "a", "display_type": "user", "data": ["content": "调整工具栏按钮间距"]],
+                        ["message_id": "hint", "display_type": "commentary", "data": ["content": "正在核对工具栏布局。"]],
+                        ["message_id": "b", "display_type": "tool_call", "data": ["tool_name": "更新工具栏", "result": "完成", "diff": diff] as Fields],
+                        ["message_id": "c", "display_type": "assistant", "data": ["content": "按钮间距已从 4 点调到 8 点。"]]
+                    ]
+                }
                 if page.hasPrefix("richReply") {
                     let question = "比较两次发布的通过率，并给出计算公式。"
                     let response = """

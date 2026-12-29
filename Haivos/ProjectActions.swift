@@ -176,15 +176,28 @@ struct BranchPicker: View {
             if data.is_git.flag {
                 Menu {
                     ForEach(data.branches.items, id: \.string) { option in
-                        Button(option.string) { branch = option.string }.disabled(
-                            option.string == data.current_branch.string)
+                        let selected = option.string == data.current_branch.string
+                        Button {
+                            branch = option.string
+                        } label: {
+                            if selected { Label(option.string, systemImage: "checkmark") }
+                            else { Text(verbatim: option.string) }
+                        }.disabled(selected)
                     }
                 } label: {
-                    Label(data.current_branch.string.or("选择分支"), systemImage: "arrow.triangle.branch")
-                }
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.triangle.branch").font(.system(size: 16))
+                        Text(verbatim: data.current_branch.string.or("选择分支"))
+                            .lineLimit(1).truncationMode(.middle)
+                        if busy { ProgressView().controlSize(.mini) }
+                        else { Image(systemName: "chevron.down").font(.caption2) }
+                    }.foregroundStyle(.secondary).frame(minHeight: 44)
+                }.accessibilityLabel("切换项目分支").accessibilityValue(data.current_branch.string)
             }
-            if busy { ProgressView().frame(maxWidth: .infinity) }
-            if !error.isEmpty { Notice(error) }
+            if !error.isEmpty {
+                Notice(error)
+                Button("重新加载分支") { Task { await load() } }.frame(minHeight: 44)
+            }
         }.disabled(busy).task { await load() }
             .confirmationDialog(
                 "切换到「\(branch)」？本机未提交的修改会先提交到当前分支，关闭会话也不会撤销。",
@@ -202,8 +215,10 @@ struct BranchPicker: View {
                 _ = try await session.api.relay(
                     device, "switch-project-branch", ["project_id": project, "branch": target, "confirm_commit": true])
             }
-            data = try await session.api.relay(device, "project-branches", ["project_id": project])
+            let next = try await session.api.relay(device, "project-branches", ["project_id": project])
+            guard !Task.isCancelled else { return }
+            data = next
             error = ""
-        } catch { self.error = error.localizedDescription }
+        } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }

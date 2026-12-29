@@ -809,10 +809,14 @@ enum MediaProximity: Equatable {
 struct ComputerDirectory {
     private(set) var projects = [JSON]()
     private(set) var rooms = [JSON]()
+    private(set) var projectNames = [String: String]()
     private(set) var groups = ComputerRooms(projects: [], rooms: [])
 
     mutating func replaceProjects(_ items: [JSON]) {
         projects = items
+        projectNames = items.reduce(into: [:]) { names, item in
+            if !item.id.isEmpty { names[item.id] = item.name.string }
+        }
         groups = ComputerRooms(projects: projects, rooms: rooms)
     }
 
@@ -823,6 +827,22 @@ struct ComputerDirectory {
 }
 
 struct ComputerRooms {
+    // Relayed rows may include just project_id. Enrich the local search
+    // snapshot once, so filtering never needs a lookup or a device call.
+    static func named(_ rows: [JSON], projects: [String: String]) -> [JSON] {
+        guard !projects.isEmpty else { return rows }
+        return rows.map { item in
+            guard item.project_name.string.isEmpty, let name = projects[item.project_id.string],
+                  var fields = item.raw as? Fields else { return item }
+            fields["project_name"] = name
+            return JSON(fields)
+        }
+    }
+
+    static func context(host: String, project: String) -> String {
+        [host, project].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
     // Never switch the destination of a new conversation when a selected host drops offline.
     static func host(in devices: [JSON], selected: String) -> JSON? {
         let online = devices.filter { $0.online.flag && !$0.id.isEmpty }
