@@ -675,8 +675,11 @@ struct SidebarPhases {
 
     init(progress: CGFloat) {
         let fraction = Double(min(1, max(0, progress)))
-        backdrop = min(1, fraction / 0.4)
-        content = max(0, (fraction - 0.4) / 0.6)
+        // Cover the page during the first ~24 pt on a 402 pt phone.
+        // The remainder tracks the panel, not the full screen width.
+        let cover = 0.18
+        backdrop = min(1, fraction / cover)
+        content = max(0, (fraction - cover) / (1 - cover))
     }
 }
 
@@ -692,9 +695,13 @@ struct SidebarDrag: Equatable {
         distance = max(0, horizontal)
     }
 
+    // The panel travels a third of its width. A point of finger travel
+    // should move it one point, including on the way back.
+    static func travel(width: CGFloat) -> CGFloat { max(1, width / 3) }
+
     func progress(open: Bool, width: CGFloat, reduced: Bool) -> CGFloat {
         guard !reduced, width > 0 else { return open ? 1 : 0 }
-        let portion = min(1, distance / width)
+        let portion = min(1, distance / Self.travel(width: width))
         return open ? 1 - portion : portion
     }
 
@@ -702,7 +709,8 @@ struct SidebarDrag: Equatable {
         guard (accepted ?? (horizontal > abs(vertical))), horizontal > 0, width > 0 else { return false }
         // A deliberate reversal near the release point cancels the swipe.
         if projected < horizontal - width * 0.12 && projected < width * 0.5 { return false }
-        return projected >= width * 0.5 || horizontal >= width * 0.36
+        let travel = Self.travel(width: width)
+        return projected >= travel * 0.6 || horizontal >= travel * 0.5
     }
 }
 

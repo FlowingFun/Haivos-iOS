@@ -1,0 +1,197 @@
+import SwiftUI
+
+// Only the accessibility gate and the overlay subscribe to the destination.
+// MainTabs owns this reference, but never reads open while building the tab
+// tree, the composer or the conversation list.
+@Observable final class SidebarPresentation {
+    var open = false
+}
+
+struct SidebarAccess: ViewModifier {
+    let presentation: SidebarPresentation
+
+    func body(content: Content) -> some View {
+        content.allowsHitTesting(!presentation.open).accessibilityHidden(presentation.open)
+    }
+}
+
+private enum SidebarMotion {
+    #if DEBUG
+    static let scale = ProcessInfo.processInfo.environment["GALLERY"] == "sidebarMotionSlow" ? 5.0 : 1.0
+    #else
+    static let scale = 1.0
+    #endif
+
+    // Start all three properties together. The cover leads the text on
+    // opening and trails it on closing, without queuing delayed animations.
+    static let settle = Animation.spring(response: 0.29 * scale, dampingFraction: 1, blendDuration: 0)
+    static let cover = Animation.timingCurve(0, 0.86, 0.12, 1, duration: 0.11 * scale)
+    static let enter = Animation.timingCurve(0.22, 0, 0.12, 1, duration: 0.19 * scale)
+    static let exit = Animation.timingCurve(0.12, 0.75, 0.18, 1, duration: 0.12 * scale)
+    static let uncover = Animation.timingCurve(0.55, 0, 0.82, 0.5, duration: 0.19 * scale)
+}
+
+// Keep the axis lock and raw samples out of the SwiftUI dependency graph.
+// The only state the drawing code needs is the clamped absolute position.
+private final class SidebarTracking {
+    var swipe = SidebarDrag()
+}
+
+struct SidebarLayer<Panel: View>: View {
+    let presentation: SidebarPresentation
+    let reveal: (Bool) -> Void
+    let sidebarPanel: Panel
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.layoutDirection) private var layoutDirection
+    @GestureState private var tracking = false
+    @State private var input = SidebarTracking()
+    @State private var position: CGFloat?
+
+    var body: some View {
+        GeometryReader { geometry in
+            #if DEBUG
+            let _ = SidebarProbe.layer()
+            #endif
+            let width = max(1, min(560, geometry.size.width))
+            let open = presentation.open
+            let progress = position ?? (open ? CGFloat(1) : 0)
+            let phase = SidebarPhases(progress: progress)
+            let direction: CGFloat = layoutDirection == .leftToRight ? 1 : -1
+            ZStack(alignment: .leading) {
+                SidebarBackdrop()
+                    .ignoresSafeArea(.container)
+                    .opacity(phase.backdrop)
+                    .animation(reduced ? nil : (open ? SidebarMotion.cover : SidebarMotion.uncover), value: open)
+                    .contentShape(Rectangle()).onTapGesture { reveal(false) }
+                    .accessibilityHidden(true).allowsHitTesting(open)
+                sidebarPanel
+                    .frame(width: width, height: geometry.size.height)
+                    .contentShape(Rectangle())
+                    .accessibilityHidden(!open)
+                    .accessibilityAction(.escape) { reveal(false) }
+                    .opacity(phase.content)
+                    .animation(reduced ? nil : (open ? SidebarMotion.enter : SidebarMotion.exit), value: open)
+                    .offset(x: reduced ? 0 : direction * (progress - 1) * SidebarDrag.travel(width: width))
+                    .animation(reduced ? nil : SidebarMotion.settle, value: open)
+                    .simultaneousGesture(sidebarGesture(opening: false, width: width))
+                    .allowsHitTesting(open)
+                Color.clear.frame(width: 28).contentShape(Rectangle())
+                    .gesture(sidebarGesture(opening: true, width: width))
+                    .allowsHitTesting(!open).accessibilityHidden(true)
+            }
+            .onChange(of: tracking) {
+                // iOS can cancel a drag without delivering onEnded.
+                if !tracking { reset() }
+            }
+            #if DEBUG
+            .task {
+                let page = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
+                if page == "sidebarProbe" {
+                    try? await Task.sleep(for: .seconds(4))
+                    try? await SidebarProbe.shared.run(reveal: reveal) { opening, fraction in
+                        move(opening, horizontal: width * fraction, vertical: 0, width: width)
+                    } release: { opening, fraction, projection in
+                        finish(opening, horizontal: width * fraction, vertical: 0, projected: width * projection, width: width)
+                    }
+                } else if page.hasPrefix("sidebarMotion") {
+                    await recordPreview(width: width)
+                }
+            }
+            #endif
+        }
+    }
+
+    private func sidebarGesture(opening: Bool, width: CGFloat) -> some Gesture {
+        let sign: CGFloat = opening == (layoutDirection == .leftToRight) ? 1 : -1
+        return DragGesture(minimumDistance: 6, coordinateSpace: .global)
+            .updating($tracking) { _, active, _ in if !active { active = true } }
+            .onChanged { value in
+                move(opening, horizontal: value.translation.width * sign, vertical: value.translation.height, width: width)
+            }.onEnded { value in
+                finish(opening, horizontal: value.translation.width * sign, vertical: value.translation.height,
+                       projected: value.predictedEndTranslation.width * sign, width: width)
+            }
+    }
+
+    private func move(_ opening: Bool, horizontal: CGFloat, vertical: CGFloat, width: CGFloat) {
+        input.swipe.update(horizontal: horizontal, vertical: vertical)
+        guard !reduced, input.swipe.distance > 0 || position != nil else { return }
+        let next = input.swipe.progress(open: !opening, width: width, reduced: false)
+        guard position != next else { return }
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { position = next }
+    }
+
+    private func finish(_ opening: Bool, horizontal: CGFloat, vertical: CGFloat, projected: CGFloat, width: CGFloat) {
+        let commit = input.swipe.commits(horizontal: horizontal, vertical: vertical, projected: projected, width: width)
+        reset(destination: commit ? opening : nil)
+    }
+
+    private func reset(destination: Bool? = nil) {
+        input.swipe = SidebarDrag()
+        guard position != nil || destination != nil else { return }
+        // Change the destination and discard the absolute override atomically.
+        // Subtracting the last drag from the new endpoint produces a one-frame jump.
+        withAnimation(reduced ? nil : SidebarMotion.settle) {
+            position = nil
+            if let destination { reveal(destination) }
+        }
+    }
+
+    #if DEBUG
+    // Feed scripted translations through the production drag math and spring.
+    // No recording or fixture code ships in the app.
+    @MainActor private func recordPreview(width: CGFloat) async {
+        let documents = URL.documentsDirectory
+        do {
+            while !FileManager.default.fileExists(atPath: documents.appendingPathComponent("motion-start").path) {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            try await Task.sleep(for: .milliseconds(650))
+            let scale = SidebarMotion.scale
+            reveal(true)
+            try await Task.sleep(for: .seconds(1.25 + 0.5 * scale))
+            reveal(false)
+            try await Task.sleep(for: .seconds(0.75 + 0.5 * scale))
+            for (opening, amount, projected) in [(true, 0.64, 0.83), (false, 0.27, 0.09), (false, 0.69, 0.88)] {
+                let start = ProcessInfo.processInfo.systemUptime
+                var t: CGFloat = 0
+                repeat {
+                    try await Task.sleep(for: .milliseconds(16))
+                    t = min(1, CGFloat(ProcessInfo.processInfo.systemUptime - start) / (0.68 * scale))
+                    move(opening, horizontal: width * CGFloat(amount) * t * (2 - t), vertical: 0, width: width)
+                } while t < 1
+                finish(opening, horizontal: CGFloat(amount) * width, vertical: 0,
+                       projected: CGFloat(projected) * width, width: width)
+                try await Task.sleep(for: .seconds(0.85 + 0.5 * scale))
+            }
+            try Data().write(to: documents.appendingPathComponent("sidebar-done"))
+        } catch { return }
+    }
+    #endif
+}
+
+private struct SidebarBackdrop: View {
+    @Environment(\.conservePower) private var lowPower
+    @Environment(\.accessibilityReduceTransparency) private var opaqueSidebar
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        if opaqueSidebar || contrast == .increased || lowPower {
+            Color.paper
+        } else {
+            // One system backdrop. Let more of the live page show at the trailing
+            // edge; the leading tint reaches zero at 60% of the viewport.
+            Rectangle().fill(.ultraThinMaterial)
+                .overlay {
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.primary.opacity(0.064), location: 0),
+                            .init(color: Color(uiColor: .systemBackground).opacity(0.44), location: 0.60),
+                            .init(color: Color(uiColor: .systemBackground).opacity(0.60), location: 1)
+                        ], startPoint: .leading, endPoint: .trailing)
+                }
+        }
+    }
+}

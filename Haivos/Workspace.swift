@@ -29,7 +29,7 @@ struct MainTabs: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     private enum Place: Hashable { case search, preferences }
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var sidebar = false
+    @State private var sidebar = SidebarPresentation()
     @State private var expandedRecent = false
     @State private var place: Place?
     @State private var target: Room?
@@ -54,11 +54,10 @@ struct MainTabs: View {
             showNew = false
             reveal(true)
         }, home: home)
-        .allowsHitTesting(!sidebar)
-        .accessibilityHidden(sidebar)
+        .modifier(SidebarAccess(presentation: sidebar))
         .overlay {
             if selected == 0 && place == nil && target == nil && !showNew {
-                SidebarLayer(sidebar: sidebar, reveal: reveal, sidebarPanel: sidebarPanel)
+                SidebarLayer(presentation: sidebar, reveal: reveal, sidebarPanel: sidebarPanel)
             }
         }
     }
@@ -96,7 +95,7 @@ struct MainTabs: View {
                     if ["homeOpen", "homeOpenDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         expandedRecent = true
                     } else if ["sidebar", "sidebarDark", "sidebarLarge", "sidebarAccent", "sidebarAccentDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
-                        sidebar = true
+                        sidebar.open = true
                     } else if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("flow") {
                         do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
                         compose.draft.text = Gallery.question
@@ -140,12 +139,12 @@ struct MainTabs: View {
     }
 
     private func reveal(_ open: Bool) {
-        if open { typing = false }
-        withAnimation(reduced ? .linear(duration: 0.12) : SidebarMotion.settle) { sidebar = open }
+        if open && typing { typing = false }
+        sidebar.open = open
     }
 
     private func visit(_ page: Place) {
-        sidebar = false
+        sidebar.open = false
         place = page
     }
 
@@ -270,21 +269,27 @@ struct MainTabs: View {
         }
         .refreshable { await load() }
         .scrollIndicators(.hidden)
-        .mask {
-            VStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .black.opacity(0.70), .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 80)
-            }.ignoresSafeArea(.container, edges: .bottom)
+        // A small footer scrim avoids an offscreen alpha mask over the full
+        // scrolling list. Keep it out of the scroll view's hit-test region.
+        .overlay(alignment: .bottom) {
+            LinearGradient(colors: [.clear, Color(uiColor: .systemBackground).opacity(0.74)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: 80).allowsHitTesting(false)
         }
         .ignoresSafeArea(.container, edges: .bottom)
-        .overlay(alignment: .bottom) { sidebarActions }
+        .overlay(alignment: .bottom) {
+            if #available(iOS 26.0, *) {
+                GlassEffectContainer(spacing: 0) { sidebarActions }
+            } else {
+                sidebarActions
+            }
+        }
     }
 
     private func historyRow(_ item: JSON) -> some View {
         let pinned = session.pins.ids.contains(item.id)
         return Button {
-            sidebar = false
+            sidebar.open = false
             target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
         } label: {
             HStack(spacing: 8) {
@@ -465,183 +470,6 @@ private struct SidebarSettingsIcon: Shape {
         path.addEllipse(in: rect.insetBy(dx: rect.midX - hole, dy: rect.midY - hole))
         return path
     }
-}
-
-private enum SidebarMotion {
-    #if DEBUG
-        static let scale = ProcessInfo.processInfo.environment["GALLERY"] == "sidebarMotionSlow" ? 5.0 : 1.0
-    #else
-        static let scale = 1.0
-    #endif
-
-    // Critically damped settling, k = 440 with a unit mass. The fade animations
-    // are scoped to opacity so that moving the panel never waits on a timer.
-    static let settle = Animation.spring(
-        response: 2 * Double.pi / sqrt(440.0) * scale, dampingFraction: 1, blendDuration: 0)
-    static let enter = Animation.timingCurve(0, 0, 0.2, 1, duration: 0.21 * scale).delay(0.10 * scale)
-    static let exit = Animation.timingCurve(0.4, 0, 1, 1, duration: 0.10 * scale)
-    static let cover = Animation.timingCurve(0, 0, 0.2, 1, duration: 0.10 * scale)
-    static let uncover = Animation.easeOut(duration: 0.19 * scale).delay(0.10 * scale)
-}
-
-// Drag updates only move the panel and fade its backdrop. Keep the live home
-// controls outside the effect, and build the panel rows in the parent, not per frame.
-private struct SidebarLayer<Panel: View>: View {
-    let sidebar: Bool
-    let reveal: (Bool) -> Void
-    let sidebarPanel: Panel
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.conservePower) private var lowPower
-    @Environment(\.layoutDirection) private var layoutDirection
-    @Environment(\.accessibilityReduceTransparency) private var opaqueSidebar
-    @Environment(\.colorSchemeContrast) private var contrast
-    @GestureState(resetTransaction: Transaction(animation: SidebarMotion.settle)) private var drag = SidebarDrag()
-    #if DEBUG
-        @State private var replay: SidebarDrag?
-    #endif
-
-    private var movement: SidebarDrag {
-        #if DEBUG
-            if let replay { return replay }
-        #endif
-        return drag
-    }
-
-    var body: some View {
-        GeometryReader { geometry in
-            #if DEBUG
-            let _ = SidebarProbe.layer()
-            #endif
-            let width = max(1, min(560, geometry.size.width))
-            let progress = movement.progress(open: sidebar, width: width, reduced: reduced)
-            let phase = SidebarPhases(progress: progress)
-            let direction: CGFloat = layoutDirection == .leftToRight ? 1 : -1
-            let solid = opaqueSidebar || contrast == .increased
-            ZStack(alignment: .leading) {
-                sidebarBackdrop(solid: solid)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .ignoresSafeArea(.container)
-                    .opacity(phase.backdrop)
-                    .animation(reduced ? nil : (sidebar ? SidebarMotion.cover : SidebarMotion.uncover), value: sidebar)
-                    .contentShape(Rectangle()).onTapGesture { reveal(false) }
-                    .accessibilityHidden(true).allowsHitTesting(sidebar)
-                sidebarPanel
-                    .frame(width: width, height: geometry.size.height)
-                    .contentShape(Rectangle())
-                    .accessibilityHidden(!sidebar)
-                    .accessibilityAction(.escape) { reveal(false) }
-                    .opacity(phase.content)
-                    .animation(reduced ? nil : (sidebar ? SidebarMotion.enter : SidebarMotion.exit), value: sidebar)
-                    .offset(x: reduced ? 0 : direction * (progress - 1) * width / 3)
-                    .simultaneousGesture(sidebarGesture(opening: false, width: width))
-                    .allowsHitTesting(sidebar)
-                if !sidebar {
-                    Color.clear.frame(width: 28).contentShape(Rectangle())
-                        .gesture(sidebarGesture(opening: true, width: width))
-                        .accessibilityHidden(true)
-                }
-            }
-            #if DEBUG
-            .task {
-                let page = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
-                if page == "sidebarProbe" {
-                    try? await Task.sleep(for: .seconds(4))
-                    try? await SidebarProbe.shared.run(reveal: reveal) { _, fraction in
-                        var swipe = SidebarDrag()
-                        swipe.update(horizontal: width * fraction, vertical: 0)
-                        replay = swipe
-                    } release: { opening, fraction, projection in
-                        var swipe = SidebarDrag()
-                        swipe.update(horizontal: width * fraction, vertical: 0)
-                        withAnimation(SidebarMotion.settle) {
-                            replay = nil
-                            finish(swipe, opening: opening, horizontal: swipe.distance, vertical: 0,
-                                   projected: width * projection, width: width)
-                        }
-                    }
-                } else if page.hasPrefix("sidebarMotion") {
-                    await recordPreview(width: width)
-                }
-            }
-            #endif
-        }
-    }
-
-    @ViewBuilder private func sidebarBackdrop(solid: Bool) -> some View {
-        if solid || lowPower {
-            Color.paper
-        } else {
-            // One system backdrop. Let more of the live page show at the trailing
-            // edge; the leading tint reaches zero at 60% of the viewport.
-            Rectangle().fill(.ultraThinMaterial)
-                .overlay {
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color.primary.opacity(0.064), location: 0),
-                            .init(color: Color(uiColor: .systemBackground).opacity(0.44), location: 0.60),
-                            .init(color: Color(uiColor: .systemBackground).opacity(0.60), location: 1)
-                        ], startPoint: .leading, endPoint: .trailing)
-                }
-        }
-    }
-
-    private func sidebarGesture(opening: Bool, width: CGFloat) -> some Gesture {
-        let sign: CGFloat = opening == (layoutDirection == .leftToRight) ? 1 : -1
-        return DragGesture(minimumDistance: 6, coordinateSpace: .global)
-            .updating($drag) { value, state, transaction in
-                transaction.disablesAnimations = true
-                state.update(horizontal: value.translation.width * sign, vertical: value.translation.height)
-            }.onEnded { value in
-                finish(drag, opening: opening, horizontal: value.translation.width * sign,
-                       vertical: value.translation.height, projected: value.predictedEndTranslation.width * sign,
-                       width: width)
-            }
-    }
-
-    private func finish(_ swipe: SidebarDrag, opening: Bool, horizontal: CGFloat, vertical: CGFloat,
-                        projected: CGFloat, width: CGFloat) {
-        if swipe.commits(horizontal: horizontal, vertical: vertical, projected: projected, width: width) {
-            reveal(opening)
-        }
-    }
-
-    #if DEBUG
-    // Feed scripted translations through the production drag math and spring.
-    // No recording or fixture code ships in the app.
-    @MainActor private func recordPreview(width: CGFloat) async {
-        let documents = URL.documentsDirectory
-        do {
-            while !FileManager.default.fileExists(atPath: documents.appendingPathComponent("motion-start").path) {
-                try await Task.sleep(for: .milliseconds(100))
-            }
-            try await Task.sleep(for: .milliseconds(650))
-            let scale = SidebarMotion.scale
-            reveal(true)
-            try await Task.sleep(for: .seconds(1.25 + 0.5 * scale))
-            reveal(false)
-            try await Task.sleep(for: .seconds(0.75 + 0.5 * scale))
-            for (opening, amount, projected) in [(true, 0.64, 0.83), (false, 0.27, 0.09), (false, 0.69, 0.88)] {
-                var swipe = SidebarDrag()
-                let start = ProcessInfo.processInfo.systemUptime
-                var t: CGFloat = 0
-                repeat {
-                    try await Task.sleep(for: .milliseconds(16))
-                    t = min(1, CGFloat(ProcessInfo.processInfo.systemUptime - start) / (0.68 * scale))
-                    swipe.update(horizontal: width * CGFloat(amount) * t * (2 - t), vertical: 0)
-                    replay = swipe
-                } while t < 1
-                withAnimation(SidebarMotion.settle) {
-                    replay = nil
-                    finish(swipe, opening: opening, horizontal: swipe.distance, vertical: 0,
-                           projected: CGFloat(projected) * width, width: width)
-                }
-                try await Task.sleep(for: .seconds(0.85 + 0.5 * scale))
-            }
-            try Data().write(to: documents.appendingPathComponent("sidebar-done"))
-        } catch { return }
-    }
-    #endif
-
 }
 
 private struct PinRoomButton: View {

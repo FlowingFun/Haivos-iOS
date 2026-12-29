@@ -199,9 +199,23 @@ import Foundation
         precondition(!swipe.commits(horizontal: 145, vertical: 1, projected: 30, width: 390))
         precondition(!swipe.commits(horizontal: 220, vertical: 6, projected: 110, width: 390))
         precondition(swipe.commits(horizontal: 42, vertical: 3, projected: 195, width: 390))
+        for width: CGFloat in [320, 375, 402, 430, 560] {
+            let travel = SidebarDrag.travel(width: width)
+            for distance in stride(from: CGFloat(0), to: travel * 1.4, by: 1) {
+                swipe.update(horizontal: distance, vertical: 0)
+                let opening = swipe.progress(open: false, width: width, reduced: false)
+                let closing = swipe.progress(open: true, width: width, reduced: false)
+                precondition(abs(opening * travel - min(distance, travel)) < 0.001)
+                precondition(abs(opening + closing - 1) < 0.001)
+                let committed = swipe.commits(horizontal: distance, vertical: 0, projected: distance, width: width)
+                precondition(committed == (distance >= travel / 2))
+            }
+            swipe.update(horizontal: 36, vertical: 0)
+            let initial = SidebarPhases(progress: swipe.progress(open: false, width: width, reduced: false))
+            precondition(initial.backdrop == 1 && initial.content > 0)
+            precondition(!swipe.commits(horizontal: width * 0.27, vertical: 0, projected: width * 0.09, width: width))
+        }
         swipe.update(horizontal: 100, vertical: 5)
-        precondition(swipe.progress(open: false, width: 400, reduced: false) == 0.25)
-        precondition(swipe.progress(open: true, width: 400, reduced: false) == 0.75)
         precondition(swipe.progress(open: true, width: 400, reduced: true) == 1)
         precondition(swipe.progress(open: false, width: 400, reduced: true) == 0)
         swipe.update(horizontal: 600, vertical: 5)
