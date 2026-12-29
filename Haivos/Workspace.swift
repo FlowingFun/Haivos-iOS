@@ -60,17 +60,21 @@ struct MainTabs: View {
         }
     }
 
+    private var refreshHome: Bool {
+        phase == .active && selected == 0 && place == nil && target == nil && !showNew
+    }
+
     private var home: some View {
         homeContent
             .navigationDestination(item: $place) { destination($0) }
             .sensoryFeedback(.selection, trigger: session.pins)
             .onChange(of: session.pins) { index.orderHistory(session.pins) }
-            .task(id: phase) {
+            .task(id: refreshHome) {
                 #if DEBUG
                     // Capture the first frame before either network response arrives.
                     if ProcessInfo.processInfo.environment["GALLERY"] == "homeLoadingDark" { return }
                 #endif
-                while phase == .active && !Task.isCancelled {
+                while refreshHome && !Task.isCancelled {
                     await load()
                     do { try await Task.sleep(for: .seconds(active == 0 ? 30 : 8)) } catch { break }
                 }
@@ -471,11 +475,17 @@ private struct RecentStack: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title.string.or("新会话")).fontWeight(.medium)
                     .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                HStack(spacing: 6) {
-                    Text(name.isEmpty ? item.shortDate.or("最近会话") : name).lineLimit(1)
+                let metadata = typeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 6))
+                metadata {
+                    Text(name.isEmpty ? item.shortDate.or("最近会话") : name)
+                        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     if running {
-                        Circle().fill(Color.positive).frame(width: 5, height: 5)
-                        Text("执行中").lineLimit(1).layoutPriority(1)
+                        HStack(spacing: 6) {
+                            Circle().fill(Color.positive).frame(width: 5, height: 5).accessibilityHidden(true)
+                            Text("执行中").lineLimit(1)
+                        }.layoutPriority(1)
                     }
                 }.foregroundStyle(.secondary)
             }.font(.system(size: textSize)).multilineTextAlignment(.leading)
