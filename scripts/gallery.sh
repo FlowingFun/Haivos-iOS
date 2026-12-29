@@ -22,7 +22,7 @@ if [[ "${1:-}" = --settings ]]; then
 elif [[ "${1:-}" = --pages ]]; then
     pages=(havi haviLarge haviReduced haviDark haviActivity haviActivityLarge haviActivityDark tools toolsLarge toolsSearch toolsDark devices computer computerOpen computerLarge computerLoading computerDark activity activityOpen activityOpenDark)
 elif [[ "${1:-}" = --sidebar ]]; then
-    pages=(home homeKeyboard sidebar sidebarLarge dark composeDark sidebarDark)
+    pages=(home homeKeyboard sidebar sidebarLarge homeLoadingDark dark composeDark sidebarDark)
 elif [[ "${1:-}" = --chat ]]; then
     pages=(flowStart flowStream flowDone streamPreview richReply richReplyLarge historyStart historyAdded activityOpen send stopping dark richReplyDark activityOpenDark sendDark)
 elif [[ "${1:-}" = --layout ]]; then
@@ -72,5 +72,5 @@ for page in "${pages[@]}"; do
     fi
 done
 if [[ "${1:-}" = --sidebar ]]; then
-    swift scripts/CheckHome.swift build/screens/{home,homeKeyboard,dark,composeDark}.png
+    swift scripts/CheckHome.swift build/screens/{home,homeKeyboard,homeLoadingDark,dark,composeDark}.png
 fi

@@ -37,6 +37,10 @@ struct Home: View {
             .navigationDestination(item: $place) { destination($0) }
             .sensoryFeedback(.selection, trigger: session.pins)
             .task(id: phase) {
+                #if DEBUG
+                    // Capture the first frame before either network response arrives.
+                    if ProcessInfo.processInfo.environment["GALLERY"] == "homeLoadingDark" { return }
+                #endif
                 while phase == .active && !Task.isCancelled {
                     await load()
                     do { try await Task.sleep(for: .seconds(active == 0 ? 30 : 8)) } catch { break }

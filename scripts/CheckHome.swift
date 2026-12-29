@@ -22,5 +22,16 @@ for path in CommandLine.arguments.dropFirst() {
     guard sampled > 0, yellow * 100 < sampled else {
         fatalError("Check composer for unsupported rendering in \(path) (\(yellow)/\(sampled))")
     }
+    if path.hasSuffix("/homeLoadingDark.png") {
+        var foreground = 0
+        for y in stride(from: height / 4, to: 3 * height / 4, by: 4) {
+            for x in stride(from: width / 4, to: 3 * width / 4, by: 4) {
+                if let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), color.redComponent > 0.5 {
+                    foreground += 1
+                }
+            }
+        }
+        guard foreground > 20 else { fatalError("Missing welcome while waiting for conversations") }
+    }
     print("Checked composer in \(path) (\(yellow)/\(sampled))")
 }
