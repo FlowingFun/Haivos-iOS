@@ -92,6 +92,7 @@ private struct UserBubbleLayout: Layout {
 
 struct MessageRow: View {
     @Environment(Session.self) private var session
+    @Environment(\.accessibilityReduceMotion) private var reduced
     let line: Line
     let model: ChatModel
     var streaming = false
