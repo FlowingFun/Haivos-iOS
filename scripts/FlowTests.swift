@@ -255,6 +255,14 @@ import Foundation
         let local = "2026-12-01T09:15:00+08:00".serverDate
         precondition(local != nil && local == "2026-12-01T01:15:00.000Z".serverDate)
         precondition("".serverDate == nil && "尚未安排".serverDate == nil)
+        func taskSummary(_ enabled: Bool, _ date: String) -> String {
+            JSON(["enabled": enabled, "next_fire_at": date] as Fields).scheduleSummary
+        }
+        precondition(taskSummary(false, "2026-12-01T09:15:00+08:00") == "已暂停")
+        precondition(taskSummary(true, " ") == "已启用")
+        precondition(taskSummary(true, " 尚未安排 ") == "已启用 · 下次执行 尚未安排")
+        precondition(taskSummary(true, "2026-12-01T09:15:00+08:00")
+                     == taskSummary(true, "2026-12-01T01:15:00.000Z"))
         precondition(ListSearch(" cafe ").matches("CAFÉ"))
         precondition(ListSearch("Havi").matches("Ｈａｖｉ"))
         precondition(ListSearch(" \n ").matches(""))
