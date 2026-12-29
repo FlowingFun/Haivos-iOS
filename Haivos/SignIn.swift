@@ -4,6 +4,7 @@ struct SignIn: View {
     private enum Field: Hashable { case username, password, invitation }
     @Environment(Session.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .largeTitle) private var wordmark: CGFloat = 37
     @AppStorage("accent") private var accent = "默认"
     @FocusState private var field: Field?
@@ -58,7 +59,7 @@ struct SignIn: View {
     }
 
     private func heading(height: CGFloat, compact: Bool) -> some View {
-        let inline = height < (register ? 485 : 410)
+        let inline = !typeSize.isAccessibilitySize && height < (register ? 485 : 410)
         let stack = inline ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: compact ? 6 : 14))
         let size: CGFloat = inline ? 48 : compact ? 64 : min(96, height * 0.136)
         return stack {
@@ -71,6 +72,7 @@ struct SignIn: View {
                         : .system(size: compact ? wordmark * 0.76 : wordmark, weight: .semibold, design: .default)
                 )
                 .tracking(register ? -0.6 : -1.2)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(Color.ink).multilineTextAlignment(.center)
                 .accessibilityLabel(register ? "创建 Haivos 账号" : "登录 Haivos")
                 .accessibilityAddTraits(.isHeader)
@@ -104,7 +106,7 @@ struct SignIn: View {
                     } label: {
                         Image(systemName: reveal ? "eye.slash" : "eye")
                             .foregroundStyle(Color.subtext).frame(width: 44, height: 44)
-                    }.accessibilityLabel(reveal ? "隐藏密码" : "显示密码")
+                    }.buttonStyle(IconPress()).accessibilityLabel(reveal ? "隐藏密码" : "显示密码")
                 }
                 if register {
                     Divider().padding(.leading, 52)

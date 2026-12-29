@@ -247,6 +247,8 @@ struct ActionButton: View {
 struct Preferences: View {
     @Environment(Session.self) var session
     @AppStorage("appearance") var appearance = 0
+    private enum PasswordStep: Hashable { case current, new, confirmation }
+    @FocusState private var passwordStep: PasswordStep?
     @State private var original = ""
     @State private var next = ""
     @State private var repeatPassword = ""
@@ -382,10 +384,16 @@ struct Preferences: View {
         }.disabled(busy).accessibilityValue(changingPassword ? "已展开" : "已收起")
         if changingPassword {
             VStack(spacing: 12) {
-                SecureField("当前密码", text: $original).textContentType(.password).glassInput()
-                SecureField("新密码", text: $next).textContentType(.newPassword).glassInput()
-                SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword).glassInput()
-            }
+                SecureField("当前密码", text: $original).textContentType(.password)
+                    .focused($passwordStep, equals: .current).submitLabel(.next)
+                    .onSubmit { passwordStep = .new }.glassInput(focused: passwordStep == .current)
+                SecureField("新密码", text: $next).textContentType(.newPassword)
+                    .focused($passwordStep, equals: .new).submitLabel(.next)
+                    .onSubmit { passwordStep = .confirmation }.glassInput(focused: passwordStep == .new)
+                SecureField("再次输入新密码", text: $repeatPassword).textContentType(.newPassword)
+                    .focused($passwordStep, equals: .confirmation).submitLabel(.done)
+                    .onSubmit { passwordStep = nil }.glassInput(focused: passwordStep == .confirmation)
+            }.disabled(busy)
             if !repeatPassword.isEmpty && next != repeatPassword { Notice("两次密码不一致") }
             Button("保存并重新登录") { finish(change: true) }.glassButton(primary: true).disabled(
                 original.isEmpty || next.isEmpty || next != repeatPassword || busy)
@@ -393,6 +401,7 @@ struct Preferences: View {
     }
 
     private func resetPassword() {
+        passwordStep = nil
         changingPassword = false
         original = ""
         next = ""

@@ -158,16 +158,21 @@ private struct GlassInput: ViewModifier {
     @FocusState private var focused: Bool
 
     func body(content: Content) -> some View {
-        content.focused($focused).textFieldStyle(.plain)
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .frame(minHeight: 44)
-            .glassPanel(16, focused: focused)
+        content.focused($focused).glassInput(focused: focused)
     }
 }
 
 extension View {
     func glassInput() -> some View {
         modifier(GlassInput())
+    }
+
+    // Forms that move focus with Return own a single focus binding.
+    func glassInput(focused: Bool) -> some View {
+        textFieldStyle(.plain)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .glassPanel(16, focused: focused)
     }
 
     func glassPanel(

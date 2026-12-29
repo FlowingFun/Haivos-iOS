@@ -145,8 +145,10 @@ struct AccentSetting: View {
                                 if color == accent {
                                     Image(systemName: "checkmark").font(.callout.bold())
                                         .foregroundStyle(Palette.foreground(color))
+                                        .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.84)))
                                 }
                             }
+                            .animation(reduced ? nil : .snappy(duration: 0.18), value: color == accent)
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }.buttonStyle(GlassPress(radius: 22))
                         .accessibilityLabel(color == "默认" ? "石墨，默认" : color)
