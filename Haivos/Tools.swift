@@ -4,54 +4,60 @@ import UniformTypeIdentifiers
 struct Tools: View {
     @AppStorage("pinned") var pinned = Shortcut.none
     @State private var query = ""
-    @State private var searching = false
+    var openSidebar: () -> Void = {}
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var replacing: Shortcut?
-    private let features: [Shortcut] = [
-        .projects, .library, .schedule, .office, .workbook, .results, .computers, .extensions, .models
-    ]
+    private let features: [Shortcut] = [.projects, .library, .schedule, .computers, .extensions, .models]
+
     var body: some View {
         let search = ListSearch(query)
         let matches = features.filter { search.matches($0.rawValue) || search.matches($0.detail) }
-        return List {
-            ForEach(matches, id: \.self) { item in
-                NavigationLink {
-                    item.screen
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: item.symbol).font(.system(size: 21))
-                            .frame(width: 24, height: 24).frame(width: 28)
-                        VStack(alignment: .leading, spacing: 2) {
-                            SearchMatchText(text: item.rawValue, query: search.term).font(.callout).tracking(0.1)
-                            if !search.term.isEmpty {
-                                SearchMatchText(text: item.detail, query: search.term)
-                                    .font(.footnote).foregroundStyle(Color.subtext).fixedSize(horizontal: false, vertical: true)
-                            }
+        let columns = typeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.adaptive(minimum: 134, maximum: 236), spacing: 16)]
+        return ScrollView {
+            if matches.isEmpty {
+                ContentUnavailableView.search(text: query)
+            } else {
+                VStack(spacing: 18) {
+                    if search.term.isEmpty {
+                        Text("长按卡片可固定到底栏").font(.footnote).foregroundStyle(.secondary)
+                    }
+                    LazyVGrid(columns: columns, spacing: 16) {
+                        ForEach(matches, id: \.self) { item in
+                            NavigationLink {
+                                item.screen
+                            } label: {
+                                card(item, search: search)
+                            }.buttonStyle(.plain)
+                                .contextMenu { toggle(item) }
+                                .accessibilityHint(item.detail)
+                                .accessibilityActions { toggle(item) }
                         }
-                        Spacer(minLength: 0)
-                        pin(item)
-                    }.foregroundStyle(Color.ink).frame(minHeight: 48).contentShape(Rectangle())
-                }
-                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                .listRowSeparator(.hidden)
-                .contextMenu { toggle(item) }
-                .swipeActions(edge: .leading, allowsFullSwipe: false) { toggle(item).tint(.graphite) }
-                .accessibilityHint(item.detail)
-                .accessibilityActions { toggle(item) }
+                    }
+                }.frame(maxWidth: 740).padding(.horizontal, 18).padding(.vertical, 14)
             }
-        }.listStyle(.plain).listRowSpacing(2)
-            .navigationTitle("功能").navigationBarTitleDisplayMode(.inline)
-            .overlay {
-                if matches.isEmpty { ContentUnavailableView.search(text: query) }
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background { GlassCanvas() }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            GlassSearchField(text: $query, prompt: "搜索").padding(.bottom, 12)
+        }
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: openSidebar) { MenuGlyph() }.accessibilityLabel("打开侧栏")
             }
-            .modifier(PageSearch(query: $query, searching: $searching, title: "搜索功能", prompt: "搜索功能或用途"))
-            #if DEBUG
-            .onAppear {
-                if ProcessInfo.processInfo.environment["GALLERY"] == "toolsSearch" {
-                    searching = true
-                    query = "项目"
-                }
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink { Preferences() } label: { Image(systemName: "gearshape") }
+                    .accessibilityLabel("设置")
             }
-            #endif
+        }
+        #if DEBUG
+        .onAppear {
+            if ProcessInfo.processInfo.environment["GALLERY"] == "toolsSearch" { query = "项目" }
+        }
+        #endif
             .sensoryFeedback(.selection, trigger: pinned)
             .confirmationDialog(
                 "要替换标签栏中的“\(pinned.rawValue)”吗？",
@@ -62,10 +68,31 @@ struct Tools: View {
             }
     }
 
-    @ViewBuilder private func pin(_ item: Shortcut) -> some View {
-        if item == pinned {
-            Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.subtext).accessibilityLabel("已固定")
-        }
+    private func card(_ item: Shortcut, search: ListSearch) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                SearchMatchText(text: item.rawValue, query: search.term)
+                    .font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if item == pinned {
+                    Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("已固定")
+                }
+            }
+            if !search.term.isEmpty {
+                SearchMatchText(text: item.detail, query: search.term)
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 6)
+            Image(systemName: item.cardIcon)
+                .font(.system(size: 23, weight: .semibold)).symbolRenderingMode(.hierarchical)
+                .foregroundStyle(item.cardColor.gradient).frame(width: 26, height: 26)
+                .accessibilityHidden(true)
+        }.padding(19).frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
+            .foregroundStyle(.primary).multilineTextAlignment(.leading)
+            .background { shape.fill(Color.sheetSurface).shadow(color: .black.opacity(0.045), radius: 12, y: 4) }
+            .overlay { shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 1) }
+            .contentShape(shape)
     }
 
     private func toggle(_ item: Shortcut) -> some View {
@@ -76,18 +103,39 @@ struct Tools: View {
 }
 
 extension Shortcut {
+    fileprivate var cardIcon: String {
+        switch self {
+        case .projects: "folder.fill"
+        case .library: "books.vertical.fill"
+        case .schedule: "clock.fill"
+        case .computers: "terminal.fill"
+        case .extensions: "puzzlepiece.extension.fill"
+        case .models: "cpu.fill"
+        default: symbol
+        }
+    }
+
+    fileprivate var cardColor: Color {
+        switch self {
+        case .projects: .adaptive(0x02adeb, 0x35c9ff)
+        case .library: .adaptive(0xf39a09, 0xffb139)
+        case .schedule: .adaptive(0x8849e6, 0xb083ff)
+        case .computers: .adaptive(0x2369fa, 0x588dff)
+        case .extensions: .adaptive(0x00aca1, 0x2ed4b7)
+        case .models: .adaptive(0xf33c70, 0xff6895)
+        default: .primary
+        }
+    }
+
     fileprivate var detail: String {
         switch self {
         case .projects: "管理项目、仓库和分支"
         case .computers: "配对电脑，接续桌面会话"
-        case .office: "制作文档、表格与演示文稿"
         case .extensions: "管理会话可用的扩展"
         case .library: "导入资料，查阅文档关联"
         case .schedule: "安排自动执行的任务"
         case .models: "查看模型与推理选项"
         case .memories: "查看和修改长期偏好"
-        case .results: "查阅交付文件与修订记录"
-        case .workbook: "上传表格，排序或汇总数据"
         case .none: ""
         }
     }

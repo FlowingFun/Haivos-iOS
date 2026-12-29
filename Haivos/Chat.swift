@@ -62,10 +62,10 @@ struct Chat: View {
             transcript
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .background { Color(uiColor: .systemBackground).ignoresSafeArea() }
+            .background { GlassCanvas(context: tabRoot ? .workspace : .reading) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                composerDock.background {
-                    LinearGradient(colors: [.clear, Color(uiColor: .systemBackground)],
+                composerDock.padding(.bottom, tabRoot && !typing ? 12 : 0).background {
+                    LinearGradient(colors: [.clear, Color.paper.opacity(0.64)],
                                    startPoint: .top, endPoint: .center).padding(.top, -14)
                         .allowsHitTesting(false)
                 }
@@ -348,7 +348,7 @@ struct Chat: View {
                     }
             }
                 .overlay(alignment: .top) {
-                    LinearGradient(colors: [Color(uiColor: .systemBackground).opacity(0.86), .clear],
+                    LinearGradient(colors: [Color.paper.opacity(0.86), .clear],
                                    startPoint: .top, endPoint: .bottom)
                         .frame(height: 8).allowsHitTesting(false)
                 }
@@ -462,7 +462,7 @@ struct Chat: View {
                             } label: {
                                 Image(systemName: "arrow.down").font(.system(size: 18, weight: .medium))
                                     .frame(width: 44, height: 44).contentShape(Circle())
-                                    .modifier(HomeSurface(radius: 22))
+                                    .glassPanel(22, interactive: true)
                             }.buttonStyle(IconPress()).padding(12)
                                 .shadow(color: .black.opacity(0.08), radius: 5, y: 2)
                                 .accessibilityLabel("到最新消息")
@@ -1075,7 +1075,7 @@ struct Composer: View {
             if !compact { controls }
         }.padding(.horizontal, compact ? 1 : 6)
             .padding(.top, compact ? 1 : 10).padding(.bottom, compact ? 1 : 5)
-            .modifier(HomeSurface(radius: compact ? 23 : 20))
+            .glassPanel(compact ? 23 : 20, focused: typing.wrappedValue)
             .buttonStyle(GlassPress(radius: 22))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: measuredInputHeight)
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: compact)

@@ -120,7 +120,7 @@ import Foundation
         precondition(timeline.rows.map(\.id) == ["1", "2", "3"] && timeline.rows[1].text == "旧版本")
         timeline.replace([Line(id: "3", text: "已更新"), Line(id: "4", text: "最新")])
         precondition(timeline.rows.map(\.text) == ["历史", "旧版本", "已更新", "最新"])
-        let index = HomeIndex(
+        var index = HomeIndex(
             rooms: [
                 JSON(["id": "A", "project_id": "P", "run_active": true] as Fields),
                 JSON(["id": "B", "project_id": "P"]),
@@ -129,7 +129,8 @@ import Foundation
             index.running.map(\.id) == ["A"] && index.countByProject["P"] == 2 && index.nameByProject["P"] == "示例")
         var pinsForHome = RoomPins()
         pinsForHome.toggle("B")
-        precondition(index.recent(pinsForHome).first?.id == "B" && index.latest.first?.id == "A")
+        index.orderHistory(pinsForHome)
+        precondition(index.history.first?.id == "B" && index.latest.first?.id == "A")
         precondition(HomeIndex().latest.isEmpty)
         let many = HomeIndex(rooms: (0..<10).map { JSON(["id": String($0)]) })
         precondition(many.latest.map(\.id) == ["0", "1", "2", "3"])

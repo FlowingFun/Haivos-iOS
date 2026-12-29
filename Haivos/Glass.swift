@@ -10,29 +10,24 @@ extension Color {
                     blue: CGFloat(code & 255) / 255, alpha: 1)
             })
     }
-    // E1: charcoal under a frosted silver pane. Keep chroma for meaning.
-    static let ink = adaptive(0x1c1d23, 0xf4f4f7)
-    static let subtext = adaptive(0x50525d, 0xc5c6cf)
-    static let quiet = adaptive(0x5f606c, 0xb0b1bd)
-    static let graphite = adaptive(0x30313c, 0xe5e6ef)
-    static let slate = adaptive(0x54576c, 0xbfc2d8)
+    // Keep surfaces neutral so the backdrop and semantic icons supply the color.
+    static let ink = adaptive(0x121212, 0xf3f3f3)
+    static let subtext = adaptive(0x525252, 0xbdbdbd)
+    static let quiet = adaptive(0x666666, 0xa3a3a3)
+    static let graphite = adaptive(0x212121, 0xededed)
+    static let slate = adaptive(0x585858, 0xb8b8b8)
     static let positive = adaptive(0x206853, 0x91d7bb)
     static let caution = adaptive(0x864c1b, 0xeec294)
     static let issue = adaptive(0xad3046, 0xffa2af)
-    static let paper = adaptive(0xfefefe, 0x131418)
-    static let panel = adaptive(0xf6f6f8, 0x212228)
-    static let mist = adaptive(0xf1f1f5, 0x24252b)
-    static let inset = adaptive(0xececf2, 0x303139)
-    static let line = adaptive(0xdedee5, 0x414249)
-    static let canvas = adaptive(0xf8f9fb, 0x16171b)
-    static let silverLight = adaptive(0xb6c7e3, 0x394969)
-    static let pearlLight = adaptive(0xefd7df, 0x443443)
-    static let sheetSurface = adaptive(0xffffff, 0x282930)
-    static let silver = adaptive(0x98abce, 0x536c92)
-    static let pearl = adaptive(0xf5dfe4, 0x503e4c)
+    static let paper = adaptive(0xffffff, 0x0a0a0a)
+    static let panel = adaptive(0xf7f7f7, 0x212121)
+    static let mist = adaptive(0xf1f1f1, 0x262626)
+    static let inset = adaptive(0xebebeb, 0x303030)
+    static let line = adaptive(0xe0e0e0, 0x424242)
+    static let canvas = adaptive(0xfafafa, 0x101010)
+    static let sheetSurface = adaptive(0xffffff, 0x202020)
 }
 
-/// Echo the two panes of the icon at opposite edges, leaving the text column clear.
 struct GlassCanvas: View {
     enum Context { case workspace, welcome, reading }
     var context: Context = .workspace
@@ -41,70 +36,15 @@ struct GlassCanvas: View {
 
     var body: some View {
         ZStack {
-            if solid || contrast == .increased {
-                Color.paper
-            } else if context == .welcome {
+            if context == .welcome && !solid && contrast != .increased {
                 Color.canvas
                 Image("LaunchBackdrop").resizable().opacity(0.54)
+            } else if context == .workspace {
+                Color.canvas
             } else {
-                let reading = context == .reading
-                if reading { Color.paper } else { Color.canvas }
-                GeometryReader { proxy in
-                    // A height cap keeps both reflections apart in landscape and split view.
-                    let height = min(proxy.size.height * (reading ? 0.22 : 0.40), reading ? 194 : 370)
-                    VStack(spacing: 0) {
-                        reflection(intensity: reading ? 0.46 : 0.96)
-                            .frame(height: height)
-                        Spacer(minLength: 0)
-                        reflection(intensity: reading ? 0.38 : 0.74)
-                            .rotationEffect(.degrees(180))
-                            .frame(height: height * 0.87)
-                    }
-                }
+                Color.paper
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
-    }
-
-    private func reflection(intensity: Double) -> some View {
-        ZStack {
-            EllipticalGradient(
-                colors: [.pearlLight.opacity(intensity * 0.82), .pearlLight.opacity(0)],
-                center: UnitPoint(x: 0.06, y: -0.08), endRadiusFraction: 0.86)
-            EllipticalGradient(
-                colors: [.silverLight.opacity(intensity), .silverLight.opacity(0)],
-                center: UnitPoint(x: 0.91, y: -0.06), endRadiusFraction: 1.02)
-        }
-    }
-}
-
-// Neutral controls over the plain home canvas, including the expanded editor.
-struct HomeSurface: ViewModifier {
-    let radius: CGFloat
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var solid
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        let opaque = solid || contrast == .increased
-        content.background {
-            ZStack {
-                if opaque {
-                    shape.fill(Color(uiColor: .secondarySystemBackground))
-                } else {
-                    shape.fill(.ultraThinMaterial)
-                        .overlay(shape.fill(Color(uiColor: .systemBackground).opacity(scheme == .dark ? 0.48 : 0.65)))
-                }
-                if scheme == .dark && !opaque {
-                    shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.24), .white.opacity(0.09)],
-                                                      startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
-                } else {
-                    shape.strokeBorder(Color.primary.opacity(opaque ? 0.4 : 0.15), lineWidth: 0.75)
-                }
-            }
-            .shadow(color: .black.opacity(0.09), radius: 12, y: 3)
-            .allowsHitTesting(false)
-        }
     }
 }
 
@@ -140,8 +80,8 @@ private struct GlassPanel: ViewModifier {
                         }
                         .clipShape(shape)
                         .shadow(
-                            color: Color.adaptive(0x343f60, 0x000000).opacity(
-                                scheme == .dark ? 0.27 : focused ? 0.25 : 0.18),
+                            color: Color.black.opacity(
+                                scheme == .dark ? 0.22 : focused ? 0.12 : 0.07),
                             radius: pressed ? 2 : focused ? 13 : 7, y: pressed ? 1 : 4)
                 }
             }
@@ -152,22 +92,11 @@ private struct GlassPanel: ViewModifier {
             }
     }
 
-    // A broad diagonal highlight and a cool transmitted shadow, both inside
-    // the lens. Leave the perimeter to the system glass, even while editing.
     private var reflection: LinearGradient {
-        let dark = scheme == .dark
         let shift: CGFloat = reduced ? 0 : pressed ? 0.16 : focused ? 0.08 : 0
-        let shadow = dark ? Color.black.opacity(0.13) : Color.slate.opacity(clear ? 0.13 : 0.11)
         return LinearGradient(
-            stops: [
-                .init(color: .white.opacity(dark ? 0.085 : 0.50), location: 0),
-                .init(color: Color.silver.opacity(dark ? 0.12 : 0.24), location: 0.17),
-                .init(color: .white.opacity(dark ? 0.085 : 0.33), location: 0.32),
-                .init(color: .white.opacity(dark ? 0.025 : 0.07), location: 0.41),
-                .init(color: Color.silver.opacity(clear ? 0.22 : 0.20), location: 0.63),
-                .init(color: shadow, location: 0.81),
-                .init(color: Color.pearl.opacity(dark ? 0.32 : 0.21), location: 1),
-            ], startPoint: UnitPoint(x: shift, y: 0), endPoint: UnitPoint(x: 1 + shift, y: 1))
+            colors: [.white.opacity(scheme == .dark ? 0.06 : 0.40), .clear, .black.opacity(0.025)],
+            startPoint: UnitPoint(x: shift, y: 0), endPoint: UnitPoint(x: 1 + shift, y: 1))
     }
 
     private var glaze: LinearGradient {

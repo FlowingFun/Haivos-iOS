@@ -406,15 +406,17 @@ import Foundation
         pins.toggle("14")
         pins.toggle("18")
         pins.toggle("deleted")
-        let home = HomeIndex(rooms: rooms)
-        let pinned = home.recent(pins)
-        precondition(pinned.count == 12 && pinned.prefix(3).map(\.id) == ["18", "14", "1"])
+        var home = HomeIndex(rooms: rooms, pins: pins)
+        let pinned = home.history
+        precondition(pinned.count == rooms.count && pinned.prefix(3).map(\.id) == ["18", "14", "1"])
         pins.toggle("18")
         precondition(pins.ordered(rooms).map(\.id) == ["14"] + rooms.filter { $0.id != "14" }.map(\.id))
         for id in 1...13 { pins.toggle(String(id)) }
-        let allPinned = home.recent(pins)
-        precondition(allPinned.count == 14 && Set(allPinned.map(\.id)).count == 14)
-        precondition(home.recent(RoomPins()).map(\.id) == rooms.prefix(12).map(\.id))
+        home.orderHistory(pins)
+        let allPinned = home.history
+        precondition(allPinned.prefix(14).map(\.id) == pins.ids.filter { $0 != "deleted" } && Set(allPinned.map(\.id)).count == rooms.count)
+        home.orderHistory(RoomPins())
+        precondition(home.history.map(\.id) == rooms.map(\.id))
         let restoredPins = try JSONDecoder().decode(RoomPins.self, from: JSONEncoder().encode(pins))
         precondition(restoredPins == pins)
 

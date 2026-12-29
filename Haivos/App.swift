@@ -184,11 +184,12 @@ extension Color {
 
 struct MainTabs: View {
     @State var selected = 0
+    @State private var sidebar = false
     @AppStorage("pinned") var pinned = Shortcut.none
     var body: some View {
         TabView(selection: $selected) {
-            NavigationStack { Home() }
-                .tabItem { Label("工作台", systemImage: "house") }.tag(0)
+            NavigationStack { Home(selected: $selected, sidebar: $sidebar) }
+                .tabItem { Label("首页", systemImage: "house") }.tag(0)
             NavigationStack { HaviHub() }
                 .tabItem {
                     Label {
@@ -202,8 +203,13 @@ struct MainTabs: View {
                     Label(pinned.rawValue, systemImage: pinned.symbol)
                 }.tag(3)
             }
-            NavigationStack { Tools() }
-                .tabItem { Label("功能", systemImage: "square.grid.2x2") }.tag(2)
+            NavigationStack {
+                Tools(openSidebar: {
+                    sidebar = true
+                    selected = 0
+                })
+            }
+                .tabItem { Label("更多", systemImage: "circle.grid.2x2") }.tag(2)
         }.sensoryFeedback(.selection, trigger: selected)
             .onChange(of: pinned) { if pinned == .none && selected == 3 { selected = 2 } }
     }

@@ -22,7 +22,7 @@
             case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
             case "profile", "reading", "memories", "memoriesDark", "haviMemories": Preferences()
             case "haviChat": HaviHub()
-            default: Home()
+            default: Home(selected: .constant(0), sidebar: .constant(false))
             }
         }
 
@@ -87,6 +87,16 @@
                 .task {
                     var api = Service(URL(string: "https://example.invalid")!)
                     api.sample = Self.sample
+                    if page.hasPrefix("sidebar") {
+                        api.sample = { route in
+                            guard route == "/haivos/conversations" else { return try Self.sample(route) }
+                            let titles = ["梳理本周发布计划", "拉取最新代码并解决冲突", "运行 iOS 交互预览", "整理客户访谈纪要",
+                                          "检查更新说明与版本号", "准备下周的项目演示", "规划周末徒步路线", "预览 SwiftUI 界面",
+                                          "对比两份合同的修改", "评估移动端性能", "汇总本月项目进度", "分析用户反馈",
+                                          "整理产品需求", "优化首页和侧栏", "核对上线清单", "记录会议结论"]
+                            return JSON(titles.enumerated().map { ["id": String($0.offset + 1), "title": $0.element] })
+                        }
+                    }
                     if page.hasPrefix("flow") { Self.configureFlow(&api, page: page) }
                     api.sampleRelay = { operation in
                         switch operation {

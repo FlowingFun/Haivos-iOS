@@ -3,43 +3,34 @@ import SwiftUI
 enum Shortcut: String, CaseIterable {
     case none = "不固定"
     case projects = "项目"
-    case office = "办公"
     case extensions = "扩展"
     case memories = "记忆"
     case models = "模型"
     case computers = "电脑会话"
     case library = "知识库"
     case schedule = "定时任务"
-    case results = "成果"
-    case workbook = "工作簿"
     var symbol: String {
         switch self {
         case .none: "minus.circle"
         case .projects: "folder"
         case .extensions: "puzzlepiece.extension"
-        case .office: "doc.richtext"
         case .memories: "brain"
         case .models: "cpu"
         case .computers: "desktopcomputer"
         case .library: "books.vertical"
         case .schedule: "calendar"
-        case .results: "doc.on.doc"
-        case .workbook: "tablecells"
         }
     }
     @ViewBuilder var screen: some View {
         switch self {
         case .none: EmptyView()
         case .projects: Projects()
-        case .office: OfficeHub()
         case .extensions: ExtensionCatalog()
         case .memories: MemoryList()
         case .models: ModelDirectory()
         case .computers: Devices()
         case .library: Management(kind: .library)
         case .schedule: Management(kind: .schedule)
-        case .results: Inventory(mode: .results)
-        case .workbook: Inventory(mode: .books)
         }
     }
 }
