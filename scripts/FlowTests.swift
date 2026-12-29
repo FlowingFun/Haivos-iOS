@@ -592,6 +592,13 @@ import Foundation
         precondition(search.map(\.id) == ["c", "a"] && search[1].mine)
         precondition(
             search[0].text.hasPrefix("…") && search[0].text.hasSuffix("…") && search[0].text.contains("CAFE 发布"))
+        precondition(search[0].text.hasPrefix("…👨‍👩‍👧‍👦CAFE 发布"))
+        let multi = "第一段\r\n\n检查草稿\u{2028}下一行"
+        precondition(MessageMatch.excerpt(multi, match: multi.range(of: "草稿")) == "第一段 检查草稿 下一行")
+        let longTitle = String(repeating: "前", count: 48) + "命中词"
+        precondition(MessageMatch.excerpt(longTitle, match: longTitle.range(of: "命中词")) == "…前前前前前前前前命中词")
+        let shortTitle = String(longTitle.dropFirst())
+        precondition(MessageMatch.excerpt(shortTitle, match: shortTitle.range(of: "命中词")) == shortTitle)
         let blank = await MessageMatch.search(sample.searchableMessages, for: " ")
         precondition(blank.isEmpty)
 

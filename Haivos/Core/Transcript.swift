@@ -434,12 +434,29 @@ struct MessageMatch: Identifiable, Sendable {
             guard
                 let match = text.range(of: term, options: ListSearch.options)
             else { continue }
-            let start = text.index(match.lowerBound, offsetBy: -24, limitedBy: text.startIndex) ?? text.startIndex
-            let end = text.index(match.upperBound, offsetBy: 56, limitedBy: text.endIndex) ?? text.endIndex
-            let excerpt = (start == text.startIndex ? "" : "…") + text[start..<end] + (end == text.endIndex ? "" : "…")
-            results.append(MessageMatch(id: entry.id, mine: entry.mine, text: String(excerpt)))
+            results.append(MessageMatch(id: entry.id, mine: entry.mine, text: excerpt(text, match: match)))
         }
         return results
+    }
+
+    // Only the preview is flattened. Keep the match in the original string
+    // so navigation and literal searches never depend on display indices.
+    static func excerpt(_ text: String, match: Range<String.Index>?) -> String {
+        var start = text.startIndex
+        var end = text.endIndex
+        if let match, text.utf16.prefix(51).count > 50 {
+            // Eight UTF-16 units of context, rounded out to a whole grapheme.
+            start = match.lowerBound
+            var kept = 0
+            while start > text.startIndex && kept < 8 {
+                let previous = text.index(before: start)
+                kept += text[previous..<start].utf16.count
+                start = previous
+            }
+            end = text.index(match.upperBound, offsetBy: 56, limitedBy: text.endIndex) ?? text.endIndex
+        }
+        let snippet = text[start..<end].split(whereSeparator: { $0.isNewline }).joined(separator: " ").trimmed
+        return (start == text.startIndex ? "" : "…") + snippet + (end == text.endIndex ? "" : "…")
     }
 }
 

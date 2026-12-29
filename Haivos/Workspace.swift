@@ -898,7 +898,17 @@ private struct MessageHits: View {
     let hasTitles: Bool
     let allowed: Set<String>?
     @Environment(Session.self) private var session
-    @State private var hits = [JSON]()
+    private struct Hit {
+        let row: JSON
+        let snippet: String
+
+        init(_ row: JSON, query: String) {
+            self.row = row
+            let text = row.excerpt.string
+            snippet = MessageMatch.excerpt(text, match: text.range(of: query, options: ListSearch.options))
+        }
+    }
+    @State private var hits = [Hit]()
     @State private var retry = 0
     private struct SearchRequest: Hashable {
         let term: String
@@ -919,11 +929,12 @@ private struct MessageHits: View {
                     retry += 1
                 }.glassButton()
             } else {
-                let matches = hits.filter { allowed?.contains($0.conversation_id.string) ?? true }
+                let matches = hits.filter { allowed?.contains($0.row.conversation_id.string) ?? true }
                 if matches.isEmpty {
                     Text(hasTitles ? "未找到相关消息" : "没有匹配的会话或消息，换个关键词试试。").foregroundStyle(Color.subtext)
                 }
-                ForEach(Array(matches.enumerated()), id: \.offset) { _, hit in
+                ForEach(Array(matches.enumerated()), id: \.offset) { _, result in
+                    let hit = result.row
                     NavigationLink {
                         Chat(
                             room: Room(channel: .cloud, id: hit.conversation_id.string, title: hit.title.string),
@@ -931,7 +942,7 @@ private struct MessageHits: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
                             SearchMatchText(text: hit.title.string.or("新会话"), query: query).font(.subheadline.weight(.semibold))
-                            SearchMatchText(text: hit.excerpt.string, query: query).font(.callout).foregroundStyle(Color.subtext).lineLimit(
+                            SearchMatchText(text: result.snippet, query: query).font(.callout).foregroundStyle(Color.subtext).lineLimit(
                                 4)
                         }.padding(.vertical, 3)
                     }
@@ -945,6 +956,7 @@ private struct MessageHits: View {
                     .rows()
                 try Task.checkCancellation()
                 hits = answer.filter { !$0.conversation_id.string.isEmpty && !$0.message_id.string.isEmpty }
+                    .map { Hit($0, query: query) }
                 error = ""
                 last = query
             } catch {

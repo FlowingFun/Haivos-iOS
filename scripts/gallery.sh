@@ -38,7 +38,8 @@ elif [[ "${1:-}" = --activity ]]; then
 elif [[ "${1:-}" = --glass ]]; then
     pages=(home devices computer activity activityOpen tools projects office library schedule preferences preferencesColors memories login register haviReduced haviChat directory dark toolsDark activityDark activityOpenDark loginDark computerDark preferencesDark preferencesColorsDark memoriesDark)
 elif [[ "${1:-}" = --sheets ]]; then
-    pages=(avatar home tools directory preferences picker approval agent compactDraft stopping emptyExpanded stopExpanded send access search selection dark toolsDark preferencesDark pickerDark sendDark agentDark)
+    pages=(search directory preferences preferencesSearch preferencesColors preferencesLarge avatar home tools picker approval agent
+           compactDraft stopping emptyExpanded stopExpanded send access selection dark toolsDark preferencesDark preferencesColorsDark pickerDark sendDark agentDark)
 elif [[ "${1:-}" = --essentials ]]; then
     pages=(launch login register loginKeyboard registerKeyboard home homeKeyboard havi tools agent keyboard quote search selection preferences office dark launchDark composeDark loginDark agentDark toolsDark preferencesDark officeDark haviDark)
 fi
