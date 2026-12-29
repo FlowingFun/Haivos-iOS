@@ -107,6 +107,9 @@
                         switch operation {
                         case "projects", "conversations", "models":
                             if page == "computerEmpty" && operation != "models" { return JSON([Fields]()) }
+                            if page == "computerLarge" && operation == "projects" {
+                                return JSON([["id": "p", "name": "移动端"], ["id": "q", "name": "产品研究与跨平台体验设计评审"]])
+                            }
                             return try Self.sample("/haivos/" + operation)
                         case "project-branches":
                             return JSON(["is_git": true, "current_branch": "main", "branches": ["main", "feature/drafts"]] as Fields)

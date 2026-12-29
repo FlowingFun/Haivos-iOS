@@ -354,6 +354,7 @@ private struct PairComputer: View {
 }
 
 struct DeviceSpace: View {
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(Session.self) var session
     let device: JSON
@@ -575,13 +576,16 @@ struct DeviceSpace: View {
                     .foregroundStyle(Color.graphite).frame(width: 24, height: 24)
                     .contentTransition(reduceMotion ? .identity : .opacity)
                     .accessibilityHidden(true)
-                Text(project.name.string.or("未命名项目")).font(.callout).foregroundStyle(Color.ink)
-                    .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
+                HStack(spacing: 6) {
+                    Text(project.name.string.or("未命名项目")).font(.callout).foregroundStyle(Color.ink)
+                        .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
+                    Image(systemName: "chevron.forward").font(.caption.weight(.medium))
+                        .foregroundStyle(.secondary).fixedSize()
+                        .rotationEffect(.degrees(open ? (layoutDirection == .rightToLeft ? -90 : 90) : 0))
+                        .accessibilityHidden(true)
+                }
                 Spacer(minLength: 0)
                 if !open && items.first?.run_active.flag == true { runningMark }
-                Image(systemName: "chevron.forward").font(.caption.weight(.medium))
-                    .rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(.secondary)
-                    .frame(width: 24, height: 24)
             }.frame(minHeight: 44).contentShape(Rectangle())
         }.accessibilityValue(open ? "已展开" : "已收起")
         if open {
