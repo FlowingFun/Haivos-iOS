@@ -135,7 +135,12 @@ struct ComputerBranches {
         self.project = project
         git = data.is_git.flag
         current = data.current_branch.string
-        names = data.branches.items.map(\.string).filter { !$0.isEmpty && !$0.hasPrefix("-") }
+        var seen = Set<String>()
+        names = data.branches.items.compactMap { item in
+            let name = item.string
+            guard !name.isEmpty, !name.hasPrefix("-"), seen.insert(name).inserted else { return nil }
+            return name
+        }
     }
 
     static func read(_ service: Service, host: String, project: String) async throws -> Self {

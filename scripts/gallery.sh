@@ -18,6 +18,13 @@ pages=(launch login register loginKeyboard registerKeyboard home avatar picker h
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
 if [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesDark preferencesLarge preferencesSearch preferencesColors preferencesColorsDark profile reading memories memoriesDark haviMemories)
+elif [[ "${1:-}" = --review ]]; then
+    # Keep related states on the same simulator and switch appearance only once.
+    pages=(computerLoading computer computerOpen computerLarge computerDraft
+           search send stopExpanded compactDraft activityOpenDiff
+           havi haviActivity haviActivityLarge tools toolsSearch projects library schedule extensions modelsOpen
+           preferencesColors preferencesLarge register registerKeyboard
+           computerDark computerOpenDark toolsDark preferencesColorsDark richReplyDark sendDark)
 elif [[ "${1:-}" = --pages ]]; then
     pages=(home homeOpen devices computer computerOpen computerDraft computerLarge computerLoading computerEmpty computerNoHost computerSearch
            activity activityOpen activityOpenDiff activityEmpty activityLarge activityApproval computerPair

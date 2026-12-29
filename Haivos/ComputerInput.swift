@@ -9,6 +9,7 @@ struct ComputerInput: View {
     @Bindable var model: ChatModel
     let projects: [JSON]
     let names: [String: String]
+    let loadingProjects: Bool
     var typing: FocusState<Bool>.Binding
     @Binding var checking: Bool
     let send: (RemoteCreation) -> Void
@@ -25,10 +26,13 @@ struct ComputerInput: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !validProject {
+            if !validProject && !loadingProjects {
                 Notice("项目不可用，请重新选择。").padding(.horizontal, 20)
-            } else if !error.isEmpty {
-                HStack {
+            } else if validProject && !error.isEmpty {
+                let layout = size.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
                     Notice(error)
                     if !project.isEmpty {
                         Button("刷新分支") { retry += 1 }.fixedSize().frame(minHeight: 44)
@@ -36,7 +40,9 @@ struct ComputerInput: View {
                 }.padding(.horizontal, 20)
             }
             if !model.warning.isEmpty { Notice(model.warning).padding(.horizontal, 20) }
-            if !projects.isEmpty || !project.isEmpty {
+            if !validProject && loadingProjects {
+                ProgressView("正在读取项目").controlSize(.small).frame(minHeight: 44)
+            } else if !projects.isEmpty || !project.isEmpty {
                 destinations
                     .padding(.horizontal, 20).frame(maxWidth: 760)
                     .buttonStyle(.plain)
@@ -47,23 +53,30 @@ struct ComputerInput: View {
         .disabled(checking)
         .appSheet(isPresented: $options, onDismiss: { model.save() }) { ModelOptions(model: model) }
         .onAppear { visible = true }
+        #if DEBUG
+        .task {
+            guard ProcessInfo.processInfo.environment["GALLERY"] == "computerDraft" else { return }
+            do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+            typing.wrappedValue = true
+        }
+        #endif
         .onDisappear { visible = false }
         .task(id: model.draft.text) {
             do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
             if model.room.id.isEmpty { model.save() }
         }
-        .task(id: BranchKey(project: project, retry: retry)) {
+        .task(id: BranchKey(host: host, project: project, available: validProject, retry: retry)) {
             branches = nil
             error = ""
-            guard !project.isEmpty else { return }
+            guard validProject, !project.isEmpty else { return }
             let id = project
             do {
                 let values = try await ComputerBranches.read(session.api, host: host, project: id)
-                guard !Task.isCancelled, id == project else { return }
+                guard !Task.isCancelled, id == project, !checking else { return }
                 branches = values
                 if let choice = model.draft.computerBranch { _ = try values.check(choice) }
             } catch {
-                if !Task.isCancelled, id == project { self.error = error.localizedDescription }
+                if !Task.isCancelled, id == project, !checking { self.error = error.localizedDescription }
             }
         }
         .confirmationDialog("切换到「\(target)」并发送？",
@@ -78,7 +91,9 @@ struct ComputerInput: View {
     }
 
     private struct BranchKey: Hashable {
+        let host: String
         let project: String
+        let available: Bool
         let retry: Int
     }
 
@@ -125,7 +140,7 @@ struct ComputerInput: View {
                             chip("arrow.triangle.branch", target.or("当前分支"))
                         }.accessibilityLabel("选择分支").accessibilityValue(target)
                     }
-                } else if error.isEmpty {
+                } else if error.isEmpty && !checking {
                     ProgressView().controlSize(.small).accessibilityLabel("读取分支")
                 }
             }

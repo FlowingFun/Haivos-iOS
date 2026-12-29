@@ -535,7 +535,7 @@ struct DeviceSpace: View {
                 }
             } else if let compose {
                 ComputerInput(model: compose, projects: directory.projects, names: directory.projectNames,
-                              typing: $typing, checking: $checking) { operation in
+                              loadingProjects: loadingProjects, typing: $typing, checking: $checking) { operation in
                     guard session.deviceWrites.begin(operation) else { return }
                     typing = false
                     compose.draft.createID = operation.requestID
@@ -694,7 +694,6 @@ struct DeviceSpace: View {
         if scene == "computerDraft" {
             model.draft.text = "检查离线草稿的恢复逻辑"
             model.draft.computerBranch = "feature/drafts"
-            typing = true
         }
         #endif
         return model

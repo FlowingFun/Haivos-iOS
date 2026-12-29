@@ -54,6 +54,11 @@ import Foundation
         model.send()
         precondition(commands.isEmpty && !model.sending && model.submission == nil)
         let branches = try await ComputerBranches.read(api, host: "mac", project: "mobile")
+        let duplicate = try ComputerBranches(project: "mobile", data: JSON([
+            "is_git": true, "current_branch": "main",
+            "branches": ["main", "review", "main", "", "-invalid", "review", "Release"]
+        ] as Fields))
+        precondition(duplicate.names == ["main", "review", "Release"])
         let unchanged = try branches.check("main")
         let changes = try branches.check("feature/drafts")
         precondition(!unchanged && changes)
