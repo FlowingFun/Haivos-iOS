@@ -120,7 +120,7 @@ struct Home: View {
 
     private var showWelcome: Bool {
         !typing && compose.draft.text.isEmpty && compose.files.isEmpty && compose.documents.isEmpty
-            && (!index.latest.isEmpty || (!loading && error.isEmpty))
+            && (!index.latest.isEmpty || error.isEmpty)
     }
 
     private var homeContent: some View {
@@ -228,9 +228,9 @@ struct Home: View {
             let solid = opaqueSidebar || contrast == .increased
             ZStack(alignment: .leading) {
                 homeContent
-                    .blur(radius: lowPower && !solid ? 18 * progress : 0)
-                    .modifier(SidebarBlur(progress: solid || lowPower ? 0 : progress))
-                (solid ? Color(uiColor: .systemBackground) : Color.clear)
+                // Keep the native Menu and TextField out of offscreen shader rendering.
+                // Only the independent backdrop fades with the drag.
+                sidebarBackdrop(solid: solid)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .ignoresSafeArea(.container)
                     .opacity(Double(progress))
@@ -253,6 +253,19 @@ struct Home: View {
             }
         }.background { Color(uiColor: .systemBackground).ignoresSafeArea() }
             .toolbar(sidebar ? .hidden : .automatic, for: .tabBar)
+    }
+
+    @ViewBuilder private func sidebarBackdrop(solid: Bool) -> some View {
+        if solid || lowPower {
+            Color(uiColor: .systemBackground)
+        } else {
+            Rectangle().fill(.regularMaterial)
+                .overlay {
+                    LinearGradient(
+                        colors: [Color(uiColor: .systemBackground).opacity(0.28), .clear],
+                        startPoint: .leading, endPoint: .trailing)
+                }
+        }
     }
 
     private func sidebarGesture(opening: Bool, width: CGFloat) -> some Gesture {
@@ -432,30 +445,6 @@ struct Home: View {
             projects = items
             error = ""
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
-    }
-}
-
-// Animate the same progress as the sliding panel, including gesture cancellation.
-// The prefilter softens small glyphs between the wider shader samples.
-private struct SidebarBlur: ViewModifier, Animatable {
-    @Environment(\.layoutDirection) private var direction
-    var progress: CGFloat
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-
-    func body(content: Content) -> some View {
-        let amount = min(1, max(0, progress))
-        let reach = 128 * amount
-        let rtl: Float = direction == .rightToLeft ? 1 : 0
-        content.blur(radius: 8 * amount)
-            .layerEffect(
-                ShaderLibrary.sidebarBlur(.boundingRect, .float2(1, 0), .float(Float(amount)), .float(rtl)),
-                maxSampleOffset: CGSize(width: reach, height: 0), isEnabled: amount > 0)
-            .layerEffect(
-                ShaderLibrary.sidebarBlur(.boundingRect, .float2(0, 1), .float(Float(amount)), .float(rtl)),
-                maxSampleOffset: CGSize(width: 0, height: reach), isEnabled: amount > 0)
     }
 }
 

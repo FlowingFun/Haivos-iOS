@@ -1,7 +1,6 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-scripts/ensure-metal.sh
 mkdir -p build/screens
 device=$(xcrun simctl list devices available -j | python3 -c '
 import json,sys
@@ -23,7 +22,7 @@ if [[ "${1:-}" = --settings ]]; then
 elif [[ "${1:-}" = --pages ]]; then
     pages=(havi haviLarge haviReduced haviDark haviActivity haviActivityLarge haviActivityDark tools toolsLarge toolsSearch toolsDark devices computer computerOpen computerLarge computerLoading computerDark activity activityOpen activityOpenDark)
 elif [[ "${1:-}" = --sidebar ]]; then
-    pages=(home sidebar sidebarLarge dark sidebarDark)
+    pages=(home homeKeyboard sidebar sidebarLarge dark composeDark sidebarDark)
 elif [[ "${1:-}" = --chat ]]; then
     pages=(flowStart flowStream flowDone streamPreview richReply richReplyLarge historyStart historyAdded activityOpen send stopping dark richReplyDark activityOpenDark sendDark)
 elif [[ "${1:-}" = --layout ]]; then
@@ -72,3 +71,6 @@ for page in "${pages[@]}"; do
         wait "$video" || cat build/movie.log
     fi
 done
+if [[ "${1:-}" = --sidebar ]]; then
+    swift scripts/CheckHome.swift build/screens/{home,homeKeyboard,dark,composeDark}.png
+fi
