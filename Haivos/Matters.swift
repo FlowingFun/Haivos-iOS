@@ -156,7 +156,7 @@ private struct MatterPage: View {
                 }
                 Button("根据关联内容整理草稿", systemImage: "doc.text") {
                     run(reload: false) { draft = try await session.api.call(path + "/wiki/draft", method: "POST") }
-                }.disabled(detail.conversations.items.isEmpty)
+                }.glassButton(primary: true).disabled(detail.conversations.items.isEmpty)
             }
             if !draft.missing {
                 Section("请核对草稿") {
@@ -166,9 +166,9 @@ private struct MatterPage: View {
                     } else {
                         Button("保存草稿内容") {
                             update(draft.entries.items.map(\.raw), remove: [], revision: draft.revision.number)
-                        }
+                        }.glassButton(primary: true)
                     }
-                    Button("放弃草稿", role: .cancel) { draft = JSON() }
+                    Button("放弃草稿", role: .cancel) { draft = JSON() }.glassButton()
                 }
             }
         }.navigationTitle(row.title.string).disabled(busy).task { await load() }.refreshable {

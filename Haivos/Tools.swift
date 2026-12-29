@@ -464,7 +464,7 @@ struct DeviceSpace: View {
                             }
                         } label: { Text("查询结果").frame(minHeight: 44) }
                         Button { discard = pending } label: { Text("解除锁定").frame(minHeight: 44) }
-                    }.padding(.horizontal)
+                    }.glassButton().padding(.horizontal)
                 }
             } else {
                 Button { submit(.conversation(project: "")) } label: {
@@ -889,10 +889,10 @@ struct SchedulePage: View {
             if !item.archived_at.missing {
                 Text("已归档")
             } else {
-                Button("编辑计划") { edit = true }.disabled(item.config.missing)
-                Button(item.enabled.flag ? "暂停任务" : "启用任务") { update(item.enabled.flag ? "disable" : "enable") }
-                Button("立即执行") { update("run") }
-                if !item.enabled.flag { Button("完成并归档", role: .destructive) { archive = true } }
+                Button("编辑计划") { edit = true }.glassButton().disabled(item.config.missing)
+                Button(item.enabled.flag ? "暂停任务" : "启用任务") { update(item.enabled.flag ? "disable" : "enable") }.glassButton()
+                Button("立即执行") { update("run") }.glassButton(primary: true)
+                if !item.enabled.flag { Button("完成并归档", role: .destructive) { archive = true }.glassButton() }
             }
             if manager.device.isEmpty {
                 NavigationLink {
@@ -987,13 +987,13 @@ struct LibraryPage: View {
                 Button("导入资料", systemImage: "square.and.arrow.down") {
                     importing = true
                     editor = true
-                }
+                }.glassButton(primary: true)
                 Button("编辑知识库", systemImage: "pencil") {
                     importing = false
                     editor = true
-                }
+                }.glassButton()
             }
-            Button(item.archived_at.missing ? "收起知识库" : "恢复知识库") { confirmArchive = true }
+            Button(item.archived_at.missing ? "收起知识库" : "恢复知识库") { confirmArchive = true }.glassButton()
             if active.status.string == "running" { Label("整理中", systemImage: "clock") }
             Section("知识库") {
                 if manager.device.isEmpty {

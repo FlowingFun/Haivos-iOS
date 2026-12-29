@@ -345,7 +345,8 @@ private struct CodeViewer: View {
                         .opacity(preview ? 1 : 0).disabled(!preview).accessibilityHidden(!preview)
                 }
                 CopyControl(value: input.source, label: "复制代码")
-            }.buttonStyle(.plain).padding(.horizontal, 12).padding(.vertical, 4)
+            }.buttonStyle(IconPress()).padding(.horizontal, 6)
+                .glassPanel(24).padding(.horizontal, 12).padding(.vertical, 4)
                 .onGeometryChange(for: Bool.self) { $0.size.width < 360 } action: { narrow = $0 }
             if separatePicker && input.kind != nil { modePicker.padding(.bottom, 4) }
             Divider()

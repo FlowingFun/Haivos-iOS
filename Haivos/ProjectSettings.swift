@@ -46,7 +46,7 @@ struct ProjectSettings: View {
                         if let impact {
                             impactSummary(impact)
                         } else {
-                            Button("查看删除影响", systemImage: "trash", role: .destructive) { reviewRemoval() }
+                            Button("查看删除影响", systemImage: "trash", role: .destructive) { reviewRemoval() }.glassButton()
                         }
                     }
                 } else if !busy {
@@ -80,9 +80,9 @@ struct ProjectSettings: View {
         LabeledContent("工作树", value: String(data.worktree_count.number))
         if data.active_conversation_count.number + data.active_loop_run_count.number > 0 {
             Notice("还有任务在运行，请等任务结束后重新检查。")
-            Button("重新检查") { reviewRemoval() }
+            Button("重新检查") { reviewRemoval() }.glassButton()
         } else {
-            Button("删除项目", role: .destructive) { confirm = true }
+            Button("删除项目", role: .destructive) { confirm = true }.glassButton()
         }
     }
     func load() async {

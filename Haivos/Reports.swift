@@ -49,7 +49,7 @@ struct Reports: View {
                             if current == id { error = "" }
                         } catch { if current == id { self.error = error.localizedDescription } }
                     }
-                }.disabled(marking.contains(current))
+                }.glassButton().disabled(marking.contains(current))
             }
             ForEach(updates) { item in
                 VStack(alignment: .leading, spacing: 8) {
@@ -59,7 +59,7 @@ struct Reports: View {
                     ReportLink(item: item)
                 }.padding(.vertical, 2)
             }
-            if next > 0 { Button("更多进展") { Task { await load(next) } }.disabled(busy) }
+            if next > 0 { Button("更多进展") { Task { await load(next) } }.glassButton().disabled(busy) }
             if busy && !updates.isEmpty { ProgressView().frame(maxWidth: .infinity) }
             if !busy && updates.isEmpty && error.isEmpty {
                 StatePanel(title: "暂时没有进展", detail: "这个会话有新进展时会显示在这里。", symbol: "bell")

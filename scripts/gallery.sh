@@ -22,7 +22,7 @@ elif [[ "${1:-}" = --pages ]]; then
     pages=(havi haviLarge haviReduced haviDark haviActivity haviActivityLarge haviActivityDark tools toolsLarge toolsSearch toolsDark devices computer computerOpen computerLarge computerLoading computerDark activity activityOpen activityOpenDark)
 elif [[ "${1:-}" = --sidebar ]]; then
     pages=(home sidebar sidebarAccent sidebarMotion sidebarMotionSlow tools homeKeyboard sidebarLarge toolsLarge toolsSearch
-           login profile haviChat computer sendAccent preferences homeLoadingDark dark sidebarDark sidebarAccentDark toolsDark composeDark loginDark)
+           login profile haviChat computer sendAccent preferences reading directory richReply homeLoadingDark dark sidebarDark sidebarAccentDark toolsDark composeDark loginDark computerDark)
 elif [[ "${1:-}" = --chat ]]; then
     pages=(flowStart flowStream flowDone streamPreview richReply richReplyLarge historyStart historyAdded activityOpen send stopping dark richReplyDark activityOpenDark sendDark)
 elif [[ "${1:-}" = --layout ]]; then

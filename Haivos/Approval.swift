@@ -73,7 +73,7 @@ struct ApprovalPicker: View {
                                 dismiss()
                             } catch { self.error = error.localizedDescription }
                         }
-                    }
+                    }.glassButton(primary: true)
                 }
                 if !error.isEmpty { Notice(error) }
             }

@@ -239,6 +239,7 @@ struct GlassTile: ButtonStyle {
     var radius: CGFloat = 20
     var padded = false
     var prominent = false
+    var clear = true
     var tint: Color = .clear
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -256,7 +257,7 @@ struct GlassTile: ButtonStyle {
             .contentShape(shape)
             .glassPanel(
                 radius, interactive: enabled, tint: pressed ? Color.graphite.opacity(0.12) : tint,
-                pressed: pressed, clear: !prominent, dye: prominent ? Palette.fill(accent) : nil
+                pressed: pressed, clear: clear && !prominent, dye: prominent ? Palette.fill(accent) : nil
             )
             .opacity(enabled ? 1 : 0.48)
             .scaleEffect(reduced || !pressed ? 1 : 0.966)

@@ -201,7 +201,7 @@ struct MessageRow: View {
                     }
                 }
                 if !line.contentRef.next_offset.missing && !complete {
-                    Button(reading ? "读取中…" : "继续阅读") { Task { await readContent() } }.disabled(reading)
+                    Button(reading ? "读取中…" : "继续阅读") { Task { await readContent() } }.glassButton().disabled(reading)
                 }
                 References(summary: line.sources)
                 if !line.report.missing { ReportLink(item: line.report) }
@@ -385,7 +385,7 @@ struct Attachment: View {
                     }.accessibilityLabel("预览图片")
                         .modifier(PhotoPresentation(image: photo.image, bytes: photo.bytes, presented: $preview))
                 } else if failure {
-                    Button("重新加载图片") { retry += 1 }
+                    Button("重新加载图片") { retry += 1 }.glassButton()
                 } else if nearby {
                     ProgressView()
                 }
@@ -455,7 +455,7 @@ struct FileLink: View {
                         url = path
                     } catch { self.error = error.localizedDescription }
                 }
-            }.disabled(busy)
+            }.glassButton().disabled(busy)
             if busy { ProgressView().frame(maxWidth: .infinity) }
             if !error.isEmpty { Notice(error) }
         }.quickLookPreview($url).onChange(of: url) {
@@ -533,7 +533,7 @@ struct Decision: View {
                     ).glassInput()
                 }
                 HStack {
-                    Button("取消") { submit(["answers": Fields(), "cancelled": true]) }
+                    Button("取消") { submit(["answers": Fields(), "cancelled": true]) }.glassButton()
                     Button("提交回答") { submit(["answers": answers, "cancelled": false]) }
                         .glassButton(primary: true).disabled(answers.count != questions.count)
                 }

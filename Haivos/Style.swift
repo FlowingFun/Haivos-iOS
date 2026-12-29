@@ -365,7 +365,7 @@ struct ReadingSettings: View {
                 spacing = 5
                 showTools = true
                 wide = false
-            }
+            }.glassButton()
         }.navigationTitle("阅读与排版")
     }
 }
@@ -416,7 +416,7 @@ struct RemoteList<Rows: View>: View {
         GlassList(loading: (response == nil || loadedPath != path) && error.isEmpty, placeholder: true) {
             if !error.isEmpty {
                 Notice(error)
-                Button("重新加载") { Task { await fetch() } }
+                Button("重新加载") { Task { await fetch() } }.glassButton()
             }
             if let response, loadedPath == path {
                 rows(response)

@@ -66,9 +66,9 @@ struct WebHandoff: View {
                     }
                     if !error.isEmpty {
                         Notice(error)
-                        Button("刷新画面") { perform("read") }.disabled(busy)
+                        Button("刷新画面") { perform("read") }.glassButton().disabled(busy)
                     }
-                    Button("拒绝登录并停止任务", role: .destructive) { rejecting = true }
+                    Button("拒绝登录并停止任务", role: .destructive) { rejecting = true }.glassButton()
                         .font(.footnote).disabled(busy).padding(.vertical, 4)
                 }
             }.padding(.horizontal, 14).background { GlassCanvas() }.navigationTitle("云端网页").navigationBarTitleDisplayMode(
@@ -112,7 +112,7 @@ struct WebHandoff: View {
                     .focused($keyboard).textFieldStyle(.plain).padding(10).frame(minHeight: 44)
                     .glassPanel(16, focused: keyboard).autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
-                Button("输入") { perform("text", ["text": typing]) }.disabled(typing.isEmpty)
+                Button("输入") { perform("text", ["text": typing]) }.glassButton().disabled(typing.isEmpty)
             }
             ScrollView(.horizontal) {
                 HStack(spacing: 14) {

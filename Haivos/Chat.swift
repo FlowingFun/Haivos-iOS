@@ -56,7 +56,7 @@ struct Chat: View {
                 HStack {
                     Notice(model.error)
                     Spacer()
-                    Button("刷新") { model.reload += 1 }
+                    Button("刷新") { model.reload += 1 }.glassButton()
                 }.padding()
             }
             transcript
@@ -791,7 +791,7 @@ private struct ConversationSearch: View {
                 } else if !model.before.isEmpty {
                     Button("加载更早的消息", systemImage: "clock.arrow.circlepath") {
                         pageRequest += 1
-                    }
+                    }.glassButton()
                 }
                 if !model.warning.isEmpty { Notice(model.warning) }
             }.navigationTitle("搜索此会话")

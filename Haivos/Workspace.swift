@@ -349,7 +349,7 @@ struct MainTabs: View {
                     SidebarSettingsIcon().stroke(style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                         .frame(width: 22, height: 22).frame(width: 45, height: 45).contentShape(Circle())
                 }.accessibilityLabel("设置")
-            }.font(.system(size: 20, weight: .medium)).buttonStyle(GlassTile(radius: 22.5))
+            }.font(.system(size: 20, weight: .medium)).buttonStyle(GlassTile(radius: 22.5, clear: false))
         }.padding(.horizontal, typeSize.isAccessibilitySize ? 20 : 33)
     }
 
@@ -713,7 +713,7 @@ struct Directory: View {
         return GlassList(loading: loading && index.isEmpty, placeholder: true) {
             if !error.isEmpty {
                 Notice(error)
-                Button("重新加载", systemImage: "arrow.clockwise") { Task { await load() } }
+                Button("重新加载", systemImage: "arrow.clockwise") { Task { await load() } }.glassButton()
             }
             if globalSearch && term.isEmpty && !session.recentSearches.terms.isEmpty { recent }
             if !device.isEmpty && !project.isEmpty { BranchPicker(device: device, project: project) }
@@ -921,7 +921,7 @@ struct Projects: View {
                     if ["failed", "interrupted"].contains(row.source.status.string) {
                         Button("重试导入 " + row.name.string) {
                             Task { await load(retry: row) }
-                        }.disabled(busy)
+                        }.glassButton().disabled(busy)
                     }
                 }
                 if !busy && rows.isEmpty && error.isEmpty {
@@ -997,7 +997,7 @@ private struct MessageHits: View {
                 Button("重新搜索", systemImage: "arrow.clockwise") {
                     last = ""
                     retry += 1
-                }
+                }.glassButton()
             } else {
                 let matches = hits.filter { allowed?.contains($0.conversation_id.string) ?? true }
                 if matches.isEmpty {

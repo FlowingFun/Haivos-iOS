@@ -228,7 +228,7 @@ struct HaviHub: View {
                             error = ""
                         } catch { if revision == topicRevision { self.error = error.localizedDescription } }
                     }
-                }.disabled(paging || busy)
+                }.glassButton().disabled(paging || busy)
             }
 
         }
@@ -393,14 +393,14 @@ struct Inventory: View {
                     }
                 }
             }
-            if !next.isEmpty { Button("查看更多") { Task { await load(next) } }.disabled(loading) }
+            if !next.isEmpty { Button("查看更多") { Task { await load(next) } }.glassButton().disabled(loading) }
             if !loading && error.isEmpty && mode == .activity && (filter != 0 || hideScheduled || !search.term.isEmpty)
                 && visibleEntries.isEmpty && tasks.isEmpty && requests.isEmpty {
                 Button("没有匹配的活动，清除筛选") {
                     filter = 0
                     hideScheduled = false
                     query = ""
-                }
+                }.glassButton()
             } else if !loading && error.isEmpty && visibleEntries.isEmpty
                 && (mode != .activity || (tasks.isEmpty && requests.isEmpty))
                 && (mode != .results || artifacts.isEmpty) {
