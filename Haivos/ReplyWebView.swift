@@ -40,6 +40,14 @@ struct FormulaText: View {
         .onChange(of: text) {
             if failed { height = 0; failed = false }
         }
+        #if DEBUG
+        // Capture the typeset page only after WebKit reports a real line box.
+        .onChange(of: height) {
+            if height > 0 && ProcessInfo.processInfo.environment["GALLERY"]?.hasPrefix("richReply") == true {
+                Gallery.settled = true
+            }
+        }
+        #endif
         .animation(reduced ? nil : .easeOut(duration: 0.15), value: height > 0)
     }
 }

@@ -39,6 +39,23 @@ for path in CommandLine.arguments.dropFirst() {
     guard sampled > 0, yellow * 100 < sampled else {
         fatalError("Check composer for unsupported rendering in \(path) (\(yellow)/\(sampled))")
     }
+    if path.hasSuffix("/composeDark.png") {
+        // The enabled send disk sits in a single 46 pt row just above the tabs.
+        // A cached five-line measurement shifts the whole disk up by about 30 pt.
+        var count = 0
+        var totalY = 0
+        for y in stride(from: height * 74 / 100, to: height * 90 / 100, by: 4) {
+            for x in stride(from: width * 84 / 100, to: width * 96 / 100, by: 4) {
+                guard let c = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB), c.greenComponent > 0.65 else { continue }
+                totalY += y
+                count += 1
+            }
+        }
+        guard count > 40, totalY / count > height * 84 / 100 else {
+            fatalError("Short draft moved the send button out of the compact row in \(path)")
+        }
+        print("Checked compact draft send button at y=\(totalY / count)")
+    }
     if path.hasSuffix("/homeLoadingDark.png") {
         var foreground = 0
         for y in stride(from: height / 4, to: 3 * height / 4, by: 4) {

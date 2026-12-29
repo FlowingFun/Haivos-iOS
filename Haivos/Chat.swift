@@ -182,7 +182,7 @@ struct Chat: View {
                     guard !model.loading else { return }
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
                     case "search": searching = true
-                    case "activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "keyboard", "long": Gallery.settled = true
+                    case "activity", "activityOpen", "activityOpenDark", "activityDark", "agent", "agentDark", "keyboard", "long": Gallery.settled = true
                     case "stopping", "stopExpanded":
                         typing = ProcessInfo.processInfo.environment["GALLERY"] == "stopExpanded"
                         Gallery.settled = true
@@ -847,7 +847,6 @@ struct Composer: View {
     @State private var picking = false
     @State private var camera = false
     @State private var processing = false
-    @State private var measuredInputHeight: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -973,18 +972,22 @@ struct Composer: View {
             .background(Color.slate.opacity(0.09), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
+    // A collapsed short draft shares one row with both 44 pt controls.
+    // Do not feed temporary tab/keyboard layout measurements back into it.
+    private var inputLines: Int {
+        if compact { return 1 }
+        return heightClass == .compact || typeSize.isAccessibilitySize ? 2 : 5
+    }
+
     private var inputLine: some View {
         HStack(spacing: 0) {
             if compact { attachments }
             TextField("消息", text: model.submission == nil ? $model.draft.text : .constant(""), prompt: Text(prompt).foregroundColor(.quiet), axis: .vertical)
                 .foregroundStyle(Color.ink)
-                .lineLimit(1...(heightClass == .compact || typeSize.isAccessibilitySize ? 2 : 5))
+                .lineLimit(1...inputLines)
                 .focused(typing)
                 .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { height in
-                    if height > 0 { measuredInputHeight = height }
-                }
-                .frame(height: measuredInputHeight > 0 ? measuredInputHeight : nil)
+                .frame(height: compact ? 44 : nil)
                 .clipped()
                 .multilineTextAlignment(compact && (model.draft.text.isEmpty || model.submission != nil) ? .center : .leading)
                 .padding(.horizontal, compact ? 1 : 12).frame(minHeight: compact ? 44 : 32)
@@ -1078,7 +1081,6 @@ struct Composer: View {
             .padding(.top, compact ? 1 : 10).padding(.bottom, compact ? 1 : 5)
             .glassPanel(compact ? 23 : 20, focused: typing.wrappedValue)
             .buttonStyle(GlassPress(radius: 22))
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: measuredInputHeight)
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: compact)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: canSend)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.files.count)
