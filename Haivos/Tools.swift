@@ -570,8 +570,10 @@ struct DeviceSpace: View {
             }
         } label: {
             HStack(spacing: 12) {
-                Image(systemName: Shortcut.projects.symbol).symbolVariant(.none)
-                    .font(.title3).foregroundStyle(Color.graphite).frame(width: 24, height: 24)
+                Image(open ? "ProjectOpen" : "ProjectClosed")
+                    .renderingMode(.template).resizable().scaledToFit()
+                    .foregroundStyle(Color.graphite).frame(width: 24, height: 24)
+                    .contentTransition(reduceMotion ? .identity : .opacity)
                     .accessibilityHidden(true)
                 Text(project.name.string.or("未命名项目")).font(.callout).foregroundStyle(Color.ink)
                     .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
