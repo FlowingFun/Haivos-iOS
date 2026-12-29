@@ -396,14 +396,6 @@ extension View {
 
 extension JSON {
     var displayTitle: String { self.display_name.string.or(self.title.string.or(self.name.string.or(id))) }
-    var scheduleSummary: String {
-        guard enabled.flag else { return "已暂停" }
-        let raw = next_fire_at.string.trimmed
-        guard !raw.isEmpty else { return "已启用" }
-        let local = raw.serverDate?.formatted(date: .abbreviated, time: .shortened) ?? raw
-        return "已启用 · 下次执行 " + local
-    }
-
     var shortDate: String {
         let raw = self.updated_at.string.or(self.created_at.string)
         if let date = raw.serverDate { return date.formatted(.relative(presentation: .named)) }

@@ -328,3 +328,13 @@ enum HaviPages {
         }
     }
 }
+
+extension JSON {
+    var scheduleSummary: String {
+        guard self.enabled.flag else { return "已暂停" }
+        let raw = self.next_fire_at.string.trimmed
+        guard !raw.isEmpty else { return "已启用" }
+        let local = raw.serverDate?.formatted(date: .abbreviated, time: .shortened) ?? raw
+        return "已启用 · 下次执行 " + local
+    }
+}
