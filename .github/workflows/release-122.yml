@@ -1,0 +1,28 @@
+name: Attach verified Haivos 1.2.13 build 122
+on:
+  push:
+    branches: [codex/publish-v1.2.13-122]
+    paths: [.github/workflows/release-122.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  attach:
+    if: github.repository == 'FlowingFun/Haivos-iOS'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify build archive and attach files to draft 503614604
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=FlowingFun/Haivos-iOS
+          gh api "repos/$repo/releases/503614604" | jq -e '
+            .draft and .tag_name == "v1.2.13" and .target_commitish == "ea6161f7b2f7ffde970a1ffd7e896fb7a9bb2974" and (.assets|length==0)'
+          gh api "repos/$repo/actions/artifacts/18223511213/zip" > build.zip
+          echo '5f62f700b2d78ba74c9e19a0fceae9975936e7da76d8d373ff038522b55d5ffe  build.zip' | sha256sum -c -
+          unzip build.zip Haivos.ipa icon.png
+          sha256sum Haivos.ipa icon.png > SHA256SUMS
+          echo 'db2cb326407cc325d1a433311fa1ffdb00cf752d2e77b0f5530cd78a7315f6c9  SHA256SUMS' | sha256sum -c -
+          gh release upload v1.2.13 Haivos.ipa icon.png SHA256SUMS -R "$repo"
