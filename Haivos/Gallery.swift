@@ -78,7 +78,7 @@
                         }
                     case "haviThread", "haviThreadDark", "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
                     case "haviActivity", "haviActivityLarge", "haviActivityDark": PushedPreview(page: page) { Inventory(mode: .activity, profile: true) }
-                    case "haviTopics": NavigationStack { HaviHub() }
+                    case "haviTopics": MainTabs(selected: 1)
                     case "haviChat": PushedPreview(page: page) { Chat(room: Room(channel: .havi, id: "day", title: "周末徒步计划")) }
                     case "office", "officeDark": PushedPreview(page: page) { OfficeHub() }
                     case "preferences", "preferencesDark", "preferencesLarge", "preferencesSearch",
@@ -127,7 +127,7 @@
                     session.account = Account(server: api.server, user: "小林", userID: "demo-" + page, token: "preview")
                     if (["picker", "pickerDark", "avatar"].contains(page) || page.hasPrefix("preferences")),
                         let sample = UIImage(named: "HaviMark") {
-                        session.profile.uploaded(sample, url: "/sample?v=1")
+                        if !page.hasPrefix("preferences") { session.profile.uploaded(sample, url: "/sample?v=1") }
                         session.profile.rename("林一")
                     }
                     if page == "directory" { session.togglePin("2") }
@@ -277,7 +277,7 @@
             case "/havi/bootstrap":
                 return JSON(
                     [
-                        "main_conversation_id": ProcessInfo.processInfo.environment["GALLERY"] == "haviLarge" || ProcessInfo.processInfo.environment["GALLERY"] == "haviTopics" ? "" : "main",
+                        "main_conversation_id": ProcessInfo.processInfo.environment["GALLERY"] == "haviLarge" ? "" : "main",
                         "conversations": [["id": "day", "title": "周末徒步计划", "kind": "topic"]],
                     ] as Fields)
             case "/havi/messages?conversation_id=main&limit=50", "/havi/messages?conversation_id=day&limit=50":

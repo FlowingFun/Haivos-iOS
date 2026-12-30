@@ -83,7 +83,7 @@ struct Chat: View {
                 transcript.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .background { GlassCanvas(context: tabRoot ? .workspace : .reading) }
+            .background { GlassCanvas(context: model.room.channel == .havi ? .havi : (tabRoot ? .workspace : .reading)) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 composerDock.padding(.bottom, typing ? 0 : 4).background {
                     LinearGradient(colors: [.clear, Color.paper.opacity(0.34)],

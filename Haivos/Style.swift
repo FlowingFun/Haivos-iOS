@@ -272,9 +272,9 @@ struct AccountAvatar: View {
             Image(uiImage: image).resizable().scaledToFill()
                 .frame(width: size, height: size).clipShape(Circle()).accessibilityHidden(true)
         } else {
-            Text(String(session.displayName.prefix(1)).uppercased()).font(.system(size: size * 0.43, weight: .semibold, design: .rounded))
-                .foregroundStyle(Color.paper).frame(width: size, height: size)
-                .background(Color.ink, in: Circle()).accessibilityHidden(true)
+            Text(String(session.displayName.prefix(1)).uppercased()).font(.system(size: size * (size > 44 ? 0.35 : 0.43), weight: .semibold))
+                .foregroundStyle(Color.adaptive(0x1a5446, 0x1a5446)).frame(width: size, height: size)
+                .background(Color.adaptive(0xcfe2dd, 0xcfe2dd), in: Circle()).accessibilityHidden(true)
         }
     }
 }

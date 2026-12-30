@@ -31,7 +31,21 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - run: scripts/gallery.sh ${{ contains(github.event.head_commit.message, '[sessions]') && '--sessions' || contains(github.event.head_commit.message, '[sidebar]') && '--sidebar' || contains(github.event.head_commit.message, '[home]') && '--home' || contains(github.event.head_commit.message, '[navigation]') && '--navigation' || contains(github.event.head_commit.message, '[review]') && '--review' || contains(github.event.head_commit.message, '[pages]') && '--pages' || contains(github.event.head_commit.message, '[layout]') && '--layout' || contains(github.event.head_commit.message, '[activity]') && '--activity' || contains(github.event.head_commit.message, '[glass]') && '--glass' || contains(github.event.head_commit.message, '[sheets]') && '--sheets' || contains(github.event.head_commit.message, '[essentials]') && '--essentials' || '' }}
+      - id: gallery
+        env:
+          PREVIEW_SPLIT_TESTS: 1
+        run: scripts/gallery.sh ${{ contains(github.event.head_commit.message, '[sessions]') && '--sessions' || contains(github.event.head_commit.message, '[sidebar]') && '--sidebar' || contains(github.event.head_commit.message, '[home]') && '--home' || contains(github.event.head_commit.message, '[navigation]') && '--navigation' || contains(github.event.head_commit.message, '[review]') && '--review' || contains(github.event.head_commit.message, '[pages]') && '--pages' || contains(github.event.head_commit.message, '[layout]') && '--layout' || contains(github.event.head_commit.message, '[activity]') && '--activity' || contains(github.event.head_commit.message, '[glass]') && '--glass' || contains(github.event.head_commit.message, '[sheets]') && '--sheets' || contains(github.event.head_commit.message, '[essentials]') && '--essentials' || '' }}
+      - uses: actions/upload-artifact@v6
+        if: steps.gallery.outputs.device != ''
+        with:
+          name: Screens-${{ github.run_number }}
+          path: build/screens/*.png
+          retention-days: 7
+      - name: Check navigation on the same simulator
+        if: always() && steps.gallery.outputs.device != ''
+        env:
+          DEVICE: ${{ steps.gallery.outputs.device }}
+        run: scripts/navigation-tests.sh "$DEVICE"
       - uses: actions/upload-artifact@v6
         if: always()
         with:

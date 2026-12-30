@@ -11,6 +11,7 @@ struct HaviHub: View {
     @State private var remove: JSON?
     @State private var name = ""
     @State private var room: Room?
+    @State private var pendingTopic: Room?
     @State private var shortcut: InventoryMode?
     @State private var busy = false
     @State private var more = [JSON]()
@@ -46,7 +47,10 @@ struct HaviHub: View {
                         }
                     }
                     .appSheet(isPresented: $showingTopics, onDismiss: {
-                        room = nil
+                        if let pendingTopic {
+                            room = pendingTopic
+                            self.pendingTopic = nil
+                        }
                         shortcut = nil
                         topicQuery = ""
                     }) {
@@ -64,8 +68,28 @@ struct HaviHub: View {
             } else {
                 PageLoading()
             }
-        }.task(id: phase) {
+        }
+        .navigationDestination(item: $room) { Chat(room: $0) }
+        .task(id: phase) {
             if phase == .active && main == nil { await start() }
+        }
+        #if DEBUG
+        .onChange(of: main != nil) {
+            if main != nil && ProcessInfo.processInfo.environment["GALLERY"] == "haviTopics" {
+                showingTopics = true
+            }
+        }
+        #endif
+    }
+
+    private func enterTopic(_ destination: Room) {
+        // A topic is a chat in the Havi stack. Close the picker before
+        // pushing so Back always returns to the actual main conversation.
+        if showingTopics {
+            pendingTopic = destination
+            showingTopics = false
+        } else if main == nil {
+            room = destination
         }
     }
 
@@ -161,17 +185,17 @@ struct HaviHub: View {
                     action {
                         let result = try await session.api.call(
                             "/havi/conversations", ["title": name.trimmed, "client_request_id": identifier()])
-                        room = Room(channel: .havi, id: result.id, title: result.title.string)
+                        enterTopic(Room(channel: .havi, id: result.id, title: result.title.string))
                         name = ""
                     }
                 }.disabled(name.trimmed.isEmpty)
                 Button("取消", role: .cancel) {}
-            }.navigationDestination(item: $room) { Chat(room: $0) }
+            }
     }
 
     @ViewBuilder private func topicRow(_ topic: JSON) -> some View {
-        NavigationLink {
-            Chat(room: Room(channel: .havi, id: topic.id, title: topic.title.string))
+        Button {
+            enterTopic(Room(channel: .havi, id: topic.id, title: topic.title.string))
         } label: {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "bubble.left").font(.system(size: 19))
@@ -183,8 +207,11 @@ struct HaviHub: View {
                         Text(topic.shortDate).font(.subheadline).foregroundStyle(Color.quiet)
                     }
                 }
-            }.padding(.vertical, 6)
+            }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("havi-topic-\(topic.id)")
         .contextMenu {
             Button("修改名称") {
                 name = topic.title.string
@@ -383,8 +410,10 @@ struct Inventory: View {
                     NavigationLink {
                         WorkDetail(row: item)
                     } label: {
-                        InventoryLabel(row: item, title: item.content.string, query: search.term)
+                        InventoryLabel(row: item, title: item.content.string, query: search.term,
+                                       timeline: profile, continues: item.id != visibleEntries.last?.id)
                     }.accessibilityIdentifier("havi-work-\(item.id)")
+                        .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
                 case .results:
                     NavigationLink(item.title.string) {
                         ResultPage(id: item.id, version: item.latest_version.id, title: item.title.string, book: false)
@@ -524,10 +553,13 @@ struct InventoryLabel: View {
     let row: JSON
     let title: String
     var query = ""
+    var timeline = false
+    var continues = false
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         let status = row.status.string
-        let tint = StatusPill(status: status).tint
+        let tint = timeline ? (ActivityState(rawStatus: status) == .running ? Color.accentColor : Color.quiet)
+            : StatusPill(status: status).tint
         let date = row.shortDate
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol).font(.system(size: 20)).foregroundStyle(tint)
@@ -535,21 +567,32 @@ struct InventoryLabel: View {
             VStack(alignment: .leading, spacing: 4) {
                 SearchMatchText(text: title.or("任务"), query: query)
                     .font(.callout).foregroundStyle(Color.ink).lineLimit(type.isAccessibilitySize ? nil : 3)
-                let stacked = type.isAccessibilitySize
-                let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-                    : AnyLayout(HStackLayout(spacing: 8))
-                layout {
-                    Text(statusName(status)).foregroundStyle(tint)
-                    if !stacked { Spacer() }
-                    if !date.isEmpty { Text(date).foregroundStyle(Color.quiet) }
-                }.font(.caption)
+                if timeline {
+                    Text(verbatim: [statusName(status), date].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.subheadline).foregroundStyle(Color.quiet)
+                } else {
+                    let stacked = type.isAccessibilitySize
+                    let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                        : AnyLayout(HStackLayout(spacing: 8))
+                    layout {
+                        Text(statusName(status)).foregroundStyle(tint)
+                        if !stacked { Spacer() }
+                        if !date.isEmpty { Text(date).foregroundStyle(Color.quiet) }
+                    }.font(.caption)
+                }
             }
-        }.padding(.vertical, 4).accessibilityElement(children: .combine)
+        }.padding(.vertical, timeline ? 12 : 4)
+            .background(alignment: .leading) {
+                if timeline && continues {
+                    Rectangle().fill(Color.line).frame(width: 1)
+                        .padding(.leading, 11.5).padding(.top, 38)
+                }
+            }.accessibilityElement(children: .combine)
     }
 
     private var symbol: String {
         switch ActivityState(rawStatus: row.status.string) {
-        case .completed: "checkmark.circle.fill"
+        case .completed: timeline ? "checkmark.circle" : "checkmark.circle.fill"
         case .stopped: "xmark.circle"
         case .attention: "exclamationmark.circle"
         case .running: "circle.dotted"

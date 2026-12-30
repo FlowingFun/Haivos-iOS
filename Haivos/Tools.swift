@@ -439,14 +439,8 @@ struct DeviceSpace: View {
                         Button("重新加载会话") { Task { await loadRooms() } }
                             .glassButton().frame(minHeight: 44)
                     }
-                    HStack(spacing: 0) {
-                        sectionTitle("项目")
-                        Spacer()
-                        Button { create = true } label: {
-                            Image(systemName: "plus").font(.body.weight(.medium))
-                                .foregroundStyle(Color.subtext).frame(width: 44, height: 44)
-                        }.accessibilityLabel("新建项目").disabled(busy).padding(.trailing, -10)
-                    }.padding(.bottom, 2)
+                    hostSelector.padding(.bottom, 14)
+                    sectionTitle("项目").padding(.bottom, 2)
                     if projects.isEmpty && error.isEmpty && !loadingProjects {
                         Text("还没有项目").font(.subheadline)
                             .foregroundStyle(.secondary).frame(minHeight: 40)
@@ -474,40 +468,10 @@ struct DeviceSpace: View {
         .accessibilityHidden(composing)
         .overlay { composerBackdrop }
         .preference(key: HideWorkspaceTabs.self, value: composing)
-        .navigationTitle(device.name.string)
+        .navigationTitle("电脑会话")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .principal) {
-                Menu {
-                    if let selectHost, hosts.count > 1 {
-                        Section("在线电脑") {
-                            ForEach(hosts) { host in
-                                Button {
-                                    selectHost(host.id)
-                                } label: {
-                                    Label(host.name.string.or("电脑"), systemImage: host.id == device.id
-                                        ? "checkmark" : "desktopcomputer")
-                                }
-                            }
-                        }
-                    }
-                    if let manageHosts {
-                        Button("管理电脑", systemImage: "desktopcomputer", action: manageHosts)
-                        Divider()
-                    }
-                    Button("知识库", systemImage: "books.vertical") { management = .library }
-                    Button("定时任务", systemImage: "clock") { management = .schedule }
-                } label: {
-                    HStack(spacing: 8) {
-                        ComputerIcon(online: true)
-                        Text(device.name.string.or("电脑")).font(.callout.weight(.medium)).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.subtext)
-                    }.foregroundStyle(Color.ink).padding(.horizontal, 12).frame(minHeight: 36)
-                        .floatingLens().frame(minHeight: 44)
-                }.accessibilityLabel(device.name.string + "，更多操作")
-                    .disabled(checking || session.deviceWrites.busy(device.id))
-            }
             ToolbarItem(placement: .topBarTrailing) {
                 NavigationLink { Directory(title: device.name.string, device: device.id, focusSearch: true,
                                    seed: rooms, remoteProjects: directory.projectNames) } label: {
@@ -575,6 +539,37 @@ struct DeviceSpace: View {
         }
         .allowsHitTesting(composing)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: composing)
+    }
+
+    private var hostSelector: some View {
+        Menu {
+            if let selectHost, hosts.count > 1 {
+                Section("在线电脑") {
+                    ForEach(hosts) { host in
+                        Button {
+                            selectHost(host.id)
+                        } label: {
+                            Label(host.name.string.or("电脑"), systemImage: host.id == device.id
+                                ? "checkmark" : "desktopcomputer")
+                        }
+                    }
+                }
+            }
+            if let manageHosts {
+                Button("管理电脑", systemImage: "desktopcomputer", action: manageHosts)
+                Divider()
+            }
+            Button("新建项目", systemImage: "folder.badge.plus") { create = true }.disabled(busy)
+            Button("知识库", systemImage: "books.vertical") { management = .library }
+            Button("定时任务", systemImage: "clock") { management = .schedule }
+        } label: {
+            HStack(spacing: 8) {
+                ComputerIcon(online: true)
+                Text(device.name.string.or("电脑")).font(.callout.weight(.medium)).lineLimit(1)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.subtext)
+            }.foregroundStyle(Color.ink).frame(minHeight: 44).contentShape(Rectangle())
+        }.accessibilityLabel(device.name.string + "，更多操作")
+            .disabled(checking || session.deviceWrites.busy(device.id))
     }
 
     private var creationFooter: some View {

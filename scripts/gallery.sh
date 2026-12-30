@@ -26,7 +26,7 @@ elif [[ "${1:-}" = --navigation ]]; then
     pages=(home homeOpen sidebar tools preferences preferencesSearch preferencesColors haviThread haviTopics haviActivity
            toolsPin toolsFull toolsReplace toolsUnpin pinnedComputer sidebarPin sidebarFull sidebarUnpin sidebarReplace
            login loginKeyboard homeKeyboard stopping computerOpen computerFocus computerDraft computerDismissed
-           agentOpen activityOpen questions dark composeDark sidebarDark sidebarFullDark toolsDark loginDark computerDraftDark
+           flowStart flowDone agentOpen activityOpen questions dark composeDark sidebarDark sidebarFullDark toolsDark loginDark computerDraftDark
            preferencesDark haviThreadDark haviActivityDark)
 elif [[ "${1:-}" = --review ]]; then
     # Keep related states on the same simulator and switch appearance only once.
@@ -172,7 +172,11 @@ if [[ "${1:-}" = --sidebar ]]; then
     swift scripts/CheckHome.swift build/screens/{home,homeKeyboard,homeLoadingDark,dark,composeDark,sidebar,sidebarDark,sidebarAccent,sidebarAccentDark,login,loginDark,profile,sendAccent,haviChat,computer}.png
 fi
 if [[ "${1:-}" = --navigation ]]; then
-    scripts/navigation-tests.sh "$device"
+    if [[ "${PREVIEW_SPLIT_TESTS:-}" = 1 && -n "${GITHUB_OUTPUT:-}" ]]; then
+        echo "device=$device" >>"$GITHUB_OUTPUT"
+    else
+        scripts/navigation-tests.sh "$device"
+    fi
 elif [[ "${1:-}" = --sessions ]]; then
     scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testInlineSend \
         -only-testing:NavigationTests/NavigationTests/testExecutionSummary \

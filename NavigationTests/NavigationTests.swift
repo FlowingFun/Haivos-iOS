@@ -51,6 +51,17 @@ final class NavigationTests: XCTestCase {
         capture("navHaviActivity")
     }
 
+    func testHaviTopicOpensOutsideSheet() {
+        let app = launch("haviThread")
+        find(app, "havi-topics").tap()
+        find(app, "havi-topic-day").tap()
+        _ = find(app, "composer-input")
+        XCTAssertTrue(find(app, "workspace-tab-1").isSelected)
+        XCTAssertTrue(app.buttons["havi-topic-day"].waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["havi-topics"].exists)
+        capture("navHaviTopic")
+    }
+
     func testSettingsSections() {
         let app = launch("preferences")
         find(app, "settings-通用").tap()
@@ -230,11 +241,15 @@ final class NavigationTests: XCTestCase {
         capture("navFocus")
         XCTAssertFalse(app.buttons["workspace-tab-2"].exists)
         project.tap()
-        find(app, "移动端").tap()
+        let projectChoice = find(app, "target-project-p")
+        capture("navProjectSheet")
+        projectChoice.tap()
         let branch = find(app, "选择分支")
         capture("navProject")
         branch.tap()
-        find(app, "feature/drafts").tap()
+        let branchChoice = find(app, "target-branch-feature/drafts")
+        capture("navBranchSheet")
+        branchChoice.tap()
         _ = find(app, "收起新任务输入框")
         capture("navBranch")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.27)).tap()

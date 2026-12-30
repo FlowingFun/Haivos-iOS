@@ -16,6 +16,12 @@ struct ComputerInput: View {
     @Binding var checking: Bool
     let send: (RemoteCreation) -> Void
     @State private var options = false
+    private enum PickerKind: String, Identifiable {
+        case project = "选择项目", branch = "选择分支"
+        var id: String { rawValue }
+    }
+    @State private var picker: PickerKind?
+    @State private var resumeEditing = false
     @State private var branches: ComputerBranches?
     @State private var retry = 0
     @State private var error = ""
@@ -49,6 +55,12 @@ struct ComputerInput: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: composing)
         .disabled(checking)
         .appSheet(isPresented: $options, onDismiss: { model.save() }) { ModelOptions(model: model) }
+        .sheet(item: $picker, onDismiss: {
+            if resumeEditing && composing && visible && !checking { typing.wrappedValue = true }
+            resumeEditing = false
+        }) { kind in
+            pickerPanel(kind)
+        }
         .onAppear { visible = true }
         .onDisappear { visible = false }
         .task(id: model.draft.text) {
@@ -104,42 +116,13 @@ struct ComputerInput: View {
         let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
             : AnyLayout(HStackLayout(spacing: 12))
         return layout {
-            Menu {
-                Button { select("") } label: {
-                    Label("不关联项目", systemImage: project.isEmpty ? "checkmark" : "tray")
-                }
-                ForEach(projects) { item in
-                    Button { select(item.id) } label: {
-                        Label(item.name.string.or("未命名项目"), systemImage: project == item.id ? "checkmark" : Shortcut.projects.symbol)
-                    }
-                }
-            } label: {
+            Button { present(.project) } label: {
                 chip(Shortcut.projects.symbol, names[project]?.or("未命名项目") ?? "选择项目")
             }.accessibilityLabel("选择项目").accessibilityValue(names[project] ?? "不关联项目")
             if validProject && !project.isEmpty {
                 if let values = branches, values.project == project {
                     if values.git || model.draft.computerBranch != nil {
-                        Menu {
-                            Button {
-                                model.draft.computerBranch = nil
-                                error = ""
-                                model.save()
-                            } label: {
-                                Label("跟随当前分支", systemImage: model.draft.computerBranch == nil ? "checkmark" : "arrow.triangle.branch")
-                            }
-                            Section("本地分支") {
-                                ForEach(values.names, id: \.self) { name in
-                                    Button {
-                                        model.draft.computerBranch = name
-                                        error = ""
-                                        model.save()
-                                    } label: {
-                                        if model.draft.computerBranch == name { Label(name, systemImage: "checkmark") }
-                                        else { Text(verbatim: name) }
-                                    }
-                                }
-                            }
-                        } label: {
+                        Button { present(.branch) } label: {
                             chip("arrow.triangle.branch", target.or("当前分支"))
                         }.accessibilityLabel("选择分支").accessibilityValue(target)
                     }
@@ -149,6 +132,79 @@ struct ComputerInput: View {
             }
             if checking { ProgressView().controlSize(.small).accessibilityLabel("核对分支") }
         }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func present(_ kind: PickerKind) {
+        resumeEditing = typing.wrappedValue
+        typing.wrappedValue = false
+        picker = kind
+    }
+
+    private func pickerPanel(_ kind: PickerKind) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(kind.rawValue).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Spacer()
+                SheetClose()
+            }.padding(.leading, 22).padding(.trailing, 10).padding(.top, 14)
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    if kind == .project {
+                        ForEach(projects) { item in
+                            pickerRow(item.name.string.or("未命名项目"), symbol: "folder",
+                                      selected: item.id == project, id: "project-" + item.id) {
+                                select(item.id)
+                            }
+                        }
+                        pickerRow("不关联项目", symbol: "tray", selected: project.isEmpty, id: "project-none") {
+                            select("")
+                        }
+                    } else if let values = branches, values.project == project {
+                        ForEach(values.names, id: \.self) { name in
+                            pickerRow(name, symbol: "arrow.triangle.branch",
+                                      selected: model.draft.computerBranch == name, id: "branch-" + name) {
+                                chooseBranch(name)
+                            }
+                        }
+                        pickerRow("跟随当前分支", symbol: "arrow.triangle.branch",
+                                  selected: model.draft.computerBranch == nil, id: "branch-current") {
+                            chooseBranch(nil)
+                        }
+                    } else {
+                        Text("请重新选择项目").foregroundStyle(Color.quiet).padding()
+                    }
+                }.padding(.horizontal, 12).padding(.top, 6)
+            }
+        }
+        .background(Color.canvas.ignoresSafeArea())
+        .presentationDetents(size.isAccessibilitySize ? [.large] : [.fraction(0.42), .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func pickerRow(_ title: String, symbol: String, selected: Bool, id: String,
+                           choose: @escaping () -> Void) -> some View {
+        Button {
+            choose()
+            picker = nil
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).frame(width: 24).accessibilityHidden(true)
+                Text(verbatim: title).multilineTextAlignment(.leading)
+                Spacer(minLength: 4)
+                Image(systemName: selected ? "checkmark" : "chevron.forward")
+                    .font(.footnote.weight(.medium)).foregroundStyle(Color.subtext).accessibilityHidden(true)
+            }.foregroundStyle(Color.ink).padding(.horizontal, 12).padding(.vertical, 8)
+                .frame(minHeight: 54).contentShape(Rectangle())
+        }.buttonStyle(GlassPress(radius: 14))
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityIdentifier("target-" + id)
+    }
+
+    private func chooseBranch(_ name: String?) {
+        guard !checking else { return }
+        model.draft.computerBranch = name
+        error = ""
+        model.save()
     }
 
     private func chip(_ symbol: String, _ title: String) -> some View {
