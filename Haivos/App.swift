@@ -197,6 +197,7 @@ extension Color {
 struct WorkspaceTabs<Root: View>: View {
     @Binding var selected: Int
     let openSidebar: () -> Void
+    @Binding var moreAtRoot: Bool
     let home: Root
     let tabs: [WorkspaceTab]
     @State private var hidesTabs = false
@@ -214,7 +215,10 @@ struct WorkspaceTabs<Root: View>: View {
                             case .home: home
                             case .havi: HaviHub()
                             case .tool(let item): item.screen
-                            case .more: Tools(openSidebar: openSidebar)
+                            case .more:
+                                Tools(openSidebar: openSidebar, selectPinned: { selected = $0.tabID })
+                                    .onAppear { moreAtRoot = true }
+                                    .onDisappear { moreAtRoot = false }
                             }
                         }
                         .toolbar(.hidden, for: .tabBar)

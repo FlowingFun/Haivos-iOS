@@ -384,7 +384,7 @@ struct Inventory: View {
                         WorkDetail(row: item)
                     } label: {
                         InventoryLabel(row: item, title: item.content.string, query: search.term)
-                    }
+                    }.accessibilityIdentifier("havi-work-\(item.id)")
                 case .results:
                     NavigationLink(item.title.string) {
                         ResultPage(id: item.id, version: item.latest_version.id, title: item.title.string, book: false)
@@ -429,7 +429,7 @@ struct Inventory: View {
                     StatePanel(title: "暂无" + mode.rawValue, detail: mode == .activity ? "新建任务后可在这里查看进度" : "", havi: true)
                 }
             }
-        }.navigationTitle(profile ? "Havi" : mode.rawValue).searchable(text: $query)
+        }.navigationTitle(profile ? "" : mode.rawValue).searchable(text: $query)
             .preference(key: HideWorkspaceTabs.self, value: profile)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {

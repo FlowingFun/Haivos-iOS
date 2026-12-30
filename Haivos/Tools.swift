@@ -5,6 +5,7 @@ struct Tools: View {
     @Environment(Session.self) private var session
     @State private var query = ""
     var openSidebar: () -> Void = {}
+    var selectPinned: ((Shortcut) -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var replacing: Shortcut?
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -22,10 +23,12 @@ struct Tools: View {
             } else {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
                     ForEach(matches, id: \.self) { item in
-                        NavigationLink {
-                            item.screen
-                        } label: {
-                            card(item, search: search)
+                        Group {
+                            if let selectPinned, session.shortcuts.items.contains(item) {
+                                Button { selectPinned(item) } label: { card(item, search: search) }
+                            } else {
+                                NavigationLink { item.screen } label: { card(item, search: search) }
+                            }
                         }.buttonStyle(GlassTile(radius: 22.8))
                             .transition(reduced ? .identity : .opacity)
                             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22.8, style: .continuous))

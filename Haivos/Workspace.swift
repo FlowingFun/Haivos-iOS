@@ -29,6 +29,7 @@ struct MainTabs: View {
     private enum Place: Hashable { case search, preferences }
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var sidebar = SidebarPresentation()
+    @State private var moreAtRoot = false
     @State private var place: Place?
     @State private var target: Room?
     @State private var compose = ChatModel(room: Room(channel: .cloud), initial: "")
@@ -44,15 +45,12 @@ struct MainTabs: View {
         // Cover the tab bar instead of hiding it. Changing its visibility resizes
         // both the composer and the entire history viewport during the first frame.
         let tabs = session.shortcuts.tabs
-        WorkspaceTabs(selected: $selected, openSidebar: {
-            selected = 0
-            place = nil
-            target = nil
-            reveal(true)
-        }, home: home, tabs: tabs)
+        WorkspaceTabs(selected: $selected, openSidebar: { reveal(true) },
+                      moreAtRoot: $moreAtRoot, home: home, tabs: tabs)
         .modifier(SidebarAccess(presentation: sidebar))
         .overlay {
-            if selected == 0 && place == nil && target == nil {
+            if (selected == WorkspaceTab.home.id && place == nil && target == nil)
+                || (selected == WorkspaceTab.more.id && moreAtRoot) {
                 SidebarLayer(presentation: sidebar, reveal: reveal, sidebarPanel: sidebarPanel(tabs))
             }
         }
@@ -129,12 +127,20 @@ struct MainTabs: View {
     }
 
     private func reveal(_ open: Bool) {
-        if open && typing { typing = false }
+        if open {
+            if typing { typing = false }
+            if selected == WorkspaceTab.more.id {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                Task { await load() }
+            }
+        }
         sidebar.open = open
     }
 
     private func visit(_ page: Place) {
         sidebar.open = false
+        selected = WorkspaceTab.home.id
+        target = nil
         place = page
     }
 
@@ -246,6 +252,8 @@ struct MainTabs: View {
         return HStack(spacing: 8) {
             Button {
                 sidebar.open = false
+                selected = WorkspaceTab.home.id
+                place = nil
                 target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
             } label: {
                 Text(item.title.string.or("新会话"))
@@ -297,7 +305,10 @@ struct MainTabs: View {
         HStack(spacing: 8) {
             Button {
                 reveal(false)
-                if inlineActive { returnToComposer() } else { typing = true }
+                let switching = selected != WorkspaceTab.home.id
+                selected = WorkspaceTab.home.id
+                place = nil
+                if inlineActive || switching { returnToComposer() } else { typing = true }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "square.and.pencil").font(.system(size: 18, weight: .medium))

@@ -338,7 +338,12 @@ struct Chat: View {
 
     private func send() {
         let origin = departure.composerY
-        typing = false
+        // End editing before the welcome view and navigation bar change in
+        // the same transaction. Otherwise UIKit can restore the field focus.
+        if typing {
+            typing = false
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
         model.send()
         if let item = model.submission {
             departure.begin(item.id, origin: origin)

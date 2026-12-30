@@ -47,15 +47,15 @@ final class NavigationTests: XCTestCase {
         let app = launch("haviThread")
         find(app, "havi-activity").tap()
         _ = find(app, "havi-activity-list")
-        _ = find(app, "整理本周访谈记录")
+        _ = find(app, "havi-work-a")
         capture("navHaviActivity")
     }
 
     func testSettingsSections() {
         let app = launch("preferences")
         find(app, "settings-通用").tap()
-        _ = find(app, "阅读与排版")
-        _ = find(app, "底栏快捷入口")
+        _ = find(app, "settings-reading")
+        _ = find(app, "settings-pins")
         capture("navGeneral")
     }
 
@@ -67,7 +67,8 @@ final class NavigationTests: XCTestCase {
         find(app, "发送").tap()
         _ = find(app, "inline-sidebar")
         _ = find(app, "停止执行")
-        _ = find(app, "workspace-tab-0")
+        capture("navAfterSend")
+        XCTAssertTrue(find(app, "workspace-tab-0").isSelected)
         XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "composer-input").count, 1)
         XCTAssertFalse(app.buttons["recent-expand"].exists)
         capture("navInlineSend")
@@ -181,8 +182,10 @@ final class NavigationTests: XCTestCase {
         let pin = find(app, "添加到底部导航")
         capture("navPinMenu")
         choose(pin, in: app)
-        find(app, "workspace-tab-7").tap()
+        _ = find(app, "workspace-tab-7")
+        find(app, "tool-7").tap()
         _ = find(app, "computer-project-p")
+        XCTAssertTrue(find(app, "workspace-tab-7").isSelected)
         capture("navFromPin")
         find(app, "workspace-tab-2").tap()
         find(app, "打开侧栏").tap()

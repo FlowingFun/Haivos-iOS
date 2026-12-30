@@ -157,9 +157,9 @@ private struct SettingsControls: View {
         if entries.contains(.reading) {
             NavigationLink { ReadingSettings() } label: {
                 SettingLabel("阅读与排版", icon: "text.alignleft", query: query)
-            }
+            }.accessibilityIdentifier("settings-reading")
         }
-        if entries.contains(.pinned) { PinnedSetting(query: query) }
+        if entries.contains(.pinned) { PinnedSetting(query: query).accessibilityIdentifier("settings-pins") }
     }
 
     @ViewBuilder private var passwordControls: some View {
