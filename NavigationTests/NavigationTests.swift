@@ -26,6 +26,23 @@ final class NavigationTests: XCTestCase {
         return item
     }
 
+    // A menu label can resolve to the SF Symbol instead of the action on
+    // iOS 26. Hit the visible centre of the menu row in screen coordinates.
+    private func choose(_ item: XCUIElement, in app: XCUIApplication) {
+        let row = item.frame
+        let origin = app.frame.origin
+        let point = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: row.midX - origin.x, dy: row.midY - origin.y))
+        print("Menu action \(item.label) at \(row)")
+        point.tap()
+        if !item.waitForNonExistence(timeout: 4) {
+            capture("navMenuStillOpen")
+            print("Menu still visible: \(item.debugDescription)")
+            item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.16)
+            XCTAssertTrue(item.waitForNonExistence(timeout: 8))
+        }
+    }
+
     func testHomeInputClearance() {
         let app = launch()
         let home = find(app, "workspace-tab-0")
@@ -42,7 +59,7 @@ final class NavigationTests: XCTestCase {
         computer.press(forDuration: 1.2)
         let pin = find(app, "添加到底部导航")
         capture("navPinMenu")
-        pin.tap()
+        choose(pin, in: app)
         find(app, "workspace-tab-7").tap()
         _ = find(app, "computer-project-p")
         capture("navFromPin")
@@ -57,7 +74,7 @@ final class NavigationTests: XCTestCase {
         find(app, "tool-7").press(forDuration: 1.2)
         let unpin = find(app, "从底部导航移除")
         capture("navUnpinMenu")
-        unpin.tap()
+        choose(unpin, in: app)
         let removed = app.buttons["workspace-tab-7"].waitForNonExistence(timeout: 10)
         capture("navRemoved")
         XCTAssertTrue(removed)

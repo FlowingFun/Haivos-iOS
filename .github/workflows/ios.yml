@@ -26,7 +26,7 @@ jobs:
   preview:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/codex/ios-') || contains(github.event.head_commit.message, '[gallery]')
     runs-on: ${{ contains(github.event.head_commit.message, '[arm64]') && 'macos-26' || 'macos-26-intel' }}
-    timeout-minutes: 45
+    timeout-minutes: ${{ contains(github.event.head_commit.message, '[navigation]') && 65 || 45 }}
     steps:
       - uses: actions/checkout@v5
         with:

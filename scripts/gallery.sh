@@ -109,7 +109,7 @@ PYTHON
         cp "$container/Documents/sidebar-title.txt" build/screens/
         awk '{print "Sidebar title button (pt):", $1, $2; ok=($1 >= 120 && $1 <= 156 && $2 >= 16 && $2 < 35)} END {exit !ok}' build/screens/sidebar-title.txt
     fi
-    if [[ "$page" = sidebarMotion* || ( "$page" = havi && "${1:-}" != --essentials ) ]]; then
+    if [[ "$page" = sidebarMotion* || ( "$page" = havi && "${1:-}" != --essentials && "${1:-}" != --navigation ) ]]; then
         movie=build/screens/havi-motion.mp4
         if [[ "$page" = sidebarMotion* ]]; then
             movie=build/screens/sidebar-motion.mp4

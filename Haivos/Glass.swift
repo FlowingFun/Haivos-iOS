@@ -49,6 +49,37 @@ struct GlassCanvas: View {
     }
 }
 
+// Edge lighting only. Never add another blur or hit target over native glass.
+private struct LensRim<Contour: InsettableShape>: View {
+    let shape: Contour
+    var focused = false
+    var pressed = false
+    var subtle = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        let dark = scheme == .dark
+        let width = max(1 / scale, focused ? 0.9 : 0.67)
+        let edge = dark ? Color.white : Color.black
+        let hot = pressed || focused
+        let glint = Color.white.opacity(dark ? (hot ? 0.68 : 0.45) : 0.95)
+        let border = LinearGradient(
+            colors: [edge.opacity(dark ? 0.36 : 0.23), edge.opacity(dark ? 0.14 : 0.10),
+                     edge.opacity(dark ? 0.29 : 0.21)],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
+        let light = LinearGradient(
+            colors: [glint, .clear, glint.opacity(0.72)],
+            startPoint: hot && !reduced ? .topTrailing : .topLeading,
+            endPoint: hot && !reduced ? .bottomLeading : .bottomTrailing)
+        shape.strokeBorder(border, lineWidth: width)
+            .overlay { shape.inset(by: width).strokeBorder(light, lineWidth: width) }
+            .opacity(subtle ? 0.68 : 1)
+            .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
 // Keep a constant hit area. Only the optical surface follows the press.
 private struct GlassPanel: ViewModifier {
     let radius: CGFloat
@@ -79,13 +110,13 @@ private struct GlassPanel: ViewModifier {
                             shape.fill(reflection)
                                 .animation(reduced ? nil : .easeInOut(duration: 0.24), value: focused)
                             shape.fill(glaze)
-                            shape.strokeBorder(rim, lineWidth: focused ? 1.4 : 1)
+                            LensRim(shape: shape, focused: focused, pressed: pressed, subtle: clear || dye != nil)
                         }
                         .clipShape(shape)
                         .shadow(
                             color: Color.black.opacity(
-                                scheme == .dark ? 0.30 : focused ? 0.16 : 0.105),
-                            radius: pressed ? 2 : focused ? 13 : 7, y: pressed ? 1 : 4)
+                                scheme == .dark ? 0.22 : focused ? 0.095 : 0.06),
+                            radius: pressed ? 2 : focused ? 8 : 5, y: pressed ? 1 : 2)
                 }
             }
             .overlay {
@@ -95,29 +126,16 @@ private struct GlassPanel: ViewModifier {
             }
     }
 
-    // Keep a readable edge even when there is little detail behind the lens.
-    private var rim: LinearGradient {
-        let dark = scheme == .dark
-        return LinearGradient(
-            colors: [
-                .white.opacity(pressed || focused ? 0.85 : dark ? 0.44 : 0.76),
-                Color.ink.opacity(dark ? 0.12 : 0.08),
-                .white.opacity(dark ? 0.26 : 0.6),
-                Color.ink.opacity(dark ? 0.15 : 0.16),
-            ],
-            startPoint: .topLeading, endPoint: .bottomTrailing)
-    }
-
     private var reflection: LinearGradient {
         let shift: CGFloat = reduced ? 0 : pressed ? 0.16 : focused ? 0.08 : 0
         return LinearGradient(
-            colors: [.white.opacity(dye != nil ? 0.09 : scheme == .dark ? 0.09 : 0.40), .clear, .black.opacity(0.025)],
+            colors: [.white.opacity(dye != nil ? 0.09 : scheme == .dark ? 0.065 : 0.18), .clear, .black.opacity(0.014)],
             startPoint: UnitPoint(x: shift, y: 0), endPoint: UnitPoint(x: 1 + shift, y: 1))
     }
 
     private var glaze: LinearGradient {
         // Native glass already provides an edge. Keep extra light off the lower lip.
-        let shine = dye != nil ? 0.10 : scheme == .dark ? 0.075 : 0.22
+        let shine = dye != nil ? 0.10 : scheme == .dark ? 0.06 : 0.14
         return LinearGradient(
             stops: [
                 .init(color: .white.opacity(pressed ? (scheme == .dark ? 0.16 : 0.35) : shine), location: 0),
@@ -281,6 +299,7 @@ private struct FloatingLens: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *), !solid, contrast != .increased {
             content.glassEffect(.regular.interactive(interactive && !reduced), in: Capsule())
+                .overlay { LensRim(shape: Capsule(), subtle: true) }
         } else {
             content.glassPanel(100, interactive: interactive)
         }
@@ -309,8 +328,10 @@ struct FloatingGlass: ButtonStyle {
         if #available(iOS 26.0, *), !solid, contrast != .increased {
             if prominent {
                 label.glassEffect(.regular.tint(Palette.fill(accent)).interactive(!reduced), in: Capsule())
+                .overlay { LensRim(shape: Capsule(), pressed: configuration.isPressed, subtle: true) }
             } else {
                 label.glassEffect(.regular.interactive(!reduced), in: Capsule())
+                .overlay { LensRim(shape: Capsule(), pressed: configuration.isPressed, subtle: true) }
             }
         } else {
             label.glassPanel(100, pressed: configuration.isPressed, dye: prominent ? Palette.fill(accent) : nil)

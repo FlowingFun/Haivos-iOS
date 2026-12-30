@@ -117,9 +117,12 @@ struct Tools: View {
 
     private func pinAction(_ item: Shortcut) -> some View {
         let added = session.shortcuts.items.contains(item)
-        return Button(added ? "从底部导航移除" : "添加到底部导航", systemImage: added ? "pin.slash" : "pin") {
+        return Button {
+            guard session.shortcuts.items.contains(item) == added else { return }
             updatePin(item)
-        }
+        } label: {
+            Label(added ? "从底部导航移除" : "添加到底部导航", systemImage: added ? "pin.slash" : "pin")
+        }.accessibilityIdentifier(added ? "unpin-tool" : "pin-tool")
     }
 
     private func updatePin(_ item: Shortcut) {
