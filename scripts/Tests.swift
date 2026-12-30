@@ -82,8 +82,8 @@ import Foundation
         let answer = Line(id: "answer", text: "done")
         let groupedLines = [line, progress, tool, other, answer]
         let blocks = TranscriptBlock.group(groupedLines)
-        precondition(blocks.map(\.id) == ["m", "p", "other", "answer"])
-        precondition(blocks[1].activity && groupedLines[blocks[1].range].map(\.id) == ["p", "t"])
+        precondition(blocks.map(\.id) == ["m", "p", "t", "other", "answer"])
+        precondition(!blocks[1].activity && blocks[2].activity && blocks[2].range == 2..<3)
         var changed = tool
         changed.changes = JSON(["path": "file"])
         var photo = tool
@@ -97,10 +97,10 @@ import Foundation
         live.apply(frame(1, "text_delta", ["block_id": "p", "content": "checking"]))
         live.apply(frame(2, "tool_call", ["call_id": "c", "tool_name": "read"]))
         live.apply(frame(3, "permission_request", ["call_id": "c"]))
-        precondition(TranscriptBlock.group(live.lines).count == 1 && live.requests.count == 1)
+        precondition(TranscriptBlock.group(live.lines).map(\.activity) == [false, true] && live.requests.count == 1)
         live.apply(frame(4, "tool_result", ["call_id": "c", "status": "failed"]))
         live.apply(frame(5, "text_delta", ["block_id": "a", "content": "done", "phase": "final_answer"]))
-        precondition(TranscriptBlock.group(live.lines).map(\.activity) == [true, false, false])
+        precondition(TranscriptBlock.group(live.lines).map(\.activity) == [false, false, false])
         live.apply(frame(6, "text_phase", ["block_id": "p", "phase": "final_answer"]))
         precondition(!live.lines[0].isActivity && live.requests.isEmpty)
         live.apply(frame(7, "heartbeat", [:]))

@@ -87,12 +87,11 @@ struct HaviHub: View {
             let pending = boot.attention.items.filter { $0.status.string == "pending" && $0.kind.string != "memory" }
             if !pending.isEmpty {
                 Section("等待你处理") {
-                    ForEach(pending) { item in
-                        Decision(item: item, busy: busy, refresh: { Task { await load(keepPage: true) } }) { result in
-                            action {
-                                try await session.api.haviResponse(item, result)
-                                main?.reload += 1
-                            }
+                    DecisionInbox(items: pending, busy: busy, warning: error,
+                                  refresh: { Task { await load(keepPage: true) } }) { item, result in
+                        action {
+                            try await session.api.haviResponse(item, result)
+                            main?.reload += 1
                         }
                     }
                 }

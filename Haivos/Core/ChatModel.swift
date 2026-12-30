@@ -931,11 +931,17 @@ final class ChatModel {
 
     func respond(_ item: JSON, _ result: Fields) {
         let id = run
+        if room.channel == .havi {
+            guard requests.contains(where: { $0.decisionID == item.decisionID }) else { return }
+        } else {
+            guard !id.isEmpty, live?.run == id, live?.requests.contains(where: { $0.decisionID == item.decisionID }) == true else { return }
+        }
         perform { [self] in
             let approve = result["decision"] != nil
             var body = result
             if room.channel == .havi {
                 try await api.haviResponse(item, body)
+                requests.removeAll { $0.decisionID == item.decisionID }
             } else {
                 body["expected_run_id"] = id
                 body["conversation_id"] = room.id

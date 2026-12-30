@@ -182,6 +182,47 @@ private struct GlassInput: ViewModifier {
     }
 }
 
+// The composer floats over both flat canvas and scrolling text. Keep the
+// native lens and its shadow outside any clipping mask.
+struct ComposerGlass: ViewModifier {
+    let compact: Bool
+    let focused: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: compact ? 22 : 25, style: compact ? .circular : .continuous)
+        let dark = scheme == .dark
+        return content.background {
+            if solid || contrast == .increased {
+                shape.fill(Color.sheetSurface)
+                    .overlay { shape.strokeBorder(Color.ink.opacity(0.4), lineWidth: 1) }
+            } else {
+                ZStack {
+                    if #available(iOS 26.0, *) {
+                        Color.clear.glassEffect(.regular, in: shape)
+                    } else {
+                        shape.fill(.thinMaterial)
+                    }
+                    shape.fill(LinearGradient(
+                        colors: [.white.opacity(dark ? 0.115 : 0.54), .clear,
+                                 Color.blue.opacity(dark ? 0.035 : 0.045), .white.opacity(dark ? 0.04 : 0.26)],
+                        startPoint: .top, endPoint: .bottom))
+                    shape.strokeBorder(LinearGradient(
+                        colors: [.white.opacity(dark ? 0.6 : 1), Color.primary.opacity(0.07),
+                                 Color.primary.opacity(0.16), .white.opacity(dark ? 0.32 : 0.94)],
+                        startPoint: focused ? .top : .topLeading, endPoint: .bottomTrailing),
+                        lineWidth: focused ? 1.4 : 1)
+                }
+                .shadow(color: Color.black.opacity(dark ? 0.32 : 0.10), radius: focused ? 14 : 9, y: 4)
+                .animation(reduced ? nil : .easeInOut(duration: 0.22), value: focused)
+            }
+        }
+    }
+}
+
 extension View {
     func glassInput() -> some View {
         modifier(GlassInput())
@@ -374,7 +415,7 @@ struct ComposerAction: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(stopping ? Color.ink : (enabled ? Palette.fill(accent) : Color.clear))
+            Circle().fill(stopping ? Color.ink : (enabled ? Palette.fill(accent) : Color.primary.opacity(0.12)))
                 .frame(width: 32, height: 32).allowsHitTesting(false)
             switch action {
             case .stop(let model):
@@ -385,8 +426,8 @@ struct ComposerAction: View {
                     .transition(reduced ? .identity : .opacity)
             case .send(let send):
                 Button(action: send) {
-                    Image(systemName: enabled ? "arrow.up" : "arrow.up.circle")
-                        .font(.system(size: enabled ? 18 : 24, weight: enabled ? .bold : .regular))
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 18, weight: .bold))
                         .foregroundStyle(enabled ? Palette.foreground(accent) : Color.quiet)
                 }.accessibilityLabel("发送").keyboardShortcut(.return, modifiers: .command)
                     .transition(reduced ? .identity : .opacity)

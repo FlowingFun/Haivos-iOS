@@ -19,7 +19,7 @@ pages=(launch login register loginKeyboard registerKeyboard home avatar picker h
 if [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesDark preferencesLarge preferencesSearch preferencesColors preferencesColorsDark profile reading memories memoriesDark haviMemories)
 elif [[ "${1:-}" = --home ]]; then
-    pages=(home homeOpen homeLarge tools toolsFull loginKeyboard homeKeyboard stopping dark homeOpenDark composeDark toolsDark)
+    pages=(home homeOpen homeLarge tools toolsFull loginKeyboard homeKeyboard stopping agent questions dark homeOpenDark composeDark toolsDark agentDark questionsDark)
 elif [[ "${1:-}" = --navigation ]]; then
     pages=(home homeOpen sidebar havi tools toolsPin toolsFull toolsReplace toolsUnpin pinnedComputer sidebarPin sidebarFull sidebarUnpin sidebarReplace
            preferences login loginKeyboard homeKeyboard stopping computerOpen computerFocus computerDraft computerDismissed
@@ -170,7 +170,8 @@ if [[ "${1:-}" = --navigation ]]; then
     scripts/navigation-tests.sh "$device"
 elif [[ "${1:-}" = --home ]]; then
     scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testHomeInputClearance \
-        -only-testing:NavigationTests/NavigationTests/testRecentStackOpensWithOneTap \
+        -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening \
+        -only-testing:NavigationTests/NavigationTests/testQuestionQueue \
         -only-testing:NavigationTests/NavigationTests/testHomeModelControl \
         -only-testing:NavigationTests/NavigationTests/testOpenThreadFromTools \
         -only-testing:NavigationTests/NavigationTests/testHomeStackSwipes

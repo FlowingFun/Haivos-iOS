@@ -72,7 +72,7 @@
                     case "models", "modelsOpen": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
-                    case "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
+                    case "questions", "questionsDark", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
@@ -146,7 +146,7 @@
                     // Let the search results and keyboard scenes signal readiness.
                     if ["home", "homeLarge", "homeOpen", "dark", "homeOpenDark"].contains(page)
                         || ["computer", "computerDark", "computerOpen", "computerOpenDark", "computerLarge", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed", "computerLoading"].contains(page)
-                        || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
+                        || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "questions", "questionsDark", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {
                         for _ in 0..<160 {
@@ -161,6 +161,20 @@
         }
 
         @MainActor static var settled = false
+
+        static var questionSamples: [JSON] {
+            let first: [Fields] = [
+                ["header": "发布范围", "question": "这次更新先开放给哪些用户？", "options": [
+                    ["label": "内部测试", "description": "先收集团队反馈，再逐步开放"],
+                    ["label": "全部用户", "description": "通过验收后直接推送给所有用户"]]],
+                ["header": "验收内容", "question": "上线前需要核对哪些功能？", "multi_select": true,
+                 "options": [["label": "离线草稿"], ["label": "文件预览"]]]
+            ]
+            let second: [Fields] = [["header": "发布时间", "question": "计划什么时候发布？",
+                                     "options": [["label": "周四"], ["label": "周五"]]]]
+            return [JSON(["id": "first", "data": ["questions": first]] as Fields),
+                    JSON(["id": "second", "questions": second] as Fields)]
+        }
 
         static let question = "这周要发布离线草稿功能，帮我整理一份验收清单。"
 
@@ -287,6 +301,9 @@
                         ],
                     ],
                 ]
+                if ["agent", "agentDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                    rows[4]["data"] = ["tool_name": "核对版本记录", "status": "failed", "result": "没有找到对应的版本记录"]
+                }
                 if ["long", "search", "historyStart", "historyAdded"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                     let earlier: [Fields] = (0..<96).map { i in
                         [

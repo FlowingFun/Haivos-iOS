@@ -59,6 +59,8 @@ struct Line: Identifiable {
     var inputID = ""
 
     // Never fold user content, actionable changes, errors or attachments.
+    var foldsIntoTools: Bool { isActivity && !commentary }
+
     var isActivity: Bool {
         !mine && (commentary || !tool.isEmpty) && !failed && changes.missing
             && photos.isEmpty && documents.isEmpty && files.isEmpty && reply.isEmpty
@@ -147,9 +149,9 @@ struct TranscriptBlock: Identifiable, Equatable {
     // Match group() without creating an array per message just to scroll.
     static func target(for id: String, in lines: [Line]) -> String? {
         guard var index = lines.lastIndex(where: { $0.id == id }) else { return nil }
-        guard lines[index].isActivity else { return id }
+        guard lines[index].foldsIntoTools else { return id }
         let run = lines[index].runID
-        while index > 0, lines[index - 1].isActivity, lines[index - 1].runID == run {
+        while index > 0, lines[index - 1].foldsIntoTools, lines[index - 1].runID == run {
             index -= 1
         }
         return lines[index].id
@@ -159,7 +161,7 @@ struct TranscriptBlock: Identifiable, Equatable {
         var blocks = [TranscriptBlock]()
         blocks.reserveCapacity(lines.count)
         for (i, line) in lines.enumerated() {
-            let activity = line.isActivity
+            let activity = line.foldsIntoTools
             if activity, let last = blocks.indices.last, blocks[last].activity, lines[i - 1].runID == line.runID {
                 blocks[last].range = blocks[last].range.lowerBound..<(i + 1)
             } else {
@@ -222,8 +224,11 @@ struct LiveRun {
         switch type {
         case "permission_request", "ask_user_request":
             guard !call.isEmpty else { return }
-            requests.removeAll { $0.data.call_id.string == call }
-            requests.append(event)
+            if let index = requests.firstIndex(where: { $0.data.call_id.string == call }) {
+                requests[index] = event
+            } else {
+                requests.append(event)
+            }
         case "subagent_start":
             lines.append(
                 Line(
@@ -387,8 +392,8 @@ struct Timeline {
                 // An error or attachment can split an activity even when IDs
                 // stay unchanged. Only those structural changes require regrouping.
                 let sameGroups = zip(indices, page).allSatisfy { index, line in
-                    let active = line.isActivity
-                    return active == rows[index].isActivity && (!active || rows[index].runID == line.runID)
+                    let active = line.foldsIntoTools
+                    return active == rows[index].foldsIntoTools && (!active || rows[index].runID == line.runID)
                 }
                 rows.replaceSubrange(latestStart..., with: page)
                 if !sameGroups { blocks = TranscriptBlock.group(rows) }

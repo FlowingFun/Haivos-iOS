@@ -1,0 +1,235 @@
+import SwiftUI
+
+// Present one request, even when several arrive in the same stream batch.
+// Keep the draft outside the sheet so a drag to dismiss only minimizes it.
+struct DecisionInbox: View {
+    let items: [JSON]
+    let busy: Bool
+    let warning: String
+    var autoOpen = false
+    let refresh: () -> Void
+    let submit: (JSON, Fields) -> Void
+    @State private var presented = false
+    @State private var current = ""
+    @State private var draft = AnswerDraft()
+
+    private var active: JSON? {
+        items.first(where: { $0.decisionID == current }) ?? items.first
+    }
+
+    var body: some View {
+        if let item = active {
+            Button { presented = true } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: item.needsPermission ? "lock.shield" : "text.bubble")
+                    Text(item.needsPermission ? "等待确认" : item.kind.string == "browser" ? "网页登录" : "等待回答")
+                        .font(.subheadline.weight(.medium))
+                    Spacer()
+                    if items.count > 1 { Text("共 \(items.count) 项").font(.footnote).foregroundStyle(.secondary) }
+                    Image(systemName: "chevron.up").font(.caption.weight(.semibold))
+                }.padding(.horizontal, 16).frame(minHeight: 44).contentShape(Capsule())
+            }
+            .buttonStyle(.plain).glassPanel(22, interactive: true)
+            .accessibilityIdentifier("decision-open")
+            .onChange(of: item.decisionID, initial: true) { _, key in
+                guard key != current else { return }
+                draft = AnswerDraft()
+                current = key
+                if autoOpen { presented = true }
+            }
+            .sheet(isPresented: $presented) {
+                if let request = active, current == request.decisionID {
+                    DecisionSheet(item: request, remaining: items.count - 1, busy: busy, warning: warning,
+                                  draft: $draft, refresh: refresh) { result in
+                        guard current == request.decisionID, !busy else { return }
+                        submit(request, result)
+                    }
+                    .id(current)
+                    .presentationDetents([.fraction(0.66), .large])
+                    .presentationDragIndicator(.visible)
+                    .interactiveDismissDisabled(busy)
+                }
+            }
+        }
+    }
+}
+
+private struct DecisionSheet: View {
+    let item: JSON
+    let remaining: Int
+    let busy: Bool
+    let warning: String
+    @Binding var draft: AnswerDraft
+    let refresh: () -> Void
+    let submit: (Fields) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var showPage = false
+    @State private var skip = false
+    @FocusState private var writing: Bool
+    @AppStorage("accent") private var accent = "默认"
+
+    var body: some View {
+        let prompts = item.prompts
+        let asking = !item.needsPermission && item.kind.string != "browser" && prompts.indices.contains(draft.page)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                if asking {
+                    Text(prompts[draft.page].header.string.or("请你选择")).lineLimit(1)
+                    if prompts.count > 1 {
+                        Text("\(draft.page + 1) / \(prompts.count)").monospacedDigit()
+                    }
+                } else {
+                    Text("等待处理")
+                }
+                Spacer(minLength: 0)
+                if remaining > 0 { Text("另有 \(remaining) 项").font(.footnote) }
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.subheadline.weight(.semibold))
+                        .frame(width: 32, height: 32).background(.quaternary, in: Circle())
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }.accessibilityLabel("稍后处理").accessibilityIdentifier("decision-close")
+            }
+            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            .padding(.leading, 22).padding(.trailing, 14).padding(.top, 12)
+            ScrollView {
+                if asking {
+                    question(prompts[draft.page]).padding(.horizontal, 20).padding(.vertical, 12)
+                } else {
+                    confirmation.padding(20)
+                }
+            }.scrollDismissesKeyboard(.interactively).id(draft.page)
+            if !warning.isEmpty {
+                Text(warning).font(.footnote).foregroundStyle(.secondary).lineLimit(3).padding(.horizontal, 20)
+            }
+            if asking { footer(prompts) }
+        }
+        .disabled(busy)
+        .confirmationDialog("跳过本次询问？", isPresented: $skip, titleVisibility: .visible) {
+            Button("跳过本次询问", role: .destructive) { submit(["answers": Fields(), "cancelled": true]) }
+        } message: { Text("本次询问中已填写的答案将被丢弃。") }
+        #if DEBUG
+        .onAppear {
+            if ProcessInfo.processInfo.environment["GALLERY"]?.hasPrefix("questions") == true { Gallery.settled = true }
+        }
+        #endif
+    }
+
+    private func question(_ prompt: JSON) -> some View {
+        let key = prompt.question.string
+        let multi = prompt.multi_select.flag
+        return VStack(alignment: .leading, spacing: 10) {
+            Text(verbatim: key).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader).padding(.bottom, 6)
+            if multi { Text("可多选").font(.footnote).foregroundStyle(.secondary) }
+            ForEach(prompt.options.items, id: \.label.string) { option in
+                let label = option.label.string
+                let selected = draft.choices[key]?.contains(label) == true
+                Button {
+                    writing = false
+                    draft.toggle(label, for: prompt)
+                } label: {
+                    optionRow(option, multi: multi, selected: selected)
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("choice-" + label)
+            }
+            TextField(prompt.options.items.isEmpty ? "输入回答" : "其他回答", text: Binding(
+                get: { draft.notes[key] ?? "" }, set: { draft.write($0, for: prompt) }), axis: .vertical)
+                .lineLimit(1...5).focused($writing).padding(.horizontal, 14).padding(.vertical, 12)
+                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 16))
+                .accessibilityIdentifier("decision-note")
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func optionRow(_ option: JSON, multi: Bool, selected: Bool) -> some View {
+        let tint = Palette.color(accent)
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+        return HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(verbatim: option.label.string).font(.body.weight(.medium))
+                if !option.description.string.isEmpty {
+                    Text(verbatim: option.description.string).font(.subheadline).foregroundStyle(.secondary)
+                }
+            }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Image(systemName: multi ? (selected ? "checkmark.square.fill" : "square")
+                                    : (selected ? "checkmark.circle.fill" : "circle"))
+                .font(.title3).foregroundStyle(selected ? tint : Color.secondary.opacity(0.55))
+                .accessibilityHidden(true)
+        }
+        .padding(14).frame(minHeight: 52)
+        .background(shape.fill(selected ? tint.opacity(0.09) : Color.primary.opacity(0.035)))
+        .overlay { shape.strokeBorder(selected ? tint : Color.primary.opacity(0.09), lineWidth: selected ? 1.5 : 0.75) }
+        .contentShape(shape)
+        .animation(reduced ? nil : .easeOut(duration: 0.14), value: selected)
+    }
+
+    private func footer(_ prompts: [JSON]) -> some View {
+        let last = draft.page == prompts.count - 1
+        let answers = draft.answers(for: prompts)
+        let ready = last ? answers.count == prompts.count : answers[prompts[draft.page].question.string] != nil
+        return HStack(spacing: 14) {
+            if draft.page > 0 {
+                Button("上一步") { move(-1) }.accessibilityIdentifier("decision-back")
+            } else {
+                Button("跳过") { skip = true }.foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 4)
+            Button {
+                if last { writing = false; submit(["answers": answers, "cancelled": false]) }
+                else { move(1) }
+            } label: {
+                if busy { ProgressView() }
+                else { Text(last ? "提交回答" : "下一步").fontWeight(.semibold) }
+            }
+            .glassButton(primary: true).disabled(!ready)
+            .accessibilityIdentifier(last ? "decision-submit" : "decision-next")
+        }.padding(.horizontal, 22).padding(.vertical, 12)
+    }
+
+    private func move(_ delta: Int) {
+        writing = false
+        withAnimation(reduced ? nil : .easeInOut(duration: 0.18)) { draft.page += delta }
+    }
+
+    private var confirmation: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if item.kind.string == "browser" {
+                Label("网页需要你登录", systemImage: "globe").font(.headline)
+                if let url = URL(string: item.browser.url.string), let name = url.host {
+                    Text(name).font(.callout).foregroundStyle(Color.subtext)
+                }
+                Button("查看云端网页") { showPage = true }
+                    .glassButton(primary: true)
+                    .fullScreenCover(isPresented: $showPage, onDismiss: refresh) {
+                        WebHandoff(item: item)
+                    }
+            } else if item.needsPermission {
+                let info = item.data.missing ? item.approval : item.data
+                Label(info.tool_name.string.isEmpty ? "确认操作" : "确认操作 · " + info.tool_name.string,
+                      systemImage: "lock.shield").font(.headline)
+                if !info.action.string.isEmpty { Text(verbatim: info.action.string) }
+                if !info.reason.string.isEmpty { Text(verbatim: info.reason.string) }
+                if !info.arguments.missing {
+                    Text(verbatim: info.arguments.pretty).reading(code: true)
+                        .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                }
+                let layout =
+                    typeSize.isAccessibilitySize || item.approval.allow_task.flag
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    Button("拒绝", role: .destructive) { submit(["decision": "deny"]) }.glassButton()
+                    if item.approval.allow_task.flag {
+                        Button("允许本任务") { submit(["decision": "allow_task"]) }.glassButton()
+                    }
+                    Button("仅允许本次") { submit(["decision": "allow_once"]) }.glassButton(primary: true)
+                }
+            } else {
+                Text("需要在桌面端继续处理。")
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}

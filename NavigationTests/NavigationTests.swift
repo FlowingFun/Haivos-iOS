@@ -55,7 +55,7 @@ final class NavigationTests: XCTestCase {
 
     func testHomeStackSwipes() {
         let app = launch("home")
-        let start = find(app, "recent-room-1").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let start = find(app, "recent-expand").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.08, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -88)))
         capture("navSwipeUp")
         let middle = find(app, "recent-room-2").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -65,7 +65,7 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["recent-room-2"].waitForNonExistence(timeout: 5))
     }
 
-    func testRecentStackOpensWithOneTap() {
+    func testRecentStackExpandsBeforeOpening() {
         let app = launch("home")
         let expand = find(app, "recent-expand")
         XCTAssertGreaterThanOrEqual(expand.frame.width, 44)
@@ -74,10 +74,33 @@ final class NavigationTests: XCTestCase {
         _ = find(app, "recent-room-2")
         capture("navRecentExpanded")
         find(app, "recent-collapse").tap()
-        _ = find(app, "recent-expand")
+        find(app, "recent-expand").tap()
         find(app, "recent-room-1").tap()
         _ = find(app, "新会话")
         capture("navRecentThread")
+    }
+
+    func testQuestionQueue() {
+        let app = launch("questions")
+        let next = find(app, "decision-next")
+        XCTAssertFalse(next.isEnabled)
+        XCTAssertFalse(app.buttons["choice-周五"].exists)
+        find(app, "choice-内部测试").tap()
+        capture("navQuestionFirst")
+        find(app, "decision-next").tap()
+        find(app, "choice-文件预览").tap()
+        find(app, "decision-back").tap()
+        find(app, "decision-close").tap()
+        find(app, "decision-open").tap()
+        XCTAssertTrue(find(app, "decision-next").isEnabled)
+        find(app, "decision-next").tap()
+        XCTAssertTrue(find(app, "decision-submit").isEnabled)
+        capture("navQuestionMulti")
+        find(app, "decision-submit").tap()
+        find(app, "choice-周五").tap()
+        capture("navQuestionQueued")
+        find(app, "decision-submit").tap()
+        XCTAssertTrue(app.buttons["decision-open"].waitForNonExistence(timeout: 5))
     }
 
     func testUnpinSelectedTab() {

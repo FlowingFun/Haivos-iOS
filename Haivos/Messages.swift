@@ -152,10 +152,6 @@ struct MessageRow: View {
                             .font(remote ? .system(size: 16) : .caption2)
                             .foregroundStyle(Color.quiet).accessibilityHidden(true)
                         DetailTitle(title: line.tool, expanded: expanded).font(stepFont).foregroundStyle(Color.subtext)
-                        if line.failed {
-                            Label("未完成", systemImage: "exclamationmark.circle")
-                                .font(.caption).foregroundStyle(Color.issue)
-                        }
                     }
                 }.disclosureGroupStyle(ToolStepStyle())
                     .task(id: expanded) { if expanded && output.isEmpty { await loadTool() } }
@@ -191,11 +187,9 @@ struct MessageRow: View {
                             }.accessibilityHidden(true)
                         }
                         if line.failed {
-                            Label("未完成", systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Color.issue)
+                            Label("未完成", systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(.secondary)
                         }
-                        if line.commentary {
-                            Text(verbatim: line.text + output).font(stepFont).foregroundStyle(Color.subtext).textSelection(.enabled)
-                        } else if streaming, let reply = line.stream {
+                        if streaming, let reply = line.stream {
                             StreamParagraphs(reply: reply).modifier(StreamEntrance())
                         } else {
                             RichText(line.text + output)
@@ -463,108 +457,6 @@ struct FileLink: View {
         }.quickLookPreview($url).onChange(of: url) {
             if url == nil, let directory { try? FileManager.default.removeItem(at: directory) }
         }
-    }
-}
-
-struct Decision: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
-    let item: JSON
-    let busy: Bool
-    var remote = false
-    let refresh: () -> Void
-    let submit: (Fields) -> Void
-    @State private var showPage = false
-    @State private var choices = [String: [String]]()
-    @State private var notes = [String: String]()
-    var questions: [JSON] { item.data.questions.items + item.questions.items }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if item.kind.string == "browser" {
-                Label("网页需要你登录", systemImage: "globe").font(.headline)
-                if let url = URL(string: item.browser.url.string), let name = url.host {
-                    Text(name).font(.callout).foregroundStyle(Color.subtext)
-                }
-                Button("查看云端网页") { showPage = true }
-                    .glassButton(primary: true)
-                    .fullScreenCover(isPresented: $showPage, onDismiss: refresh) {
-                        WebHandoff(item: item)
-                    }
-            } else if item.type.string == "permission_request" || item.kind.string == "permission" {
-                let info = item.data.missing ? item.approval : item.data
-                Label(info.tool_name.string.isEmpty ? "确认操作" : "确认操作 · " + info.tool_name.string,
-                      systemImage: "lock.shield").font(.headline)
-                if !info.action.string.isEmpty { Text(verbatim: info.action.string) }
-                if !info.reason.string.isEmpty { Text(verbatim: info.reason.string) }
-                if !info.arguments.missing {
-                    Text(verbatim: info.arguments.pretty).reading(code: true)
-                        .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
-                }
-                let layout =
-                    typeSize.isAccessibilitySize || item.approval.allow_task.flag
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-                layout {
-                    Button("拒绝", role: .destructive) { submit(["decision": "deny"]) }.glassButton()
-                    if item.approval.allow_task.flag {
-                        Button("允许本任务") { submit(["decision": "allow_task"]) }.glassButton()
-                    }
-                    Button("仅允许本次") { submit(["decision": "allow_once"]) }.glassButton(primary: true)
-                }
-            } else if !questions.isEmpty {
-                ForEach(questions, id: \.question.string) { q in
-                    let key = q.question.string
-                    Text(key).font(.headline)
-                    ForEach(q.options.items, id: \.label.string) { option in
-                        let label = option.label.string
-                        let selected = choices[key, default: []].contains(label)
-                        Button {
-                            if selected {
-                                choices[key]?.removeAll { $0 == label }
-                            } else if q.multi_select.flag {
-                                choices[key, default: []].append(label)
-                            } else {
-                                choices[key] = [label]
-                                notes[key] = ""
-                            }
-                        } label: {
-                            VStack(alignment: .leading) {
-                                Label(label, systemImage: selected ? "checkmark.circle.fill" : "circle")
-                                if !option.description.string.isEmpty {
-                                    Text(option.description.string).font(.caption).foregroundStyle(Color.subtext)
-                                }
-                            }
-                        }.buttonStyle(GlassPress())
-                    }
-                    TextField(
-                        "其他回答", text: Binding(get: { notes[key] ?? "" }, set: { notes[key] = $0 }), axis: .vertical
-                    ).glassInput()
-                }
-                HStack {
-                    Button("取消") { submit(["answers": Fields(), "cancelled": true]) }.glassButton()
-                    Button("提交回答") { submit(["answers": answers, "cancelled": false]) }
-                        .glassButton(primary: true).disabled(answers.count != questions.count)
-                }
-            } else {
-                Text("需要在桌面端继续处理。")
-            }
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                if remote {
-                    RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.panel)
-                        .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(Color.primary.opacity(0.08)) }
-                } else {
-                    Color.clear.glassPanel(20, tint: Color.brand.opacity(0.07))
-                }
-            }.disabled(busy)
-    }
-    var answers: Fields {
-        var result = Fields()
-        for question in questions {
-            let key = question.question.string
-            let note = notes[key, default: ""].trimmed
-            let values = choices[key, default: []] + (note.isEmpty ? [] : [note])
-            if let last = values.last { result[key] = question.multi_select.flag ? values as Any : last }
-        }
-        return result
     }
 }
 

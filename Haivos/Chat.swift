@@ -65,7 +65,7 @@ struct Chat: View {
             .background { GlassCanvas(context: tabRoot ? .workspace : .reading) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 composerDock.padding(.bottom, typing ? 0 : 4).background {
-                    LinearGradient(colors: [.clear, Color.paper.opacity(0.64)],
+                    LinearGradient(colors: [.clear, Color.paper.opacity(0.34)],
                                    startPoint: .top, endPoint: .center).padding(.top, -14)
                         .allowsHitTesting(false)
                 }
@@ -174,6 +174,7 @@ struct Chat: View {
                 .task(id: model.loading) {
                     guard !model.loading else { return }
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
+                    case "questions", "questionsDark": model.requests = Gallery.questionSamples
                     case "search": searching = true
                     case "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "agent", "agentDark", "keyboard", "long": Gallery.settled = true
                     case "stopping", "stopExpanded":
@@ -210,6 +211,7 @@ struct Chat: View {
 
     private var composerDock: some View {
         VStack(spacing: 0) {
+            ChatDecisions(model: model)
             if !model.warning.isEmpty {
                 HStack {
                     Notice(model.warning)
@@ -298,11 +300,6 @@ struct Chat: View {
                         }.font(.footnote).foregroundStyle(Color.subtext)
                     }
                     queue
-                    ForEach(model.requests) { item in
-                        Decision(item: item, busy: model.sending, remote: model.room.channel.device != nil, refresh: { model.reload += 1 }) {
-                            model.respond(item, $0)
-                        }
-                    }
                     Color.clear.frame(height: 1).id("bottom")
                 }
                 .backgroundPreferenceValue(TurnAnchor.self) { entry in
@@ -569,6 +566,26 @@ struct Chat: View {
 }
 
 // Observe the live run here so deltas don't rebuild the navigation bar, history or composer.
+private struct ChatDecisions: View {
+    let model: ChatModel
+
+    var body: some View {
+        let pending = model.requests + (model.live?.requests ?? [])
+        if !pending.isEmpty {
+            DecisionInbox(items: pending, busy: model.sending, warning: model.warning,
+                          autoOpen: true, refresh: { model.reload += 1 }) { item, result in
+                #if DEBUG
+                if ProcessInfo.processInfo.environment["GALLERY"]?.hasPrefix("questions") == true {
+                    model.requests.removeAll { $0.decisionID == item.decisionID }
+                    return
+                }
+                #endif
+                model.respond(item, result)
+            }.padding(.horizontal, 20).padding(.vertical, 4)
+        }
+    }
+}
+
 private struct LiveTranscript: View {
     let model: ChatModel
 
@@ -579,11 +596,6 @@ private struct LiveTranscript: View {
         if !model.haviDelta.isEmpty { StreamingText(text: model.haviDelta) }
         if let status = model.cloudProgress {
             ProgressCaption(text: status).id(model.run + status)
-        }
-        ForEach(model.live?.requests ?? [], id: \.data.call_id.string) { item in
-            Decision(item: item, busy: model.sending, remote: model.room.channel.device != nil, refresh: { model.reload += 1 }) {
-                model.respond(item, $0)
-            }
         }
     }
 }
@@ -672,7 +684,7 @@ struct TranscriptRows: View {
         ForEach(groups ?? TranscriptBlock.group(lines)) { block in
             if block.activity {
                 let steps = lines[block.range]
-                if inspection || showTools || steps.contains(where: { $0.id == highlight || $0.commentary }) {
+                if inspection || showTools || steps.contains(where: { $0.id == highlight }) {
                     ActivitySummary(lines: steps, model: model, streaming: streaming, highlight: highlight,
                                     showTools: inspection || showTools)
                         .background { if let position { ReadingMarker(position: position, id: block.id) } }
@@ -735,7 +747,7 @@ private struct ActivitySummary: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
-        let steps = showTools ? lines : lines.filter { $0.commentary || $0.id == highlight }[...]
+        let steps = showTools ? lines : lines.filter { $0.id == highlight }[...]
         let selected = !highlight.isEmpty && steps.contains { $0.id == highlight }
         let count = steps.reduce(0) { $0 + ($1.tool.isEmpty ? 0 : 1) }
         VStack(alignment: .leading, spacing: 0) {
@@ -1104,7 +1116,7 @@ struct Composer: View {
             if !compact { controls }
         }.padding(.horizontal, compact ? 0 : 6)
             .padding(.top, compact ? 0 : 10).padding(.bottom, compact ? 0 : 4)
-            .glassPanel(compact ? 21 : 23, focused: typing.wrappedValue, capsule: compact, inset: compact ? 1 : 0)
+            .modifier(ComposerGlass(compact: compact, focused: typing.wrappedValue))
             .buttonStyle(GlassPress(radius: 22))
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: compact)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: canSend)

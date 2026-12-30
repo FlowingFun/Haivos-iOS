@@ -411,45 +411,44 @@ private struct RecentStack: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            if expanded && items.count > 1 {
+                HStack {
+                    Text("最近会话").font(.headline)
+                    Spacer()
+                    Button { setExpanded(false) } label: {
+                        Label("收起", systemImage: "chevron.up")
+                            .font(.subheadline.weight(.medium)).padding(.horizontal, 14)
+                            .frame(minHeight: 32).background(.quaternary, in: Capsule())
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                    }.buttonStyle(.plain).accessibilityLabel("收起最近会话")
+                        .accessibilityIdentifier("recent-collapse")
+                }.padding(.horizontal, 4).transition(.opacity)
+            }
             ForEach(items.prefix(stacked ? 1 : items.count)) { item in
-                Button { open(item) } label: {
-                    HStack(spacing: 0) {
+                Button {
+                    if stacked { setExpanded(true) } else { open(item) }
+                } label: {
+                    HStack(spacing: 6) {
                         card(item)
                         if stacked {
-                            Image(systemName: "chevron.up").font(.footnote.weight(.semibold))
-                                .foregroundStyle(Color.subtext)
-                                .frame(width: 44, height: 44).accessibilityHidden(true)
+                            Text("\(items.count) 条").font(.footnote.weight(.medium))
+                                .foregroundStyle(.secondary).fixedSize()
+                                .padding(.trailing, 16)
                         }
                     }
                     .background { backing }
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(RecentPress())
-                .contextMenu { PinRoomButton(id: item.id) }
-                .accessibilityIdentifier("recent-room-\(item.id)")
-                .accessibilityHint("打开会话")
-                .overlay(alignment: .trailing) {
-                    if stacked {
-                        Button { setExpanded(true) } label: {
-                            Color.clear.frame(width: 44, height: 44).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("展开最近会话")
-                        .accessibilityValue("\(items.count) 条")
-                        .accessibilityIdentifier("recent-expand")
-                    }
-                }
+                .contextMenu { if !stacked { PinRoomButton(id: item.id) } }
+                .accessibilityIdentifier(stacked ? "recent-expand" : "recent-room-\(item.id)")
+                .accessibilityHint(stacked ? "展开最近会话" : "打开会话")
                 .padding(.bottom, stacked ? (items.count > 2 ? 14 : 7) : 0)
-                .transition(reduced ? .opacity : .opacity.combined(with: .offset(y: -16)))
-            }
-            if expanded && items.count > 1 {
-                Button { setExpanded(false) } label: {
-                    Image(systemName: "chevron.down").font(.callout.weight(.medium))
-                        .foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Circle())
-                }.buttonStyle(IconPress()).accessibilityLabel("收起最近会话")
-                    .accessibilityIdentifier("recent-collapse")
+                .zIndex(item.id == items.first?.id ? 1 : 0)
+                .transition(reduced ? .opacity : .offset(y: -52).combined(with: .scale(scale: 0.95, anchor: .top)).combined(with: .opacity))
             }
         }
+        .onChange(of: items.count) { if items.count < 2 { expanded = false } }
         .offset(y: reduced ? 0 : pull * 8)
         .animation(reduced ? nil : .spring(response: 0.25, dampingFraction: 0.85), value: pull == 0)
         // Claim a drag that starts on the stack before the surrounding
@@ -482,7 +481,7 @@ private struct RecentStack: View {
     }
 
     private func setExpanded(_ value: Bool) {
-        withAnimation(reduced ? .easeOut(duration: 0.15) : .spring(response: 0.55, dampingFraction: 0.75)) {
+        withAnimation(reduced ? .easeOut(duration: 0.15) : .spring(response: 0.43, dampingFraction: 0.86)) {
             expanded = value
         }
     }

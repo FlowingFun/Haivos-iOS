@@ -316,7 +316,7 @@ import Foundation
 
         var timeline = Timeline()
         let older = Line(id: "older", text: "first", tool: "read", runID: "r")
-        let step = Line(id: "step", text: "work", commentary: true, runID: "r")
+        let step = Line(id: "step", text: "work", tool: "search", runID: "r")
         let answer = Line(id: "answer", text: "result")
         timeline.replace([step, answer])
         timeline.prepend([older])
@@ -582,7 +582,37 @@ import Foundation
         print("Composer default labels and explicit overrides passed")
     }
 
+    private static func testQuestions() {
+        let questions: [Fields] = [["question": "范围"], ["question": "渠道", "multi_select": true]]
+        let request = JSON(["data": ["questions": questions], "questions": questions] as Fields)
+        precondition(request.prompts.count == 2)
+        let single = request.prompts[0], multi = request.prompts[1]
+        var draft = AnswerDraft()
+        draft.write("   ", for: single)
+        precondition(draft.answers(for: request.prompts).isEmpty)
+        draft.toggle("全量", for: single)
+        draft.write("  灰度 ", for: single)
+        precondition(draft.choices["范围"] == nil && draft.answers(for: [single])["范围"] as? String == "灰度")
+        draft.toggle("内测", for: single)
+        draft.toggle("邮件", for: multi)
+        draft.toggle("聊天", for: multi)
+        draft.toggle("邮件", for: multi)
+        draft.write("群组", for: multi)
+        let answers = draft.answers(for: request.prompts)
+        precondition(answers["范围"] as? String == "内测" && answers["渠道"] as? [String] == ["聊天", "群组"])
+        precondition(JSON(["questions": questions]).prompts.count == 2)
+        var stream = LiveRun(conversation: "chat", run: "run")
+        for (i, call) in ["a", "b", "a"].enumerated() {
+            stream.apply(JSON(["conversation_id": "chat", "run_id": "run", "sequence": i + 1,
+                               "type": "ask_user_request", "data": ["call_id": call]] as Fields))
+        }
+        precondition(stream.requests.map { $0.data.call_id.string } == ["a", "b"])
+        precondition(stream.requests[0].sequence.number == 3)
+        print("Question draft and queue passed")
+    }
+
     @MainActor static func main() async throws {
+        testQuestions()
         testPageDetails()
         testRefreshedContent()
         let origin = try Account.address("example.invalid")
