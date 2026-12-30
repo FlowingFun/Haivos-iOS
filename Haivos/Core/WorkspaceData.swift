@@ -261,8 +261,8 @@ struct DeviceWrites {
         }
     }
 
-    private mutating func persist() {
-        guard let file else { return }
+    @discardableResult private mutating func persist() -> Bool {
+        guard let file else { return true }
         do {
             let manager = FileManager.default
             if pending.isEmpty {
@@ -273,8 +273,10 @@ struct DeviceWrites {
                 try data.write(to: file, options: [.atomic, .completeFileProtection])
             }
             storageError = ""
+            return true
         } catch {
             storageError = "回执未能保存，重启后请先在电脑上核对结果。"
+            return false
         }
     }
 
@@ -290,8 +292,12 @@ struct DeviceWrites {
     mutating func begin(_ operation: RemoteCreation) -> Bool {
         guard !operation.host.isEmpty, pending[operation.host] == nil else { return false }
         pending[operation.host] = operation
+        guard persist() else {
+            pending[operation.host] = nil
+            storageError = "无法保存回执，未发送创建请求。请检查本机存储后重试。"
+            return false
+        }
         running.insert(operation.host)
-        persist()
         return true
     }
 

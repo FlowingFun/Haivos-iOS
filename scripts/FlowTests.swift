@@ -404,10 +404,163 @@ import Foundation
         print("Late project groups, media loading thresholds and changed or overlapping history pages passed")
     }
 
+    @MainActor private static func testDraftFailures(_ origin: URL) async throws {
+        let account = Account(server: origin, user: "test", userID: identifier(), token: "")
+        let empty = Room(channel: .cloud)
+        let room = Room(channel: .cloud, id: "created")
+        let old = Draft.location(account, empty)
+        let next = Draft.location(account, room)
+        let manager = FileManager.default
+        defer {
+            try? manager.removeItem(at: old)
+            try? manager.removeItem(at: next)
+        }
+        // A directory at the target path fails writes even under privileged CI users.
+        try manager.createDirectory(at: next, withIntermediateDirectories: true)
+        var api = Service(origin)
+        var creations = [String]()
+        var appends = 0
+        api.sample = { path in
+            precondition(path.hasSuffix("/queue"))
+            return JSON(["revision": 0, "messages": []] as Fields)
+        }
+        api.sampleWrite = { path, body in
+            if path == "/haivos/conversations" {
+                creations.append(try JSON(body).client_conversation_id.required())
+                return JSON(["id": room.id])
+            }
+            precondition(path.hasSuffix("/queue/actions"))
+            appends += 1
+            return JSON(["revision": 1, "messages": [JSON(body).item.raw]] as Fields)
+        }
+        let disk = ChatModel(room: room, initial: "existing")
+        disk.configure(api, account: account)
+        disk.send()
+        while disk.sending { await Task.yield() }
+        precondition(appends == 0 && disk.draft.pending.isEmpty && !disk.warning.isEmpty)
+        precondition(disk.draft.text == "existing")
+
+        let moving = ChatModel(room: empty, initial: "first")
+        moving.configure(api, account: account)
+        moving.send()
+        while moving.sending { await Task.yield() }
+        let saved = try JSONDecoder().decode(Draft.self, from: Data(contentsOf: old))
+        precondition(moving.room == empty && saved.text == "first" && !moving.warning.isEmpty)
+        precondition(creations.count == 1 && saved.createID == creations.first && appends == 0)
+        try manager.removeItem(at: next)
+        let restored = ChatModel(room: empty, initial: "")
+        restored.configure(api, account: account)
+        restored.send()
+        while restored.sending { await Task.yield() }
+        precondition(creations.count == 2 && creations[0] == creations[1] && appends == 1)
+        precondition(restored.room.id == room.id && restored.draft.createID == nil)
+        precondition(!manager.fileExists(atPath: old.path) && manager.fileExists(atPath: next.path))
+
+        let parent = manager.temporaryDirectory.appendingPathComponent(identifier())
+        defer { try? manager.removeItem(at: parent) }
+        try Data("blocked".utf8).write(to: parent)
+        let file = parent.appendingPathComponent("receipts.json")
+        var ledger = DeviceWrites(file: file)
+        let operations = [RemoteCreation(host: "pc", kind: .project(name: "sample")),
+                          RemoteCreation(host: "mac", kind: .conversation(project: "p"))]
+        for operation in operations {
+            precondition(!ledger.begin(operation) && !ledger.storageError.isEmpty)
+            precondition(!ledger.busy(operation.host) && ledger.operation(operation.host) == nil)
+        }
+        try manager.removeItem(at: parent)
+        for operation in operations {
+            precondition(ledger.begin(operation) && ledger.storageError.isEmpty)
+            precondition(DeviceWrites(file: file).operation(operation.host)?.requestID == operation.requestID)
+        }
+        print("Atomic draft migration, retry identity and failed receipt writes passed")
+    }
+
+    @MainActor private static func testStopAndHistory(_ origin: URL) async throws {
+        var api = Service(origin)
+        let room = Room(channel: .cloud, id: "test")
+        var ids = ["A", "B"]
+        var cursor = ""
+        var queueOffline = false
+        var queued = [Fields]()
+        var cancellations = 0
+        var started = 0
+        api.sample = { path in
+            if path.hasSuffix("/queue") {
+                if queueOffline { throw Failure("offline", 503) }
+                return JSON(["revision": 1, "messages": queued] as Fields)
+            }
+            let older = path == room.history("E")
+            let rows = (older ? ["A", "B", "C", "D", "E"] : ids).map {
+                ["message_id": $0, "display_type": "user", "data": ["content": $0]] as Fields
+            }
+            return JSON(["messages": rows, "history": ["next_before": older ? "" : cursor],
+                         "run": ["active": false]] as Fields)
+        }
+        api.sampleWrite = { path, body in
+            precondition(path == "/haivos/chat/cancel" && JSON(body).expected_run_id.string == "running")
+            cancellations += 1
+            return JSON()
+        }
+        api.sampleRun = { _ in
+            started += 1
+            return ("next", [])
+        }
+        let chat = ChatModel(room: room, initial: "")
+        chat.configure(api, account: nil)
+        try await chat.agent()
+        ids = ["B", "C"]
+        try await chat.agent()
+        precondition(chat.timeline.rows.map(\.id) == ["A", "B", "C"])
+        ids = ["E", "F"]
+        cursor = "E"
+        try await chat.agent()
+        precondition(chat.timeline.rows.map(\.id) == ids && chat.before == "E")
+        await chat.more()
+        precondition(chat.timeline.rows.map(\.id) == ["A", "B", "C", "D", "E", "F"] && chat.before.isEmpty)
+        chat.run = "running"
+        queueOffline = true
+        chat.stop()
+        while chat.sending { await Task.yield() }
+        precondition(cancellations == 1 && chat.warning.contains("队列"))
+        queueOffline = false
+        queued = [["id": "q", "text": "next"]]
+        try await chat.agent()
+        precondition(started == 0 && chat.shownQueue.count == 1)
+        chat.retryQueue()
+        try await chat.agent()
+        precondition(started == 1)
+
+        var havi = Service(origin)
+        var requestIDs = [String]()
+        havi.sampleWrite = { path, body in
+            if path.hasSuffix("/stop") { throw Failure("stop rejected", 422) }
+            requestIDs.append(try JSON(body).client_request_id.required())
+            if requestIDs.count == 1 { throw Failure("lost response") }
+            throw Failure("message rejected", 422)
+        }
+        let assistant = ChatModel(room: Room(channel: .havi, id: "h"), initial: "task")
+        assistant.configure(havi, account: nil)
+        assistant.send()
+        while assistant.sending { await Task.yield() }
+        let pending = assistant.draft.pending
+        assistant.run = "h1"
+        assistant.stop()
+        while assistant.sending { await Task.yield() }
+        precondition(!pending.isEmpty && assistant.draft.pending == pending)
+        assistant.run = ""
+        assistant.send()
+        while assistant.sending { await Task.yield() }
+        precondition(requestIDs == [pending, pending] && assistant.draft.pending.isEmpty)
+        precondition(assistant.draft.text == "task")
+        print("Disjoint history, queue outages, explicit resume and Havi receipt ownership passed")
+    }
+
     @MainActor static func main() async throws {
         testPageDetails()
         testRefreshedContent()
         let origin = try Account.address("example.invalid")
+        try await testDraftFailures(origin)
+        try await testStopAndHistory(origin)
         func settings(_ query: String) -> [SettingsEntry] {
             SettingsEntry.results(for: query, name: "小林")
         }

@@ -130,7 +130,8 @@ final class ChatModel {
     var models = [JSON]()
     var before = ""
     var writable = false
-    private var restored = false
+    private var historyWindow = 0
+    private var needsQueueReview = false
     var loading = true
     var sending = false
     var fetching = false
@@ -174,7 +175,6 @@ final class ChatModel {
         api = service
         configured = true
         if let cached = cache?.lookup(room) {
-            restored = true
             timeline = cached.timeline
             before = cached.before
             loading = false
@@ -354,20 +354,14 @@ final class ChatModel {
         run = value.run.active.flag ? try value.run.run_id.required() : ""
         steerable = value.run.supports_steering.flag
         selectedAgent = room.channel.device != nil && !value.run.executor.id.isEmpty
-        if timeline.rows.isEmpty { before = value.history.next_before.string }
         let rows = try value.messages.rows().filter {
             run.isEmpty || $0.data.run_id.string.or($0.run_id.string) != run || $0.display_type.string == "user"
         }.compactMap(Line.history)
-        if restored && Set(rows.map(\.id)).isDisjoint(with: timeline.rows.lazy.map(\.id)) {
-            timeline.clear()
-            before = value.history.next_before.string
-        }
-        restored = false
         if !previousRun.isEmpty, run.isEmpty,
            let last = rows.last, last.runID == previousRun, !last.mine, !last.isActivity {
             completion = (last.id, Date())
         }
-        timeline.replace(rows)
+        replaceHistory(rows, cursor: value.history.next_before.string)
         if let input = activeInput, run != previousRun || run.isEmpty || value.messages.items.contains(where: {
             $0.display_type.string == "user" && ($0.data.client_input_id.string == input.id
                 || $0.data.queued_input_id.string == input.id || $0.data.run_id.string.or($0.run_id.string) == run)
@@ -394,7 +388,8 @@ final class ChatModel {
                     }
                 }
             }
-            if run.isEmpty, !queue.paused.flag, let first = queue.messages.items.first, starting != first.id {
+            if queue.messages.items.isEmpty || queue.paused.flag { needsQueueReview = false }
+            if !needsQueueReview, run.isEmpty, !queue.paused.flag, let first = queue.messages.items.first, starting != first.id {
                 try await startQueued(first)
                 return
             }
@@ -419,6 +414,7 @@ final class ChatModel {
     }
 
     func retryQueue() {
+        needsQueueReview = false
         starting = ""
         reload += 1
     }
@@ -491,13 +487,12 @@ final class ChatModel {
         try Task.checkCancellation()
         let reports = try? await updates
         try Task.checkCancellation()
-        if timeline.rows.isEmpty { before = Self.cursor(turns, limit: 50) }
         let current = turns.first { ["queued", "running", "waiting", "stopping"].contains($0.status.string) }
         run = current?.id ?? ""
         let lines = Self.haviLines(turns, updates: reports?.itemsFromPage ?? [])
         let liveID = run + "-result"
         haviDelta = run.isEmpty ? "" : lines.first(where: { $0.id == liveID })?.text ?? ""
-        timeline.replace(run.isEmpty ? lines : lines.filter { $0.id != liveID })
+        replaceHistory(run.isEmpty ? lines : lines.filter { $0.id != liveID }, cursor: Self.cursor(turns, limit: 50))
         requests = boot.attention.items.filter {
             $0.status.string == "pending" && $0.kind.string != "memory"
                 && (turns.containsID($0.run_id.string) || $0.run_id.string == run)
@@ -531,8 +526,7 @@ final class ChatModel {
     func workbook() async throws {
         let messages = try await api.call("/assistant/conversations/" + room.id.escaped + "/messages").rows()
         try Task.checkCancellation()
-        if timeline.rows.isEmpty { before = Self.cursor(messages, limit: 30) }
-        timeline.replace(Self.turns(messages, book: true))
+        replaceHistory(Self.turns(messages, book: true), cursor: Self.cursor(messages, limit: 30))
         let last = messages.max { $0.sequence.number < $1.sequence.number }
         if let last, ["planning", "queued", "running"].contains(last.status.string) {
             currentTask = last.task.task_id.string
@@ -578,7 +572,23 @@ final class ChatModel {
         }
     }
 
+    // A new snapshot can skip the loaded window even without a cache restore.
+    // Keep the older cursor only while the two windows are connected.
+    private func replaceHistory(_ rows: [Line], cursor: String) {
+        let overlap = rows.last.map { last in
+            timeline.rows.last?.id == last.id ||
+                !Set(rows.map(\.id)).isDisjoint(with: timeline.rows.reversed().lazy.map(\.id))
+        } ?? false
+        if !overlap {
+            if !timeline.rows.isEmpty { timeline.clear() }
+            before = cursor
+            historyWindow += 1
+        }
+        timeline.replace(rows)
+    }
+
     func more(willPrepend: () -> Void = {}) async {
+        let window = historyWindow
         let cursor = before
         guard !fetching, !cursor.isEmpty, api != nil else { return }
         fetching = true
@@ -600,13 +610,13 @@ final class ChatModel {
                 lines = Self.turns(rows, book: book)
                 next = Self.cursor(rows, limit: book ? 30 : 50)
             }
-            guard !Task.isCancelled, before == cursor else { return }
+            guard !Task.isCancelled, historyWindow == window, before == cursor else { return }
             if !lines.isEmpty { willPrepend() }
             before = next == cursor ? "" : next
             timeline.prepend(lines)
         } catch is CancellationError {
             return
-        } catch { if !Task.isCancelled { self.warning = error.localizedDescription } }
+        } catch { if !Task.isCancelled && historyWindow == window { self.warning = error.localizedDescription } }
     }
 
     func catalog() async throws {
@@ -629,12 +639,6 @@ final class ChatModel {
                 reload += 1
             }
             do { try await action() } catch {
-                if !room.channel.agent, let code = (error as? Failure)?.status, (400..<500).contains(code),
-                    ![408, 409, 429].contains(code)
-                {
-                    draft.pending = ""
-                    save()
-                }
                 warning = error.localizedDescription
             }
         }
@@ -648,6 +652,14 @@ final class ChatModel {
               draft.createID == operation.requestID, project == (draft.computerProject ?? ""),
               draft.pending.isEmpty, !sending else { throw Failure("请核对电脑与会话回执。") }
         let destination = Room(channel: room.channel, id: id, project: project, context: context)
+        try moveDraft(to: destination)
+        writable = true
+        loading = false
+    }
+
+    // Publish the destination only after its copy is durable. A failed move
+    // keeps the source room and creation ID available for an idempotent retry.
+    private func moveDraft(to destination: Room) throws {
         var moved = draft
         moved.createID = nil
         moved.computerProject = nil
@@ -657,7 +669,9 @@ final class ChatModel {
             guard !FileManager.default.fileExists(atPath: next.path) else {
                 throw Failure("会话已有草稿，请在电脑会话列表中核对。")
             }
-            try moved.write(next)
+            do { try moved.write(next) } catch {
+                throw Failure("无法保存新会话草稿，已保留原草稿，请检查本机存储后重试。")
+            }
             let old = Draft.location(account, room)
             if FileManager.default.fileExists(atPath: old.path) {
                 try FileManager.default.removeItem(at: old)
@@ -665,8 +679,6 @@ final class ChatModel {
         }
         draft = moved
         room = destination
-        writable = true
-        loading = false
     }
 
     func send() {
@@ -709,14 +721,14 @@ final class ChatModel {
                 bookID = try JSON(data: await api.download(req))[dynamicMember: "id"].required()
             }
             if room.id.isEmpty {
-                let old = room
+                var destination = room
                 let creation = draft.createID ?? identifier()
                 draft.createID = creation
-                save()
+                try persistDraft(draft)
                 if room.channel == .workbook {
                     let result = try await api.call(
                         "/assistant/conversations", ["title": sheet?.0 ?? String(input.prefix(80))], key: creation)
-                    room.id = try result[dynamicMember: "id"].required()
+                    destination.id = try result[dynamicMember: "id"].required()
                 } else {
                     let project: Any = room.project.isEmpty ? NSNull() : room.project as Any
                     let result = try await api.call(
@@ -725,12 +737,10 @@ final class ChatModel {
                             "user_id": "default", "client_conversation_id": creation, "title": NSNull(),
                             "project_id": project, "launch_mode": "local",
                         ])
-                    room.id = try result[dynamicMember: "id"].required()
+                    destination.id = try result[dynamicMember: "id"].required()
                 }
-                draft.createID = nil
-                room.title = String(input.prefix(32))
-                if let account { try? FileManager.default.removeItem(at: Draft.location(account, old)) }
-                save()
+                destination.title = String(input.prefix(32))
+                try moveDraft(to: destination)
             }
             if room.channel.agent {
                 var parts = [Fields]()
@@ -789,14 +799,13 @@ final class ChatModel {
                     }
                     draft.haviFiles = ids.isEmpty ? nil : ids
                 }
-                try record(key)
                 var body: Fields = [
                     "client_request_id": key, "content": input, "conversation_id": room.id, "model": draft.model,
                 ]
                 if let ids = draft.haviFiles { body["attachment_ids"] = ids }
                 if !draft.effort.isEmpty { body["reasoning_effort"] = draft.effort }
                 if let model = draft.taskModel { body["task_model"] = model }
-                try await api.call("/havi/messages", body)
+                try await postMessage("/havi/messages", body, id: key)
             } else {
                 var body: Fields = ["content": input]
                 if !draft.reply.isEmpty {
@@ -804,12 +813,11 @@ final class ChatModel {
                 } else {
                     body["inputs"] = bookID.isEmpty ? [] : [["type": "file_version", "id": bookID]]
                 }
-                try record(key)
-                try await api.call("/assistant/conversations/" + room.id.escaped + "/messages", body, key: key)
+                try await postMessage("/assistant/conversations/" + room.id.escaped + "/messages", body, id: key)
             }
             // The append already returned the authoritative queue of this idle room.
             // Don't fetch bootstrap and the same queue again before the first token.
-            if idleCloud, run.isEmpty, !queue.paused.flag, let first = queue.messages.items.first, first.id == key {
+            if idleCloud, !needsQueueReview, run.isEmpty, !queue.paused.flag, let first = queue.messages.items.first, first.id == key {
                 readyInput = first
                 activeInput = submission
             }
@@ -817,10 +825,33 @@ final class ChatModel {
         }
     }
 
-    func record(_ id: String) throws {
-        draft.pending = id
-        if let account { try draft.write(Draft.location(account, room)) }
+    private func postMessage(_ path: String, _ body: Fields, id: String) async throws {
+        try record(id)
+        do {
+            try await api.call(path, body, key: room.channel == .workbook ? id : nil)
+        } catch let failure as Failure where (400..<500).contains(failure.status)
+            && ![408, 409, 429].contains(failure.status) && draft.pending == id {
+            // Only a rejection of this POST can unlock this message.
+            draft.pending = ""
+            save()
+            throw failure
+        }
     }
+
+    private func persistDraft(_ value: Draft) throws {
+        guard let account else { return }
+        do { try value.write(Draft.location(account, room)) } catch {
+            throw Failure("无法保存草稿，消息尚未发送。请检查本机存储后重试。")
+        }
+    }
+
+    private func record(_ id: String) throws {
+        var pending = draft
+        pending.pending = id
+        try persistDraft(pending)
+        draft = pending
+    }
+
     func accepted() {
         draft.pending = ""
         draft.text = ""
@@ -848,12 +879,26 @@ final class ChatModel {
         let id = run
         perform { [self] in
             if room.channel.agent {
-                if !selectedAgent { try await queueAction("pause") }
+                var pauseFailed = false
+                if !selectedAgent {
+                    do { try await queueAction("pause") } catch {
+                        pauseFailed = true
+                        needsQueueReview = true
+                    }
+                }
                 let body = ["conversation_id": room.id, "expected_run_id": id]
-                if let device = room.channel.device {
-                    _ = try await api.relay(device, "stop", body)
-                } else {
-                    try await api.call("/haivos/chat/cancel", body)
+                do {
+                    if let device = room.channel.device {
+                        _ = try await api.relay(device, "stop", body)
+                    } else {
+                        try await api.call("/haivos/chat/cancel", body)
+                    }
+                } catch {
+                    guard pauseFailed else { throw error }
+                    throw Failure("队列暂停和停止执行均未确认，请核对任务状态。\(error.localizedDescription)")
+                }
+                if pauseFailed {
+                    warning = "已发送停止请求，但未确认队列暂停。后续任务仍可能启动，请核对队列。"
                 }
             } else if room.channel == .havi {
                 try await api.call("/havi/chat-turns/" + id.escaped + "/stop", [:])
