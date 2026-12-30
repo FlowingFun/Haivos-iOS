@@ -141,6 +141,14 @@ import Foundation
         ])
         precondition(errorSnapshot.first?.execution?.failed == true && errorSnapshot.last?.text == "服务中断")
         precondition(execution.runningIDs.isEmpty)
+        let clock = Line.history(JSON(["message_id": "time", "display_type": "assistant",
+            "created_at": "2026-11-09T07:05:00Z", "data": ["content": "完成"]] as Fields))!
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(secondsFromGMT: 0)!
+        precondition(clock.messageTime(now: clock.created!, calendar: utc) == "07:05")
+        precondition(clock.messageTime(now: clock.created!.addingTimeInterval(86400), calendar: utc) == "11/09 07:05")
+        precondition(clock.messageTime(now: clock.created!.addingTimeInterval(86400 * 90), calendar: utc) == "2026/11/09 07:05")
+        precondition(Line(id: "undated", text: "无日期").messageTime() == nil)
         print("Shared execution states, overlapping tools, retry and elapsed labels passed")
         let grouped = ComputerRooms(projects: [JSON(["id": "p"])], rooms: [
             JSON(["id": "a", "project_id": "p"]), JSON(["id": "b", "project_id": "unknown"]),

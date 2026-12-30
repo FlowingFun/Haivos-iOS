@@ -63,6 +63,10 @@ final class NavigationTests: XCTestCase {
     func testExecutionSummary() {
         let app = launch("agent")
         let timing = find(app, "execution-summary")
+        _ = find(app, "copy-answer")
+        _ = find(app, "fork-answer")
+        XCTAssertFalse(app.buttons["分享回复"].exists)
+        XCTAssertFalse(app.buttons["更多操作"].exists)
         XCTAssertFalse(app.buttons["tool-summary"].exists)
         timing.tap()
         find(app, "tool-summary").tap()

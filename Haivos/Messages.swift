@@ -128,7 +128,6 @@ struct MessageRow: View {
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     private var stepFont: Font { .system(size: max(14, bodySize - 1) * scale) }
     @State private var expanded = false
-    @State private var fork = false
     @State private var output = ""
     @State private var reading = false
     @State private var nextOffset: Int?
@@ -218,8 +217,8 @@ struct MessageRow: View {
                 References(summary: line.sources)
                 if !line.report.missing { ReportLink(item: line.report) }
                 ForEach(line.files, id: \.file.id) { item in FileLink(file: item.file) }
-                if !streaming && !line.mine && !line.commentary && !line.text.isEmpty {
-                    replyActions
+                if !streaming && model.room.channel.agent && !line.commentary && !line.failed && !line.text.isEmpty {
+                    messageActions
                         .opacity(actionsVisible || reduced ? 1 : 0)
                         .onAppear {
                             let animate = !reduced && model.justCompleted(line.id)
@@ -259,14 +258,7 @@ struct MessageRow: View {
                             }
                         }
                     }
-                    ShareLink(item: line.text + output)
                 }
-                if canFork && !streaming && !line.mine && !line.commentary && !line.failed && model.room.channel == .cloud && line.tool.isEmpty && model.run.isEmpty {
-                    Button("从此处分支", systemImage: "arrow.triangle.branch") { fork = true }.disabled(
-                        !model.writable || model.sending)
-                }
-            }.confirmationDialog("保留当前会话，另建一条会话分支？", isPresented: $fork, titleVisibility: .visible) {
-                Button("新建分支") { model.fork(line.id) }
             }
             .appSheet(
                 isPresented: $selecting,
@@ -290,24 +282,35 @@ struct MessageRow: View {
         }
     }
 
-    private var replyActions: some View {
-        let value = line.text + output
-        return HStack(spacing: 0) {
-            CopyControl(value: value)
-            readAloud.labelStyle(.iconOnly).frame(width: 44, height: 44)
-            ShareLink(item: value) {
-                Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44)
-            }.accessibilityLabel("分享回复")
-            Menu {
-                Button(canInsert ? "选择文本并引用" : "选择文本", systemImage: "text.cursor") { selecting = true }
-                if canInsert && !line.failed && model.room.channel == .cloud && canFork && model.run.isEmpty {
-                    Button("从此处分支", systemImage: "arrow.triangle.branch") { fork = true }
+    // Haivos Desktop FinalAnswerActions and UserMessage (ad6f35e).
+    // The template paths are glyph183 and glyph210 from its codex-icons/assets.ts.
+    private var messageActions: some View {
+        HStack(spacing: 0) {
+            if line.mine { messageTime }
+            CopyControl(value: line.text + output, label: "复制", inline: true)
+                .accessibilityIdentifier(line.mine ? "copy-prompt" : "copy-answer")
+            if !line.mine && canFork && !line.id.isEmpty && model.room.channel == .cloud &&
+                !model.room.id.isEmpty && model.run.isEmpty {
+                Button { model.fork(line.id) } label: {
+                    Image("ConversationFork").resizable().scaledToFit().frame(width: 16, height: 16)
+                        .frame(width: 32, height: 44).contentShape(Rectangle())
                 }
-            } label: {
-                Image(systemName: "ellipsis").frame(width: 44, height: 44)
-            }.accessibilityLabel("更多操作")
-        }.font(.system(size: 16)).foregroundStyle(.secondary).buttonStyle(GlassPress(radius: 22))
-            .padding(.leading, -12).padding(.top, -6)
+                .buttonStyle(.plain).accessibilityLabel("从此处创建新会话")
+                .accessibilityIdentifier("fork-answer")
+                .disabled(!model.writable || model.sending)
+            }
+            if !line.mine { messageTime }
+        }
+        .foregroundStyle(Color.quiet)
+        .padding(line.mine ? .trailing : .leading, -8)
+        .padding(.vertical, -8)
+    }
+
+    @ViewBuilder private var messageTime: some View {
+        if let label = line.messageTime() {
+            Text(verbatim: label).font(.footnote.weight(.medium))
+                .foregroundStyle(.secondary).padding(.horizontal, 4)
+        }
     }
 
     func readContent() async {
@@ -584,6 +587,7 @@ struct ConversationDocument: View {
 struct CopyControl: View {
     let value: String
     var label = "复制回复"
+    var inline = false
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var copies = 0
     @State private var copied = false
@@ -594,17 +598,25 @@ struct CopyControl: View {
             copies += 1
             UIAccessibility.post(notification: .announcement, argument: "已复制")
         } label: {
-            Image(systemName: copied ? "checkmark" : "doc.on.doc")
-                .foregroundStyle(copied ? Color.positive : Color.subtext)
-                .contentTransition(reduced ? .identity : .symbolEffect(.replace))
-                .animation(reduced ? nil : .easeOut(duration: 0.16), value: copied)
-                .frame(width: 44, height: 44)
-        }.buttonStyle(IconPress()).accessibilityLabel(copied ? "已复制" : label)
+            Group {
+                if copied {
+                    Image(systemName: "checkmark").font(.system(size: 15, weight: .medium))
+                } else if inline {
+                    Image("ConversationCopy").resizable().scaledToFit().frame(width: 16, height: 16)
+                        .scaleEffect(x: -1, y: 1)
+                } else {
+                    Image(systemName: "doc.on.doc")
+                }
+            }
+            .foregroundStyle(inline ? Color.quiet : (copied ? Color.positive : Color.subtext))
+            .frame(width: inline ? 32 : 44, height: 44).contentShape(Rectangle())
+            .animation(reduced ? nil : .easeOut(duration: 0.15), value: copied)
+        }.buttonStyle(.plain).accessibilityLabel(copied ? "已复制" : label)
             .onDisappear { copied = false }
             .sensoryFeedback(.success, trigger: copies)
             .task(id: copies) {
                 guard copies > 0, copied else { return }
-                do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+                do { try await Task.sleep(for: .milliseconds(1200)) } catch { return }
                 copied = false
             }
     }

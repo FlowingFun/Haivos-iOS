@@ -69,6 +69,17 @@ struct Line: Identifiable {
             && photos.isEmpty && documents.isEmpty && files.isEmpty && reply.isEmpty
     }
 
+    func messageTime(now: Date = .now, calendar: Calendar = .current) -> String? {
+        guard let created else { return nil }
+        let date = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: created)
+        guard let year = date.year, let month = date.month, let day = date.day,
+              let hour = date.hour, let minute = date.minute else { return nil }
+        let time = String(format: "%02d:%02d", hour, minute)
+        if calendar.isDate(created, inSameDayAs: now) { return time }
+        let part = String(format: "%02d/%02d", month, day) + " " + time
+        return year == calendar.component(.year, from: now) ? part : "\(year)/" + part
+    }
+
     static func failedStep(_ data: JSON) -> Bool {
         ["error", "failed", "failure", "denied", "rejected", "cancelled", "canceled", "interrupted"]
             .contains(data.status.string.lowercased()) || data.is_error.flag || !data.error.string.isEmpty
@@ -106,6 +117,9 @@ struct Line: Identifiable {
         guard !item.message_id.string.isEmpty, item.state_action.string != "tombstone" else { return nil }
         var line = Line(id: item.message_id.string, text: data.content.string, mine: kind == "user")
         if kind == "error" { line.text = data.message.string.or(line.text) }
+        if kind == "user" || (kind == "assistant" && data.phase.string != "commentary") {
+            line.created = item.created_at.string.serverDate
+        }
         line.inputID = data.client_input_id.string.or(data.queued_input_id.string)
         line.sources = data.source_summary
         line.runID = data.run_id.string.or(item.run_id.string)

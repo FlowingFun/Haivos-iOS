@@ -210,6 +210,8 @@
             }
         }
 
+        private static let sampleTime = Date()
+
         static func sample(_ path: String) throws -> JSON {
             switch path {
             case "/haivos/conversations":
@@ -311,6 +313,9 @@
                         ],
                     ],
                 ]
+                let now = sampleTime
+                rows[0]["created_at"] = now.addingTimeInterval(-86).ISO8601Format()
+                rows[5]["created_at"] = now.ISO8601Format()
                 if ["agent", "agentDark", "agentOpen"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                     rows[2]["data"] = ["tool_name": "Read", "arguments": ["file_path": "项目周报.md"], "result": "完成"] as Fields
                     rows[3]["data"] = ["tool_name": "Read", "arguments": ["file_path": "测试清单.md"], "result": "完成"] as Fields
