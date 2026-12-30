@@ -87,7 +87,7 @@ struct GlassSearchField: View {
         .padding(.leading, 12).padding(.trailing, text.isEmpty ? 12 : 0).frame(minHeight: 44)
         .contentShape(Capsule()).onTapGesture { focused = true }
         .animation(reduced ? nil : .easeOut(duration: 0.15), value: text.isEmpty)
-        .glassPanel(22, focused: focused).padding(.horizontal, 20).padding(.vertical, 6)
+        .glassPanel(22, focused: focused, capsule: true).padding(.horizontal, 20).padding(.vertical, 6)
         .onAppear { if autofocus { focused = true } }
     }
 }

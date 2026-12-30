@@ -913,7 +913,6 @@ struct Composer: View {
     private var compact: Bool {
         if model.submission != nil { return true }
         if keepExpanded { return false }
-        if model.room.channel.device != nil && !model.room.id.isEmpty && heightClass != .compact { return false }
         return !typing.wrappedValue && model.draft.quotation == nil && !longDraft && model.files.isEmpty
             && model.sheet == nil
             && model.documents.isEmpty && model.selectedTools.isEmpty && model.draft.reply.isEmpty
@@ -1109,8 +1108,10 @@ struct Composer: View {
             inputLine
             if !compact { controls }
         }.padding(.horizontal, compact ? 1 : 6)
-            .padding(.top, compact ? 1 : 10).padding(.bottom, compact ? 1 : 5)
-            .glassPanel(compact ? 23 : 20, focused: typing.wrappedValue)
+            // Keep 44 pt controls inside a slimmer visual capsule.
+            .padding(.top, compact ? -1 : 10).padding(.bottom, compact ? -1 : 5)
+            .glassPanel(compact ? 21 : 20, focused: typing.wrappedValue, capsule: compact)
+            .frame(minHeight: 44)
             .buttonStyle(GlassPress(radius: 22))
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: compact)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: canSend)

@@ -76,6 +76,7 @@ private struct LensRim<Contour: InsettableShape>: View {
         shape.strokeBorder(border, lineWidth: width)
             .overlay { shape.inset(by: width).strokeBorder(light, lineWidth: width) }
             .opacity(subtle ? 0.68 : 1)
+            .animation(reduced ? nil : .easeInOut(duration: 0.18), value: hot)
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
@@ -89,13 +90,14 @@ private struct GlassPanel: ViewModifier {
     let clear: Bool
     let focused: Bool
     let dye: Color?
+    let capsule: Bool
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: radius, style: capsule ? .circular : .continuous)
         let opaque = solid || contrast == .increased
         return
             content
@@ -196,14 +198,14 @@ extension View {
 
     func glassPanel(
         _ radius: CGFloat = 22, interactive: Bool = false, tint: Color = .clear, pressed: Bool = false,
-        clear: Bool = false, focused: Bool = false, dye: Color? = nil
+        clear: Bool = false, focused: Bool = false, dye: Color? = nil, capsule: Bool = false
     )
         -> some View
     {
         modifier(
             GlassPanel(
                 radius: radius, interactive: interactive, tint: tint, pressed: pressed,
-                clear: clear, focused: focused, dye: dye))
+                clear: clear, focused: focused, dye: dye, capsule: capsule))
     }
 
     @ViewBuilder func glassButton(primary: Bool = false) -> some View {
@@ -328,10 +330,10 @@ struct FloatingGlass: ButtonStyle {
         if #available(iOS 26.0, *), !solid, contrast != .increased {
             if prominent {
                 label.glassEffect(.regular.tint(Palette.fill(accent)).interactive(!reduced), in: Capsule())
-                .overlay { LensRim(shape: Capsule(), pressed: configuration.isPressed, subtle: true) }
+                    .overlay { LensRim(shape: Capsule(), pressed: configuration.isPressed, subtle: true) }
             } else {
                 label.glassEffect(.regular.interactive(!reduced), in: Capsule())
-                .overlay { LensRim(shape: Capsule(), pressed: configuration.isPressed, subtle: true) }
+                    .overlay { LensRim(shape: Capsule(), pressed: configuration.isPressed, subtle: true) }
             }
         } else {
             label.glassPanel(100, pressed: configuration.isPressed, dye: prominent ? Palette.fill(accent) : nil)
@@ -374,7 +376,7 @@ struct ComposerAction: View {
     var body: some View {
         ZStack {
             Circle().fill(stopping ? Color.ink : (enabled ? Palette.fill(accent) : Color.ink.opacity(0.10)))
-                .frame(width: 36, height: 36).allowsHitTesting(false)
+                .frame(width: 32, height: 32).allowsHitTesting(false)
             switch action {
             case .stop(let model):
                 Button { model.stop() } label: {
