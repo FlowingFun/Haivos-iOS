@@ -1023,8 +1023,8 @@ struct Composer: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(height: compact ? 44 : nil)
                 .clipped()
-                .multilineTextAlignment(compact && (model.draft.text.isEmpty || model.submission != nil) ? .center : .leading)
-                .padding(.horizontal, compact ? 1 : 12).frame(minHeight: compact ? 44 : 32)
+                .multilineTextAlignment(.leading)
+                .padding(.horizontal, compact ? 3 : 12).frame(minHeight: compact ? 44 : 32)
                 .contentShape(Rectangle()).onTapGesture { if !locked { typing.wrappedValue = true } }
                 .disabled(locked)
             if compact {
@@ -1102,16 +1102,16 @@ struct Composer: View {
             if !model.draft.reply.isEmpty { Button("正在补充信息，点此取消") { model.draft.reply = "" }.disabled(locked) }
             inputLine
             if !compact { controls }
-        }.padding(.horizontal, compact ? 2 : 6)
-            .padding(.top, compact ? 1 : 10).padding(.bottom, compact ? 1 : 4)
-            .glassPanel(23, focused: typing.wrappedValue, capsule: compact)
+        }.padding(.horizontal, compact ? 0 : 6)
+            .padding(.top, compact ? 0 : 10).padding(.bottom, compact ? 0 : 4)
+            .glassPanel(compact ? 21 : 23, focused: typing.wrappedValue, capsule: compact, inset: compact ? 1 : 0)
             .buttonStyle(GlassPress(radius: 22))
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: compact)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: canSend)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.files.count)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.documents.count)
             .sensoryFeedback(.selection, trigger: model.submission?.id) { _, next in next != nil }
-            .frame(maxWidth: 760).padding(.horizontal, 16).padding(.vertical, 6)
+            .frame(maxWidth: 760).padding(.horizontal, compact ? 21 : 16).padding(.vertical, 6)
             .task(id: typing.wrappedValue && !options) {
                 // Fetch only when composing in the cloud. Opening the picker
                 // still refreshes the catalog and reports any network errors.

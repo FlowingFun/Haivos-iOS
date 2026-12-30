@@ -266,7 +266,7 @@ private struct WorkspaceTabStrip: View {
         let position = CGFloat(tabs.firstIndex(where: { $0.id == selected }) ?? 0) - (count - 1) / 2
         ZStack {
             selection
-                .frame(width: min(60, step - 4), height: 38)
+                .frame(width: min(60, step - 4), height: 37)
                 .offset(x: position * step * (direction == .rightToLeft ? -1 : 1))
                 .animation(reduced ? nil : .snappy(duration: 0.24), value: position)
                 .allowsHitTesting(false).accessibilityHidden(true)
@@ -296,11 +296,13 @@ private struct WorkspaceTabStrip: View {
         let control = Button { selected = tab.id } label: {
             WorkspaceGlyph(tab: tab, active: active)
                 .symbolVariant(active ? .fill : .none)
+                .contentTransition(reduced ? .identity : .opacity)
+                .animation(reduced ? nil : .easeOut(duration: 0.15), value: active)
                 .foregroundStyle(active ? Color.ink : Color.ink.opacity(contrast == .increased ? 0.76 : 0.56))
                 .frame(width: step, height: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(IconPress())
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityIdentifier("workspace-tab-\(tab.id)")

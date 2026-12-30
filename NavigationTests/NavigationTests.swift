@@ -53,6 +53,16 @@ final class NavigationTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(home.frame.height, 44)
     }
 
+    func testHomeStackSwipes() {
+        let app = launch("home")
+        let start = find(app, "recent-room-1").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.08, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -88)))
+        let middle = find(app, "recent-room-2").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0.08, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 88)))
+        _ = find(app, "recent-expand")
+        XCTAssertTrue(app.buttons["recent-room-2"].waitForNonExistence(timeout: 5))
+    }
+
     func testRecentStackOpensWithOneTap() {
         let app = launch("home")
         let expand = find(app, "recent-expand")

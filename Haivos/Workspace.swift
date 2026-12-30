@@ -404,45 +404,43 @@ private struct RecentStack: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .subheadline) private var textSize: CGFloat = 15
+    @GestureState private var pull: CGFloat = 0
     private var stacked: Bool { items.count > 1 && !expanded }
+    private var canFold: Bool { expanded && !typeSize.isAccessibilitySize }
     private let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
 
     var body: some View {
         VStack(spacing: 10) {
             ForEach(items.prefix(stacked ? 1 : items.count)) { item in
-                HStack(spacing: 0) {
-                    Button { open(item) } label: {
+                Button { open(item) } label: {
+                    HStack(spacing: 0) {
                         card(item)
-                    }
-                    .buttonStyle(RecentPress())
-                    .contextMenu { PinRoomButton(id: item.id) }
-                    .accessibilityIdentifier("recent-room-\(item.id)")
-                    .accessibilityHint("打开会话")
-                    if stacked {
-                        Button { setExpanded(true) } label: {
+                        if stacked {
                             Image(systemName: "chevron.up").font(.footnote.weight(.semibold))
                                 .foregroundStyle(Color.subtext)
-                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                                .frame(width: 44, height: 44).accessibilityHidden(true)
                         }
-                        .buttonStyle(IconPress())
+                    }
+                    .background { backing }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(RecentPress())
+                .contextMenu { PinRoomButton(id: item.id) }
+                .accessibilityIdentifier("recent-room-\(item.id)")
+                .accessibilityHint("打开会话")
+                .overlay(alignment: .trailing) {
+                    if stacked {
+                        Button { setExpanded(true) } label: {
+                            Color.clear.frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                         .accessibilityLabel("展开最近会话")
                         .accessibilityValue("\(items.count) 条")
                         .accessibilityIdentifier("recent-expand")
                     }
                 }
-                .background {
-                    ZStack {
-                        if stacked {
-                            if items.count > 2 { plate.scaleEffect(0.90, anchor: .bottom).offset(y: 14) }
-                            plate.scaleEffect(0.95, anchor: .bottom).offset(y: 7)
-                        }
-                        plate
-                    }
-                    .shadow(color: .black.opacity(scheme == .dark ? 0.14 : 0.04), radius: 6, y: 2)
-                    .allowsHitTesting(false)
-                }
                 .padding(.bottom, stacked ? (items.count > 2 ? 14 : 7) : 0)
-                .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                .transition(reduced ? .opacity : .opacity.combined(with: .offset(y: -16)))
             }
             if expanded && items.count > 1 {
                 Button { setExpanded(false) } label: {
@@ -452,13 +450,22 @@ private struct RecentStack: View {
                     .accessibilityIdentifier("recent-collapse")
             }
         }
+        .offset(y: reduced ? 0 : pull * 8)
+        .animation(reduced ? nil : .spring(response: 0.25, dampingFraction: 0.85), value: pull == 0)
         .simultaneousGesture(
-            DragGesture(minimumDistance: 12, coordinateSpace: .global).onEnded { value in
-                let delta = value.translation
-                guard items.count > 1, abs(delta.height) > max(32, abs(delta.width) * 1.5) else { return }
-                if stacked && delta.height < 0 { setExpanded(true) }
-                else if expanded && delta.height > 0 && !typeSize.isAccessibilitySize { setExpanded(false) }
-            }
+            DragGesture(minimumDistance: 12, coordinateSpace: .global)
+                .updating($pull) { value, state, _ in
+                    let d = value.translation
+                    guard !reduced, abs(d.height) > abs(d.width) * 1.5,
+                          (stacked && d.height < 0) || (canFold && d.height > 0) else { return }
+                    state = max(-1, min(1, d.height / 60))
+                }
+                .onEnded { value in
+                    let d = value.translation
+                    guard items.count > 1, abs(d.height) > max(32, abs(d.width) * 1.5) else { return }
+                    if stacked && d.height < 0 { setExpanded(true) }
+                    else if canFold && d.height > 0 { setExpanded(false) }
+                }
         )
         #if DEBUG
         .onAppear {
@@ -472,7 +479,22 @@ private struct RecentStack: View {
     }
 
     private func setExpanded(_ value: Bool) {
-        withAnimation(reduced ? nil : .spring(response: 0.34, dampingFraction: 0.92)) { expanded = value }
+        withAnimation(reduced ? .easeOut(duration: 0.15) : .spring(response: 0.55, dampingFraction: 0.75)) {
+            expanded = value
+        }
+    }
+
+    private var backing: some View {
+        let depth = 7 + max(0, -pull) * 3
+        return ZStack {
+            if stacked {
+                if items.count > 2 { plate.scaleEffect(0.90, anchor: .bottom).offset(y: depth * 2) }
+                plate.scaleEffect(0.95, anchor: .bottom).offset(y: depth)
+            }
+            plate
+        }
+        .shadow(color: .black.opacity(scheme == .dark ? 0.14 : 0.05), radius: 8, y: 2)
+        .allowsHitTesting(false)
     }
 
     private var plate: some View {
@@ -487,7 +509,7 @@ private struct RecentStack: View {
         return HStack(spacing: 11) {
             Image(systemName: name.isEmpty ? "bubble.left" : Shortcut.projects.symbol).symbolVariant(.none)
                 .symbolRenderingMode(.hierarchical).font(.system(size: 18, weight: .medium))
-                .foregroundStyle(tint).frame(width: 36, height: 36)
+                .foregroundStyle(tint).frame(width: 44, height: 44)
                 .background(tint.opacity(0.08), in: Circle()).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title.string.or("新会话")).fontWeight(.medium)
@@ -512,7 +534,7 @@ private struct RecentStack: View {
                     .foregroundStyle(.secondary).accessibilityHidden(true).padding(.trailing, 16)
             }
         }
-        .padding(.leading, 14).padding(.vertical, 12)
+        .padding(.leading, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -525,7 +547,7 @@ private struct RecentPress: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduced ? 0.95 : 1)
             .opacity(configuration.isPressed && reduced ? 0.72 : 1)
-            .animation(reduced ? nil : .snappy(duration: configuration.isPressed ? 0.1 : 0.23),
+            .animation(reduced ? nil : .spring(response: 0.25, dampingFraction: 0.85),
                        value: configuration.isPressed)
     }
 }

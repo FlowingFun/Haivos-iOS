@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 device=$1
+shift
 xcrun simctl ui "$device" appearance light
 xcrun simctl terminate "$device" app.haivos.ios || true
 result=$(mktemp -d "$PWD/build/NavigationChecks.XXXXXX")
@@ -9,7 +10,7 @@ status=0
 xcodebuild -project Haivos.xcodeproj -scheme NavigationChecks -configuration Debug \
     -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/DerivedData \
     -parallel-testing-enabled NO -resultBundlePath "$result/tests.xcresult" \
-    COMPILER_INDEX_STORE_ENABLE=NO test || status=$?
+    COMPILER_INDEX_STORE_ENABLE=NO "$@" test || status=$?
 # Keep the menu captures and diagnostics even if a later assertion failed.
 if [[ -d "$result/tests.xcresult" ]]; then
     xcrun xcresulttool export attachments --path "$result/tests.xcresult" --output-path "$result/attachments"

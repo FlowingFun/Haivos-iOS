@@ -66,8 +66,8 @@ private struct LensRim<Contour: InsettableShape>: View {
         let hot = pressed || focused
         let glint = Color.white.opacity(dark ? (hot ? 0.68 : 0.45) : 0.95)
         let border = LinearGradient(
-            colors: [edge.opacity(dark ? 0.36 : 0.23), edge.opacity(dark ? 0.14 : 0.10),
-                     edge.opacity(dark ? 0.29 : 0.21)],
+            colors: [edge.opacity(dark ? 0.32 : 0.21), edge.opacity(dark ? 0.11 : 0.07),
+                     edge.opacity(dark ? 0.25 : 0.19)],
             startPoint: .topLeading, endPoint: .bottomTrailing)
         let light = LinearGradient(
             colors: [glint, .clear, glint.opacity(0.72)],
@@ -91,6 +91,7 @@ private struct GlassPanel: ViewModifier {
     let focused: Bool
     let dye: Color?
     let capsule: Bool
+    let inset: CGFloat
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
@@ -104,6 +105,8 @@ private struct GlassPanel: ViewModifier {
             .background {
                 if opaque {
                     shape.fill(dye ?? Color.sheetSurface)
+                        .overlay { shape.strokeBorder(Color.ink.opacity(0.38), lineWidth: 1) }
+                        .padding(.vertical, inset)
                 } else {
                     // Bound the system shadow to the lens. Nearby tiles in horizontal
                     // scroll views otherwise form a rectangular band around the row.
@@ -119,11 +122,7 @@ private struct GlassPanel: ViewModifier {
                             color: Color.black.opacity(
                                 scheme == .dark ? 0.22 : focused ? 0.095 : 0.06),
                             radius: pressed ? 2 : focused ? 8 : 5, y: pressed ? 1 : 2)
-                }
-            }
-            .overlay {
-                if opaque {
-                    shape.strokeBorder(Color.ink.opacity(0.38), lineWidth: 1).allowsHitTesting(false)
+                        .padding(.vertical, inset)
                 }
             }
     }
@@ -198,14 +197,14 @@ extension View {
 
     func glassPanel(
         _ radius: CGFloat = 22, interactive: Bool = false, tint: Color = .clear, pressed: Bool = false,
-        clear: Bool = false, focused: Bool = false, dye: Color? = nil, capsule: Bool = false
+        clear: Bool = false, focused: Bool = false, dye: Color? = nil, capsule: Bool = false, inset: CGFloat = 0
     )
         -> some View
     {
         modifier(
             GlassPanel(
                 radius: radius, interactive: interactive, tint: tint, pressed: pressed,
-                clear: clear, focused: focused, dye: dye, capsule: capsule))
+                clear: clear, focused: focused, dye: dye, capsule: capsule, inset: inset))
     }
 
     @ViewBuilder func glassButton(primary: Bool = false) -> some View {
