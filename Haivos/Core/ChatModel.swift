@@ -128,6 +128,24 @@ final class ChatModel {
     }
     var sheet: (String, Data)? { didSet { bookID = "" } }
     var models = [JSON]()
+    private var defaultModelID = ""
+    // The label may describe the server default. Leave the outgoing model
+    // unset until the user explicitly selects one.
+    var currentModel: JSON? {
+        let id = draft.model.or(defaultModelID)
+        return id.isEmpty ? nil : models.first { $0.id == id }
+    }
+    var modelTitle: String {
+        let id = draft.model.or(defaultModelID).or("默认模型")
+        return currentModel?.display.string.or(id) ?? id
+    }
+    var effortTitle: String {
+        let model = currentModel
+        let effort = draft.effort.or(model?.default_reasoning_effort.string ?? "")
+        guard !effort.isEmpty else { return "" }
+        return model?.supported_reasoning_efforts.items.first { $0.effort.string == effort }?.name.string.or(effort)
+            ?? effort
+    }
     var before = ""
     var writable = false
     private var historyWindow = 0
@@ -620,13 +638,16 @@ final class ChatModel {
     }
 
     func catalog() async throws {
+        guard let api else { return }
         let value: JSON
         if let device = room.channel.device {
             value = try await api.relay(device, "models")
         } else {
             value = try await api.call(room.channel == .havi ? "/havi/models" : "/haivos/models")
         }
+        try Task.checkCancellation()
         models = try value.models.rows()
+        defaultModelID = value.default_model.string.or(models.first { $0.is_default.flag }?.id ?? "")
     }
 
     func perform(_ action: @escaping () async throws -> Void) {

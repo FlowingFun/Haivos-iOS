@@ -4,10 +4,10 @@ import XCTest
 // keyboard focus use the same SwiftUI hierarchy as an ordinary launch.
 @MainActor
 final class NavigationTests: XCTestCase {
-    private func launch() -> XCUIApplication {
+    private func launch(_ page: String = "tools") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["GALLERY"] = "tools"
+        app.launchEnvironment["GALLERY"] = page
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-appearance", "0"]
         app.launch()
         return app
@@ -51,6 +51,44 @@ final class NavigationTests: XCTestCase {
         capture("navHome")
         XCTAssertGreaterThanOrEqual(home.frame.minY - input.frame.maxY, 8)
         XCTAssertGreaterThanOrEqual(home.frame.height, 44)
+    }
+
+    func testRecentStackOpensWithOneTap() {
+        let app = launch("home")
+        let expand = find(app, "recent-expand")
+        XCTAssertGreaterThanOrEqual(expand.frame.width, 44)
+        XCTAssertFalse(app.buttons["recent-room-2"].exists)
+        expand.tap()
+        _ = find(app, "recent-room-2")
+        capture("navRecentExpanded")
+        find(app, "recent-collapse").tap()
+        _ = find(app, "recent-expand")
+        find(app, "recent-room-1").tap()
+        _ = find(app, "新会话")
+        capture("navRecentThread")
+    }
+
+    func testUnpinSelectedTab() {
+        let app = launch("pinnedComputer")
+        let pinned = find(app, "workspace-tab-7")
+        XCTAssertTrue(pinned.isSelected)
+        pinned.press(forDuration: 1.2)
+        choose(find(app, "从底部导航移除"), in: app)
+        XCTAssertTrue(pinned.waitForNonExistence(timeout: 10))
+        _ = find(app, "tool-7")
+        XCTAssertTrue(find(app, "workspace-tab-2").isSelected)
+        capture("navTabUnpinned")
+    }
+
+    func testHomeModelControl() {
+        let app = launch("home")
+        find(app, "composer-input").tap()
+        let model = find(app, "composer-model")
+        XCTAssertGreaterThanOrEqual(model.frame.height, 44)
+        XCTAssertTrue(app.buttons["workspace-tab-0"].waitForNonExistence(timeout: 5))
+        model.tap()
+        _ = find(app, "使用默认模型")
+        capture("navModelPicker")
     }
 
     func testLongPressAndRemove() {

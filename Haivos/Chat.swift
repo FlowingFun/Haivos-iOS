@@ -951,36 +951,30 @@ struct Composer: View {
         }
     }
 
-    private var modelTitle: String {
-        model.models.first { $0.id == model.draft.model }?.display.string.or(model.draft.model)
-            ?? model.draft.model.or("默认模型")
-    }
-
-    private var effortTitle: String {
-        let options = model.models.first { $0.id == model.draft.model }?.supported_reasoning_efforts.items ?? []
-        return options.first { $0.effort.string == model.draft.effort }?.name.string.or(model.draft.effort)
-            ?? model.draft.effort
-    }
-
     @ViewBuilder private var settings: some View {
         if model.room.channel != .workbook {
+            let title = model.modelTitle
+            let effort = model.effortTitle
             Button {
                 options = true
             } label: {
                 ViewThatFits(in: .horizontal) {
-                    if !model.draft.effort.isEmpty {
-                        HStack(spacing: 6) {
-                            Text(modelTitle).font(.subheadline.weight(.semibold))
-                            Text(effortTitle).font(.caption).foregroundStyle(Color.quiet)
+                    if !effort.isEmpty {
+                        HStack(spacing: 5) {
+                            Text(verbatim: title).font(.callout.weight(.medium))
+                            Text(verbatim: effort).font(.callout).foregroundStyle(Color.quiet)
                         }.fixedSize(horizontal: true, vertical: false)
                     }
-                    Text(modelTitle).font(.subheadline.weight(.semibold))
+                    Text(verbatim: title).font(.callout.weight(.medium))
                         .lineLimit(1).truncationMode(.middle)
                 }.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-            }.accessibilityLabel("选择模型，" + modelTitle)
-                .accessibilityValue(model.draft.effort.isEmpty ? "" : effortTitle).disabled(locked)
+            }.accessibilityLabel("选择模型，" + title)
+                .accessibilityValue(effort)
+                .accessibilityIdentifier("composer-model")
+                .disabled(locked)
         }
     }
+
     private var canSend: Bool {
         submissionAllowed && !locked && model.writable && (model.room.channel.agent || model.run.isEmpty)
             && (model.draft.hasText || !model.files.isEmpty
@@ -1021,6 +1015,7 @@ struct Composer: View {
         HStack(spacing: 0) {
             if compact { attachments }
             TextField("消息", text: model.submission == nil ? $model.draft.text : .constant(""), prompt: Text(prompt).foregroundColor(.quiet), axis: .vertical)
+                .font(.body)
                 .foregroundStyle(Color.ink)
                 .lineLimit(1...inputLines)
                 .accessibilityIdentifier("composer-input")
@@ -1107,11 +1102,9 @@ struct Composer: View {
             if !model.draft.reply.isEmpty { Button("正在补充信息，点此取消") { model.draft.reply = "" }.disabled(locked) }
             inputLine
             if !compact { controls }
-        }.padding(.horizontal, compact ? 1 : 6)
-            // Keep 44 pt controls inside a slimmer visual capsule.
-            .padding(.top, compact ? -1 : 10).padding(.bottom, compact ? -1 : 5)
-            .glassPanel(compact ? 21 : 20, focused: typing.wrappedValue, capsule: compact)
-            .frame(minHeight: 44)
+        }.padding(.horizontal, compact ? 2 : 6)
+            .padding(.top, compact ? 1 : 10).padding(.bottom, compact ? 1 : 4)
+            .glassPanel(23, focused: typing.wrappedValue, capsule: compact)
             .buttonStyle(GlassPress(radius: 22))
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: compact)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: canSend)
@@ -1119,6 +1112,12 @@ struct Composer: View {
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.documents.count)
             .sensoryFeedback(.selection, trigger: model.submission?.id) { _, next in next != nil }
             .frame(maxWidth: 760).padding(.horizontal, 16).padding(.vertical, 6)
+            .task(id: typing.wrappedValue && !options) {
+                // Fetch only when composing in the cloud. Opening the picker
+                // still refreshes the catalog and reports any network errors.
+                guard typing.wrappedValue, !options, model.room.channel == .cloud, model.models.isEmpty else { return }
+                try? await model.catalog()
+            }
             .appSheet(isPresented: $approval) { ApprovalPicker(model: model) }
             #if DEBUG
                 .task {
@@ -1235,6 +1234,17 @@ struct ModelOptions: View {
         return NavigationStack {
             GlassForm {
                 if !error.isEmpty { Notice(error) }
+                if filter.term.isEmpty, let current = model.currentModel,
+                    !current.supported_reasoning_efforts.items.isEmpty {
+                    Section {
+                        Picker("推理强度", selection: $model.draft.effort) {
+                            Text("默认").tag("")
+                            ForEach(current.supported_reasoning_efforts.items, id: \.effort.string) { option in
+                                Text(option.name.string.or(option.effort.string)).tag(option.effort.string)
+                            }
+                        }
+                    }
+                }
                 Section {
                     if showDefault {
                         modelRow("", title: "使用默认模型")
@@ -1261,16 +1271,6 @@ struct ModelOptions: View {
                                 LabeledContent("本次使用的扩展", value: String(model.selectedTools.count))
                             }
                             Toggle("快速模式", isOn: $model.fastMode)
-                        }
-                        if model.room.channel != .workbook {
-                            let efforts =
-                                model.models.first { $0.id == model.draft.model }?.supported_reasoning_efforts.items ?? []
-                            if !efforts.isEmpty {
-                                Picker("推理强度", selection: $model.draft.effort) {
-                                    Text("默认").tag("")
-                                    ForEach(efforts, id: \.effort.string) { Text($0.name.string).tag($0.effort.string) }
-                                }
-                            }
                         }
                     }
                 }

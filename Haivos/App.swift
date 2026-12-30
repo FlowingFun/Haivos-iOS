@@ -250,6 +250,7 @@ struct HideWorkspaceTabs: PreferenceKey {
 }
 
 private struct WorkspaceTabStrip: View {
+    @Environment(Session.self) private var session
     @Binding var selected: Int
     let tabs: [WorkspaceTab]
     let width: CGFloat
@@ -265,7 +266,7 @@ private struct WorkspaceTabStrip: View {
         let position = CGFloat(tabs.firstIndex(where: { $0.id == selected }) ?? 0) - (count - 1) / 2
         ZStack {
             selection
-                .frame(width: min(60, step - 4), height: 37)
+                .frame(width: min(60, step - 4), height: 38)
                 .offset(x: position * step * (direction == .rightToLeft ? -1 : 1))
                 .animation(reduced ? nil : .snappy(duration: 0.24), value: position)
                 .allowsHitTesting(false).accessibilityHidden(true)
@@ -280,20 +281,20 @@ private struct WorkspaceTabStrip: View {
     }
 
     @ViewBuilder private var selection: some View {
-        let shade = Color.ink.opacity(scheme == .dark ? 0.12 : 0.075)
+        let shade = Color.ink.opacity(scheme == .dark ? 0.14 : 0.085)
         if solid || contrast == .increased {
             Capsule().fill(Color.inset)
         } else if #available(iOS 26.0, *) {
-            Color.clear.glassEffect(.regular.tint(shade), in: Capsule())
+            Color.clear.glassEffect(.regular.tint(shade), in: Capsule()).clipShape(Capsule())
         } else {
             Capsule().fill(.thinMaterial).overlay { Capsule().fill(shade) }
         }
     }
 
-    private func button(for tab: WorkspaceTab, step: CGFloat) -> some View {
+    @ViewBuilder private func button(for tab: WorkspaceTab, step: CGFloat) -> some View {
         let active = selected == tab.id
-        return Button { selected = tab.id } label: {
-            WorkspaceGlyph(tab: tab)
+        let control = Button { selected = tab.id } label: {
+            WorkspaceGlyph(tab: tab, active: active)
                 .symbolVariant(active ? .fill : .none)
                 .foregroundStyle(active ? Color.ink : Color.ink.opacity(contrast == .increased ? 0.76 : 0.56))
                 .frame(width: step, height: 44)
@@ -303,17 +304,34 @@ private struct WorkspaceTabStrip: View {
         .accessibilityLabel(tab.title)
         .accessibilityAddTraits(active ? .isSelected : [])
         .accessibilityIdentifier("workspace-tab-\(tab.id)")
+
+        if case .tool(let item) = tab {
+            control
+                .contextMenu {
+                    Button("从底部导航移除", systemImage: "pin.slash") { unpin(item) }
+                }
+                .accessibilityAction(named: "从底部导航移除") { unpin(item) }
+        } else {
+            control
+        }
+    }
+
+    private func unpin(_ item: Shortcut) {
+        guard session.shortcuts.items.contains(item) else { return }
+        if selected == item.tabID { selected = WorkspaceTab.more.id }
+        session.shortcuts.toggle(item)
     }
 }
 
 struct WorkspaceGlyph: View {
     let tab: WorkspaceTab
     var sidebar = false
+    var active = false
 
     var body: some View {
         switch tab {
         case .home:
-            Image("HomeMark").renderingMode(.template).resizable().scaledToFit()
+            Image(active ? "HomeMarkFilled" : "HomeMark").renderingMode(.template).resizable().scaledToFit()
                 .frame(width: sidebar ? 24 : 20, height: sidebar ? 24 : 20)
         case .havi:
             Image("HaviMark").renderingMode(.original).resizable().scaledToFit()

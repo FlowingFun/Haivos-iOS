@@ -24,7 +24,7 @@ struct MainTabs: View {
     @State private var projects = [JSON]()
     @State private var error = ""
     @State private var loading = true
-    @ScaledMetric(relativeTo: .body) private var greetingSize: CGFloat = 20
+    @ScaledMetric(relativeTo: .body) private var greetingSize: CGFloat = 18
     @Environment(\.dynamicTypeSize) private var typeSize
     private enum Place: Hashable { case search, preferences }
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -186,16 +186,17 @@ struct MainTabs: View {
 
     private var welcome: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 5) {
-                Text(greeting)
-                Text("今天想做点什么？").foregroundStyle(.secondary)
+            VStack(spacing: 4) {
+                Text(greeting).fontWeight(.medium)
+                Text("今天想做点什么？").foregroundStyle(Color.quiet)
             }.font(.system(size: greetingSize)).multilineTextAlignment(.center)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             if !index.latest.isEmpty {
+                Divider().padding(.horizontal, 8).padding(.vertical, 24).accessibilityHidden(true)
                 RecentStack(items: index.latest, project: projectName) { item in
                     target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
-                }.padding(.top, 32)
+                }
             }
         }.foregroundStyle(.primary)
     }
@@ -206,7 +207,7 @@ struct MainTabs: View {
                 .accessibilityLabel("打开侧栏")
             Spacer()
             Button { visit(.preferences) } label: {
-                AccountAvatar(size: 28).frame(width: 44, height: 44).contentShape(Circle())
+                AccountAvatar(size: 26).frame(width: 44, height: 44).contentShape(Circle())
             }.accessibilityLabel("设置")
         }.buttonStyle(FloatingGlass()).padding(.horizontal, 16).padding(.vertical, 6)
     }
@@ -404,19 +405,43 @@ private struct RecentStack: View {
     @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .subheadline) private var textSize: CGFloat = 15
     private var stacked: Bool { items.count > 1 && !expanded }
-    private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+    private let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
 
     var body: some View {
         VStack(spacing: 10) {
             ForEach(items.prefix(stacked ? 1 : items.count)) { item in
-                Button {
-                    if stacked { setExpanded(true) } else { open(item) }
-                } label: {
-                    card(item)
+                HStack(spacing: 0) {
+                    Button { open(item) } label: {
+                        card(item)
+                    }
+                    .buttonStyle(RecentPress())
+                    .contextMenu { PinRoomButton(id: item.id) }
+                    .accessibilityIdentifier("recent-room-\(item.id)")
+                    .accessibilityHint("打开会话")
+                    if stacked {
+                        Button { setExpanded(true) } label: {
+                            Image(systemName: "chevron.up").font(.footnote.weight(.semibold))
+                                .foregroundStyle(Color.subtext)
+                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(IconPress())
+                        .accessibilityLabel("展开最近会话")
+                        .accessibilityValue("\(items.count) 条")
+                        .accessibilityIdentifier("recent-expand")
+                    }
                 }
-                .buttonStyle(RecentPress())
-                .contextMenu { PinRoomButton(id: item.id) }
-                .accessibilityHint(stacked ? "展开最近会话" : "打开会话")
+                .background {
+                    ZStack {
+                        if stacked {
+                            if items.count > 2 { plate.scaleEffect(0.90, anchor: .bottom).offset(y: 14) }
+                            plate.scaleEffect(0.95, anchor: .bottom).offset(y: 7)
+                        }
+                        plate
+                    }
+                    .shadow(color: .black.opacity(scheme == .dark ? 0.14 : 0.04), radius: 6, y: 2)
+                    .allowsHitTesting(false)
+                }
+                .padding(.bottom, stacked ? (items.count > 2 ? 14 : 7) : 0)
                 .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
             }
             if expanded && items.count > 1 {
@@ -424,6 +449,7 @@ private struct RecentStack: View {
                     Image(systemName: "chevron.down").font(.callout.weight(.medium))
                         .foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Circle())
                 }.buttonStyle(IconPress()).accessibilityLabel("收起最近会话")
+                    .accessibilityIdentifier("recent-collapse")
             }
         }
         .simultaneousGesture(
@@ -458,11 +484,11 @@ private struct RecentStack: View {
         let name = project(item)
         let tint = name.isEmpty ? Color.slate : Color.adaptive(0x2479c9, 0x69bbff)
         let running = item.run_active.flag
-        return HStack(spacing: 12) {
+        return HStack(spacing: 11) {
             Image(systemName: name.isEmpty ? "bubble.left" : Shortcut.projects.symbol).symbolVariant(.none)
-                .symbolRenderingMode(.hierarchical).font(.system(size: 21, weight: .medium))
-                .foregroundStyle(tint).frame(width: 44, height: 44)
-                .background(tint.opacity(0.10), in: Circle()).accessibilityHidden(true)
+                .symbolRenderingMode(.hierarchical).font(.system(size: 18, weight: .medium))
+                .foregroundStyle(tint).frame(width: 36, height: 36)
+                .background(tint.opacity(0.08), in: Circle()).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title.string.or("新会话")).fontWeight(.medium)
                     .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
@@ -478,23 +504,17 @@ private struct RecentStack: View {
                             Text("执行中").lineLimit(1)
                         }.layoutPriority(1)
                     }
-                }.foregroundStyle(.secondary)
+                }.font(.footnote).foregroundStyle(Color.quiet)
             }.font(.system(size: textSize)).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
-            Image(systemName: stacked ? "chevron.up" : "chevron.forward")
-                .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-                .accessibilityHidden(true).padding(.trailing, 6)
+            if !stacked {
+                Image(systemName: "chevron.forward").font(.footnote.weight(.medium))
+                    .foregroundStyle(.secondary).accessibilityHidden(true).padding(.trailing, 16)
+            }
         }
-        .padding(12).contentShape(shape)
-        .background {
-            ZStack {
-                if stacked {
-                    plate.scaleEffect(0.96, anchor: .bottom).offset(y: 13)
-                }
-                plate
-            }.shadow(color: .black.opacity(scheme == .dark ? 0.14 : 0.05), radius: 8, y: 3)
-        }
-        .padding(.bottom, stacked ? 13 : 0)
+        .padding(.leading, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+        .contentShape(Rectangle())
     }
 }
 

@@ -555,12 +555,40 @@ import Foundation
         print("Disjoint history, queue outages, explicit resume and Havi receipt ownership passed")
     }
 
+    @MainActor private static func testComposerCatalog(_ origin: URL) async throws {
+        var api = Service(origin)
+        var advertised = false
+        api.sample = { path in
+            precondition(path == "/haivos/models")
+            let item: Fields = [
+                "id": "m", "display": "标准助手", "default_reasoning_effort": "normal",
+                "supported_reasoning_efforts": [["name": "标准", "effort": "normal"], ["name": "深入", "effort": "high"]]
+            ]
+            return JSON(["default_model": advertised ? "m" : "", "models": [item]] as Fields)
+        }
+        let chat = ChatModel(room: Room(channel: .cloud), initial: "")
+        chat.configure(api, account: nil)
+        try await chat.catalog()
+        precondition(chat.modelTitle == "默认模型" && chat.effortTitle.isEmpty)
+        advertised = true
+        try await chat.catalog()
+        precondition(chat.modelTitle == "标准助手" && chat.effortTitle == "标准")
+        precondition(chat.draft.model.isEmpty && chat.draft.effort.isEmpty)
+        chat.draft.effort = "high"
+        precondition(chat.effortTitle == "深入")
+        chat.draft.model = "custom"
+        chat.draft.effort = ""
+        precondition(chat.modelTitle == "custom" && chat.effortTitle.isEmpty)
+        print("Composer default labels and explicit overrides passed")
+    }
+
     @MainActor static func main() async throws {
         testPageDetails()
         testRefreshedContent()
         let origin = try Account.address("example.invalid")
         try await testDraftFailures(origin)
         try await testStopAndHistory(origin)
+        try await testComposerCatalog(origin)
         func settings(_ query: String) -> [SettingsEntry] {
             SettingsEntry.results(for: query, name: "小林")
         }

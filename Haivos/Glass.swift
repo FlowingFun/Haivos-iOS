@@ -375,7 +375,7 @@ struct ComposerAction: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(stopping ? Color.ink : (enabled ? Palette.fill(accent) : Color.ink.opacity(0.10)))
+            Circle().fill(stopping ? Color.ink : (enabled ? Palette.fill(accent) : Color.clear))
                 .frame(width: 32, height: 32).allowsHitTesting(false)
             switch action {
             case .stop(let model):
@@ -386,7 +386,8 @@ struct ComposerAction: View {
                     .transition(reduced ? .identity : .opacity)
             case .send(let send):
                 Button(action: send) {
-                    Image(systemName: "arrow.up").font(.system(size: 18, weight: .bold))
+                    Image(systemName: enabled ? "arrow.up" : "arrow.up.circle")
+                        .font(.system(size: enabled ? 18 : 24, weight: enabled ? .bold : .regular))
                         .foregroundStyle(enabled ? Palette.foreground(accent) : Color.quiet)
                 }.accessibilityLabel("发送").keyboardShortcut(.return, modifiers: .command)
                     .transition(reduced ? .identity : .opacity)

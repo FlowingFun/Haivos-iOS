@@ -227,11 +227,13 @@
                 ]])
             case "/haivos/models":
                 return JSON([
+                    "default_model": "a",
                     "models": [
-                        ["id": "a", "display": "通用助手", "provider": "云端"],
+                        ["id": "a", "display": "通用助手", "provider": "云端", "default_reasoning_effort": "medium",
+                         "supported_reasoning_efforts": [["effort": "medium", "name": "标准"], ["effort": "high", "name": "深入"]]] as Fields,
                         ["id": "b", "display": "代码助手", "provider": "云端"],
                     ]
-                ])
+                ] as Fields)
             case "/remote/devices":
                 let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
                 if ["computerNoHost", "computerPair"].contains(scene) { return JSON([Fields]()) }
