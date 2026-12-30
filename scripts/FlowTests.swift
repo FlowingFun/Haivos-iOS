@@ -611,11 +611,66 @@ import Foundation
         print("Question draft and queue passed")
     }
 
+    @MainActor private static func testResponses(_ origin: URL) async {
+        for channel: Channel in [.cloud, .computer("mac"), .havi] {
+            let model = ChatModel(room: Room(channel: channel, id: "testroom"), initial: "")
+            var api = Service(origin)
+            var writes = 0
+            api.sampleWrite = { path, body in
+                writes += 1
+                let value = JSON(body)
+                switch channel {
+                case .cloud:
+                    precondition(value.conversation_id.string == "testroom" && value.expected_run_id.string == "new")
+                    precondition(path == "/haivos/chat/ask-user" && value.call_id.string == "a")
+                case .computer:
+                    precondition(path == "/remote/devices/mac/commands")
+                    precondition(value.operation.string == "answer" && value.payload.call_id.string == "a")
+                case .havi:
+                    precondition(path == "/havi/attention/a/answer" && value.expected_version.number == 2)
+                default: preconditionFailure()
+                }
+                if writes == 1 { throw Failure("模拟网络中断") }
+                return JSON(["request_id": value.request_id.string, "state": "completed", "result": ["ok": true]] as Fields)
+            }
+            api.sample = { _ in preconditionFailure() }
+            model.configure(api, account: nil)
+            model.run = "new"
+            func request(_ call: String, old: Bool = false) -> JSON {
+                if channel == .havi { return JSON(["id": call, "version": old ? 1 : 2] as Fields) }
+                return JSON(["run_id": old ? "old" : "new", "data": ["call_id": call]] as Fields)
+            }
+            let pending = [request("a"), request("b")]
+            if channel == .havi { model.requests = pending }
+            else {
+                model.live = LiveRun(conversation: "testroom", run: "new")
+                model.live?.requests = pending
+            }
+            let answer: Fields = ["answers": ["选择": "A"], "cancelled": false]
+            model.respond(request("a", old: true), answer)
+            precondition(!model.sending)
+            for i in 1...2 {
+                model.respond(pending[0], answer)
+                model.respond(pending[0], answer)
+                while model.sending { await Task.yield() }
+                precondition(writes == i)
+                precondition(model.warning.isEmpty == (i == 2))
+                let actual = model.live?.requests ?? model.requests
+                let expected = i == 1 ? pending : [pending[1]]
+                precondition(actual.map(\.decisionID) == expected.map(\.decisionID))
+            }
+            model.respond(pending[0], answer)
+            precondition(!model.sending)
+            print(channel, "stale, duplicate, retry and request isolation passed")
+        }
+    }
+
     @MainActor static func main() async throws {
         testQuestions()
         testPageDetails()
         testRefreshedContent()
         let origin = try Account.address("example.invalid")
+        await testResponses(origin)
         try await testDraftFailures(origin)
         try await testStopAndHistory(origin)
         try await testComposerCatalog(origin)

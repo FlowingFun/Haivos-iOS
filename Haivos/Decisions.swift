@@ -45,7 +45,6 @@ struct DecisionInbox: View {
                         submit(request, result)
                     }
                     .id(current)
-                    .presentationDetents([.fraction(0.66), .large])
                     .presentationDragIndicator(.visible)
                     .interactiveDismissDisabled(busy)
                 }
@@ -67,6 +66,9 @@ private struct DecisionSheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showPage = false
     @State private var skip = false
+    @State private var questionHeight: CGFloat = 294
+    @ScaledMetric(relativeTo: .body) private var controlsHeight: CGFloat = 142
+    @Environment(\.accessibilityReduceTransparency) private var solid
     @FocusState private var writing: Bool
     @AppStorage("accent") private var accent = "默认"
 
@@ -96,6 +98,7 @@ private struct DecisionSheet: View {
             ScrollView {
                 if asking {
                     question(prompts[draft.page]).padding(.horizontal, 20).padding(.vertical, 12)
+                        .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { questionHeight = $0 }
                 } else {
                     confirmation.padding(20)
                 }
@@ -106,6 +109,8 @@ private struct DecisionSheet: View {
             if asking { footer(prompts) }
         }
         .disabled(busy)
+        .presentationBackground(Color.sheetSurface.opacity(solid ? 1 : 0.9))
+        .presentationDetents(detents(asking: asking))
         .confirmationDialog("跳过本次询问？", isPresented: $skip, titleVisibility: .visible) {
             Button("跳过本次询问", role: .destructive) { submit(["answers": Fields(), "cancelled": true]) }
         } message: { Text("本次询问中已填写的答案将被丢弃。") }
@@ -114,6 +119,14 @@ private struct DecisionSheet: View {
             if ProcessInfo.processInfo.environment["GALLERY"]?.hasPrefix("questions") == true { Gallery.settled = true }
         }
         #endif
+    }
+
+    private func detents(asking: Bool) -> Set<PresentationDetent> {
+        if typeSize.isAccessibilitySize { return [.large] }
+        guard asking else { return [.medium, .large] }
+        // Measure the scroll content, independent of the available sheet height.
+        // Keep a large detent for long answers, keyboard editing and small phones.
+        return [.height(max(320, questionHeight + controlsHeight)), .large]
     }
 
     private func question(_ prompt: JSON) -> some View {

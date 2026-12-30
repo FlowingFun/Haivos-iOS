@@ -182,8 +182,8 @@ private struct GlassInput: ViewModifier {
     }
 }
 
-// The composer floats over both flat canvas and scrolling text. Keep the
-// native lens and its shadow outside any clipping mask.
+// The TabView clips just above the tab strip. Limit the system shadow to
+// the lens and cast a short shadow that fits inside the dock's clearance.
 struct ComposerGlass: ViewModifier {
     let compact: Bool
     let focused: Bool
@@ -202,7 +202,7 @@ struct ComposerGlass: ViewModifier {
             } else {
                 ZStack {
                     if #available(iOS 26.0, *) {
-                        Color.clear.glassEffect(.regular, in: shape)
+                        Color.clear.glassEffect(.regular, in: shape).clipShape(shape)
                     } else {
                         shape.fill(.thinMaterial)
                     }
@@ -216,7 +216,7 @@ struct ComposerGlass: ViewModifier {
                         startPoint: focused ? .top : .topLeading, endPoint: .bottomTrailing),
                         lineWidth: focused ? 1.4 : 1)
                 }
-                .shadow(color: Color.black.opacity(dark ? 0.32 : 0.10), radius: focused ? 14 : 9, y: 4)
+                .shadow(color: Color.black.opacity(dark ? 0.30 : 0.13), radius: focused ? 6 : 4, y: 1)
                 .animation(reduced ? nil : .easeInOut(duration: 0.22), value: focused)
             }
         }
