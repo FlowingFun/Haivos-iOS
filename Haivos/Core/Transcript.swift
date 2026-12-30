@@ -79,15 +79,16 @@ struct Line: Identifiable {
         result.reserveCapacity(items.count)
         var processStart: Int?
         for item in items {
-            if item.display_type.string == "agent_done" {
+            let error = item.display_type.string == "error"
+            if item.display_type.string == "agent_done" || error {
                 if let index = processStart {
                     let id = item.data.run_id.string.or(item.run_id.string)
                     if id.isEmpty || result[index].runID.isEmpty || result[index].runID == id {
-                        result[index].execution = ExecutionTiming(item.data)
+                        result[index].execution = ExecutionTiming(item.data, error: error)
                     }
                 }
                 processStart = nil
-                continue
+                if !error { continue }
             }
             guard let line = history(item) else { continue }
             if line.mine { processStart = nil }
@@ -104,6 +105,7 @@ struct Line: Identifiable {
         let data = item.data
         guard !item.message_id.string.isEmpty, item.state_action.string != "tombstone" else { return nil }
         var line = Line(id: item.message_id.string, text: data.content.string, mine: kind == "user")
+        if kind == "error" { line.text = data.message.string.or(line.text) }
         line.inputID = data.client_input_id.string.or(data.queued_input_id.string)
         line.sources = data.source_summary
         line.runID = data.run_id.string.or(item.run_id.string)
@@ -208,6 +210,7 @@ struct LiveRun {
     var sequence = -1
     private(set) var visibleSequence = -1
     var started = Date()
+    private(set) var runningIDs = Set<String>()
     var thinking = false
     var retry: String?
     var compacting = false
@@ -219,7 +222,7 @@ struct LiveRun {
     var issue = ""
 
     var waiting: String? {
-        guard !finished, requests.isEmpty, !lines.contains(where: { $0.running }) else { return nil }
+        guard !finished, requests.isEmpty, runningIDs.isEmpty else { return nil }
         if compacting { return "正在压缩上下文" }
         if let last = lines.last, last.tool.isEmpty && !last.commentary && !last.text.isEmpty { return nil }
         if let retry { return retry }
@@ -297,11 +300,13 @@ struct LiveRun {
                 requests.append(event)
             }
         case "subagent_start":
+            runningIDs.insert("agent-" + data.instance_id.string)
             lines.append(
                 Line(
                     id: "agent-" + data.instance_id.string, text: data.goal.string.or(data.description.string),
                     tool: data.display_name.string.or("子任务"), running: true))
         case "subagent_complete":
+            runningIDs.remove("agent-" + data.instance_id.string)
             if let index = lines.lastIndex(where: { $0.id == "agent-" + data.instance_id.string }) {
                 lines[index].running = false
                 lines[index].failed = Line.failedStep(data)
@@ -309,12 +314,14 @@ struct LiveRun {
                     "\n" + data.result.string.or(data.summary.string.or(statusName(data.status.string)))
             }
         case "tool_call":
+            runningIDs.insert("tool-" + call)
             thinking = false
             retry = nil
             let name = data.tool_name.string.or("工具")
             lines.append(Line(id: "tool-" + call, text: Line.detail(data), tool: name,
                               operation: ToolOperation(name, data.arguments), running: true))
         case "tool_result":
+            runningIDs.remove("tool-" + call)
             requests.removeAll { $0.data.call_id.string == call }
             if let index = lines.lastIndex(where: { $0.id == "tool-" + call }) {
                 lines[index].text += "\n" + Line.detail(data)
@@ -326,8 +333,9 @@ struct LiveRun {
         case "error", "agent_done":
             if event.type.string == "error" { issue = data.message.string.or(data.content.string.or("执行中断")) }
             requests.removeAll()
+            runningIDs.removeAll()
             for index in lines.indices where lines[index].running { lines[index].running = false }
-            timing = ExecutionTiming(data, fallback: Date().timeIntervalSince(started))
+            timing = ExecutionTiming(data, fallback: Date().timeIntervalSince(started), error: type == "error")
             finished = true
         default: return
         }
@@ -1003,11 +1011,11 @@ struct ExecutionTiming: Equatable {
     let stopped: Bool
     let failed: Bool
 
-    init(_ data: JSON, fallback: Double? = nil) {
+    init(_ data: JSON, fallback: Double? = nil, error: Bool = false) {
         let ms = (data.execution_time_ms.raw as? NSNumber)?.doubleValue
         seconds = ms.flatMap { $0 >= 0 && $0.isFinite ? $0 / 1000 : nil } ?? fallback
         stopped = ["cancelled", "stopped"].contains(data.status.string)
-        failed = ["failed", "interrupted", "max_steps_reached"].contains(data.status.string)
+        failed = error || ["failed", "interrupted", "max_steps_reached"].contains(data.status.string)
     }
 
     static func elapsed(_ interval: Double, localized: Bool = false) -> String {
@@ -1061,8 +1069,9 @@ struct ToolOperation {
     static func summary(_ lines: ArraySlice<Line>) -> String {
         let operations = lines.map { $0.operation ?? ToolOperation($0.tool, JSON()) }
         if let running = lines.last(where: { $0.running }) {
-            let operation = running.operation
-            return "正在" + (operation?.detail.or(operation?.kind ?? "") ?? running.tool)
+            guard let operation = running.operation else { return running.tool }
+            if !operation.detail.isEmpty { return operation.detail }
+            return "正在" + operation.kind
         }
         let groups = Dictionary(grouping: operations, by: \.kind)
         var seen = Set<String>()

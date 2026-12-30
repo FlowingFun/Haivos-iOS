@@ -124,7 +124,7 @@ struct Chat: View {
                     }.accessibilityAddTraits(.isHeader)
                 }
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    if let newChat, !model.room.id.isEmpty, !model.sending {
+                    if let newChat, !model.sending, !model.room.id.isEmpty || home?.active == true {
                         Button {
                             typing = false
                             newChat()
@@ -174,7 +174,8 @@ struct Chat: View {
             }
             .onDisappear {
                 session.reader.stop()
-                model.save()
+                if !model.sending { model.save() }
+                guard !welcoming else { return }
                 if let account = model.account, session.account?.token == account.token && model.writable {
                     let mark = scrollMode == .readingHistory && viewport?.atEnd != true
                         ? readingPosition.current() ?? readingPosition.last : nil
@@ -269,7 +270,10 @@ struct Chat: View {
                         .font(.callout).foregroundStyle(Color.issue)
                     HStack {
                         if model.room.channel.agent {
-                            Button("查询回执") { if welcoming { home?.begin() }; model.reload += 1 }.glassButton()
+                            Button("查询回执") {
+                                if welcoming { home?.begin() }
+                                model.reload += 1
+                            }.glassButton()
                         } else {
                             Button("用原编号重试") { model.send() }.glassButton()
                         }
@@ -652,6 +656,7 @@ private struct ChatDecisions: View {
 
 private struct LiveTranscript: View {
     let model: ChatModel
+    @AppStorage("showTools") private var showTools = true
 
     var body: some View {
         if let live = model.live {
@@ -662,7 +667,9 @@ private struct LiveTranscript: View {
         } else if model.room.channel == .havi, model.executing, model.requests.isEmpty {
             ThinkingDots().frame(minHeight: 20).modifier(HaviReplyBubble()).accessibilityLabel("Havi 正在回复")
         }
-        if let status = model.processStatus {
+        if !showTools, let live = model.live, !live.runningIDs.isEmpty, live.requests.isEmpty {
+            ProgressCaption(text: "正在处理")
+        } else if let status = model.processStatus {
             let delayed = status == "正在处理" && model.live?.lines.isEmpty == false
             ProcessWait(text: status, after: delayed ? model.live?.visibleSequence : nil)
                 .id(model.run + status)

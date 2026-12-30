@@ -112,7 +112,12 @@ struct MainTabs: View {
                 }
             #endif
             .onChange(of: inlineActive) {
-                if !inlineActive { prepare() }
+                guard !inlineActive else { return }
+                prepare()
+                if focusOnReturn {
+                    focusOnReturn = false
+                    typing = true
+                }
             }
     }
 

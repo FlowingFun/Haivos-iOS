@@ -135,6 +135,12 @@ import Foundation
         precondition(history.count == 3 && history.first?.execution?.label == "用时 4s")
         precondition(TranscriptBlock.target(for: "t", in: history) == "p")
         precondition(ExecutionTiming(JSON(["status":"cancelled", "execution_time_ms":500] as Fields)).label == "你在 不足1秒后停止了")
+        let errorSnapshot = Line.historyPage([
+            JSON(["message_id":"read", "display_type":"tool_call", "data":["tool_name":"Read"]] as Fields),
+            JSON(["message_id":"error", "display_type":"error", "data":["message":"服务中断"]] as Fields)
+        ])
+        precondition(errorSnapshot.first?.execution?.failed == true && errorSnapshot.last?.text == "服务中断")
+        precondition(execution.runningIDs.isEmpty)
         print("Shared execution states, overlapping tools, retry and elapsed labels passed")
         let grouped = ComputerRooms(projects: [JSON(["id": "p"])], rooms: [
             JSON(["id": "a", "project_id": "p"]), JSON(["id": "b", "project_id": "unknown"]),
