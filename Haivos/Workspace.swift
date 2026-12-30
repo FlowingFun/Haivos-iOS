@@ -452,8 +452,10 @@ private struct RecentStack: View {
         }
         .offset(y: reduced ? 0 : pull * 8)
         .animation(reduced ? nil : .spring(response: 0.25, dampingFraction: 0.85), value: pull == 0)
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 12, coordinateSpace: .global)
+        // Claim a drag that starts on the stack before the surrounding
+        // scroll view begins bouncing. Leave short taps and long presses alone.
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 6, coordinateSpace: .global)
                 .updating($pull) { value, state, _ in
                     let d = value.translation
                     guard !reduced, abs(d.height) > abs(d.width) * 1.5,
@@ -465,7 +467,8 @@ private struct RecentStack: View {
                     guard items.count > 1, abs(d.height) > max(32, abs(d.width) * 1.5) else { return }
                     if stacked && d.height < 0 { setExpanded(true) }
                     else if canFold && d.height > 0 { setExpanded(false) }
-                }
+                },
+            including: stacked || canFold ? .all : .subviews
         )
         #if DEBUG
         .onAppear {
