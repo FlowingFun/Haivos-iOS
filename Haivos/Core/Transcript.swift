@@ -58,17 +58,45 @@ struct Line: Identifiable {
     var stream: StreamingReply?
     var inputID = ""
 
-    // Never fold user content, actionable changes, errors or attachments.
-    var foldsIntoTools: Bool { isActivity && !commentary }
+    var execution: ExecutionTiming?
+    var operation: ToolOperation?
+    var running = false
+    var created: Date?
 
+    // Keep files, approvals and diffs accessible when the process is folded.
     var isActivity: Bool {
-        !mine && (commentary || !tool.isEmpty) && !failed && changes.missing
+        !mine && (commentary || !tool.isEmpty) && (!failed || !tool.isEmpty) && changes.missing
             && photos.isEmpty && documents.isEmpty && files.isEmpty && reply.isEmpty
     }
 
     static func failedStep(_ data: JSON) -> Bool {
         ["error", "failed", "failure", "denied", "rejected", "cancelled", "canceled", "interrupted"]
             .contains(data.status.string.lowercased()) || data.is_error.flag || !data.error.string.isEmpty
+    }
+
+    static func historyPage(_ items: [JSON]) -> [Line] {
+        var result = [Line]()
+        result.reserveCapacity(items.count)
+        var processStart: Int?
+        for item in items {
+            if item.display_type.string == "agent_done" {
+                if let index = processStart {
+                    let id = item.data.run_id.string.or(item.run_id.string)
+                    if id.isEmpty || result[index].runID.isEmpty || result[index].runID == id {
+                        result[index].execution = ExecutionTiming(item.data)
+                    }
+                }
+                processStart = nil
+                continue
+            }
+            guard let line = history(item) else { continue }
+            if line.mine { processStart = nil }
+            if line.isActivity && (processStart == nil || result.last?.runID != line.runID) {
+                processStart = result.count
+            }
+            result.append(line)
+        }
+        return result
     }
 
     static func history(_ item: JSON) -> Line? {
@@ -96,6 +124,7 @@ struct Line: Identifiable {
         if kind == "tool_call" || kind == "subagent_start" {
             line.tool = data.tool_name.string.or(data.display_name.string.or("子任务"))
             line.ref = item.tool_result_ref
+            line.operation = ToolOperation(line.tool, data.arguments)
             line.text = detail(data).or(data.goal.string)
         } else if !["user", "assistant", "plan", "commentary", "error"].contains(kind) {
             line.text = ""
@@ -121,6 +150,7 @@ struct Line: Identifiable {
 
     func matchesPlainSnapshot(_ other: Line) -> Bool {
         id == other.id && mine == other.mine && commentary == other.commentary && failed == other.failed
+            && execution == other.execution && created == other.created
             && runID == other.runID && inputID == other.inputID && reply == other.reply
             && plainSnapshot && other.plainSnapshot && text.utf8.elementsEqual(other.text.utf8)
     }
@@ -149,9 +179,9 @@ struct TranscriptBlock: Identifiable, Equatable {
     // Match group() without creating an array per message just to scroll.
     static func target(for id: String, in lines: [Line]) -> String? {
         guard var index = lines.lastIndex(where: { $0.id == id }) else { return nil }
-        guard lines[index].foldsIntoTools else { return id }
+        guard lines[index].isActivity else { return id }
         let run = lines[index].runID
-        while index > 0, lines[index - 1].foldsIntoTools, lines[index - 1].runID == run {
+        while index > 0, lines[index - 1].isActivity, lines[index - 1].runID == run {
             index -= 1
         }
         return lines[index].id
@@ -161,7 +191,7 @@ struct TranscriptBlock: Identifiable, Equatable {
         var blocks = [TranscriptBlock]()
         blocks.reserveCapacity(lines.count)
         for (i, line) in lines.enumerated() {
-            let activity = line.foldsIntoTools
+            let activity = line.isActivity
             if activity, let last = blocks.indices.last, blocks[last].activity, lines[i - 1].runID == line.runID {
                 blocks[last].range = blocks[last].range.lowerBound..<(i + 1)
             } else {
@@ -177,11 +207,24 @@ struct LiveRun {
     let run: String
     var sequence = -1
     private(set) var visibleSequence = -1
+    var started = Date()
+    var thinking = false
+    var retry: String?
+    var compacting = false
+    var timing: ExecutionTiming?
     var commentaryBlocks = Set<String>()
     var lines = [Line]()
     var requests = [JSON]()
     var finished = false
     var issue = ""
+
+    var waiting: String? {
+        guard !finished, requests.isEmpty, !lines.contains(where: { $0.running }) else { return nil }
+        if compacting { return "正在压缩上下文" }
+        if let last = lines.last, last.tool.isEmpty && !last.commentary && !last.text.isEmpty { return nil }
+        if let retry { return retry }
+        return thinking ? "正在思考" : "正在处理"
+    }
 
     mutating func apply(_ event: JSON) {
         guard !finished, let fields = event.raw as? Fields,
@@ -207,6 +250,8 @@ struct LiveRun {
             }
             let content = payload["content"] as? String ?? ""
             guard !content.isEmpty else { return }
+            thinking = false
+            retry = nil
             visibleSequence = seq
             if let index = lines.lastIndex(where: { $0.id == id }) {
                 lines[index].stream?.append(content)
@@ -222,6 +267,28 @@ struct LiveRun {
         let data = JSON(payload)
         let call = data.call_id.string
         switch type {
+        case "thinking_start", "thinking_delta":
+            guard !thinking else { return }
+            thinking = true
+            retry = nil
+        case "thinking_end":
+            thinking = false
+        case "status":
+            switch data.event_type.string {
+            case "llm.retry":
+                let attempt = data.detail.attempt.number
+                let limit = data.detail.max_attempts.number
+                guard attempt >= 2, attempt <= limit else { return }
+                retry = "正在重试 \(attempt - 1)/\(limit - 1)"
+            case "llm.response":
+                guard retry != nil else { return }
+                retry = nil
+            case "context.usage":
+                guard data.detail.kind.string != "microcompact", let flag = data.detail.compacting.raw as? Bool,
+                      compacting != flag else { return }
+                compacting = flag
+            default: return
+            }
         case "permission_request", "ask_user_request":
             guard !call.isEmpty else { return }
             if let index = requests.firstIndex(where: { $0.data.call_id.string == call }) {
@@ -233,19 +300,25 @@ struct LiveRun {
             lines.append(
                 Line(
                     id: "agent-" + data.instance_id.string, text: data.goal.string.or(data.description.string),
-                    tool: data.display_name.string.or("子任务")))
+                    tool: data.display_name.string.or("子任务"), running: true))
         case "subagent_complete":
             if let index = lines.lastIndex(where: { $0.id == "agent-" + data.instance_id.string }) {
+                lines[index].running = false
                 lines[index].failed = Line.failedStep(data)
                 lines[index].text +=
                     "\n" + data.result.string.or(data.summary.string.or(statusName(data.status.string)))
             }
         case "tool_call":
-            lines.append(Line(id: "tool-" + call, text: Line.detail(data), tool: data.tool_name.string.or("工具")))
+            thinking = false
+            retry = nil
+            let name = data.tool_name.string.or("工具")
+            lines.append(Line(id: "tool-" + call, text: Line.detail(data), tool: name,
+                              operation: ToolOperation(name, data.arguments), running: true))
         case "tool_result":
             requests.removeAll { $0.data.call_id.string == call }
             if let index = lines.lastIndex(where: { $0.id == "tool-" + call }) {
                 lines[index].text += "\n" + Line.detail(data)
+                lines[index].running = false
                 lines[index].failed = Line.failedStep(data)
                 lines[index].changes = data.diff
                 lines[index].photos = data.images.items.map { $0.attachment_id.string.or($0.id) }.filter { !$0.isEmpty }
@@ -253,6 +326,8 @@ struct LiveRun {
         case "error", "agent_done":
             if event.type.string == "error" { issue = data.message.string.or(data.content.string.or("执行中断")) }
             requests.removeAll()
+            for index in lines.indices where lines[index].running { lines[index].running = false }
+            timing = ExecutionTiming(data, fallback: Date().timeIntervalSince(started))
             finished = true
         default: return
         }
@@ -392,8 +467,8 @@ struct Timeline {
                 // An error or attachment can split an activity even when IDs
                 // stay unchanged. Only those structural changes require regrouping.
                 let sameGroups = zip(indices, page).allSatisfy { index, line in
-                    let active = line.foldsIntoTools
-                    return active == rows[index].foldsIntoTools && (!active || rows[index].runID == line.runID)
+                    let active = line.isActivity
+                    return active == rows[index].isActivity && (!active || rows[index].runID == line.runID)
                 }
                 rows.replaceSubrange(latestStart..., with: page)
                 if !sameGroups { blocks = TranscriptBlock.group(rows) }
@@ -920,5 +995,88 @@ enum TurnLayout {
     static func reserve(viewport: CGFloat, content: CGFloat, top: CGFloat) -> CGFloat {
         guard viewport > 0, top >= 0, content > top else { return 0 }
         return max(0, floor(viewport - (content - top) - 12))
+    }
+}
+
+struct ExecutionTiming: Equatable {
+    let seconds: Double?
+    let stopped: Bool
+    let failed: Bool
+
+    init(_ data: JSON, fallback: Double? = nil) {
+        let ms = (data.execution_time_ms.raw as? NSNumber)?.doubleValue
+        seconds = ms.flatMap { $0 >= 0 && $0.isFinite ? $0 / 1000 : nil } ?? fallback
+        stopped = ["cancelled", "stopped"].contains(data.status.string)
+        failed = ["failed", "interrupted", "max_steps_reached"].contains(data.status.string)
+    }
+
+    static func elapsed(_ interval: Double, localized: Bool = false) -> String {
+        if localized && interval < 1 { return "不足1秒" }
+        let value = max(1, Int(min(interval, 1e12).rounded()))
+        var parts = [String]()
+        if value >= 3600 { parts.append("\(value / 3600)" + (localized ? "小时" : "h")) }
+        if value >= 60 { parts.append("\(value / 60 % 60)" + (localized ? "分" : "m")) }
+        parts.append("\(value % 60)" + (localized ? "秒" : "s"))
+        return parts.joined(separator: " ")
+    }
+
+    var label: String? {
+        if stopped {
+            return seconds.map { "你在 " + Self.elapsed($0, localized: true) + "后停止了" } ?? "你停止了这次回复"
+        }
+        guard let seconds, seconds > 0 else { return nil }
+        return "用时 " + Self.elapsed(seconds)
+    }
+}
+
+struct ToolOperation {
+    let kind: String
+    let paths: [String]
+    let detail: String
+
+    init(_ name: String, _ args: JSON) {
+        let path = args.file_path.string
+        paths = ([path] + args.edits.items.map { $0.file_path.string }).filter { !$0.isEmpty }
+        detail = args.description.string.or((path as NSString).lastPathComponent)
+        switch name {
+        case "Read": kind = "读取文件"
+        case "Edit", "Write": kind = "编辑文件"
+        case "Bash":
+            let executable = args.command.string.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
+            switch args.action.string {
+            case "read_output", "output": kind = "查看命令输出"
+            case "stop": kind = "终止命令"
+            default: kind = ["rg", "grep", "find", "fd"].contains(executable) ? "执行搜索" : "运行命令"
+            }
+        case "Grep", "WebSearch": kind = "执行搜索"
+        case "Glob": kind = "查找文件"
+        case "AskUser": kind = "询问用户"
+        case "Skill": kind = args.action.string == "search" ? "查找技能" : "加载技能"
+        case "Browser": kind = "浏览网页"
+        case "RunSubagent": kind = "运行子任务"
+        default: kind = name
+        }
+    }
+
+    static func summary(_ lines: ArraySlice<Line>) -> String {
+        let operations = lines.map { $0.operation ?? ToolOperation($0.tool, JSON()) }
+        if let running = lines.last(where: { $0.running }) {
+            let operation = running.operation
+            return "正在" + (operation?.detail.or(operation?.kind ?? "") ?? running.tool)
+        }
+        let groups = Dictionary(grouping: operations, by: \.kind)
+        var seen = Set<String>()
+        let kinds = ["编辑文件", "读取文件", "运行命令", "查看命令输出", "执行搜索"] + operations.map(\.kind)
+        return kinds.compactMap { kind -> String? in
+            guard seen.insert(kind).inserted, let group = groups[kind] else { return nil }
+            switch kind {
+            case "读取文件", "编辑文件":
+                let count = Set(group.flatMap(\.paths)).count
+                return count > 1 ? "\(kind.prefix(2)) \(count) 个文件" : kind
+            case "运行命令": return group.count > 1 ? "运行多个命令" : kind
+            case "执行搜索": return group.count > 1 ? "搜索 \(group.count) 次" : kind
+            default: return group.count > 1 ? "\(kind) \(group.count) 次" : kind
+            }
+        }.joined(separator: "、")
     }
 }

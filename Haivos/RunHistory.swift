@@ -176,7 +176,7 @@ struct ExecutionTranscript: View {
                 NavigationLink("较早的执行记录") { ExecutionTranscript(id: id, before: page.history.next_before.string) }
             }
             if !model.warning.isEmpty { Notice(model.warning) }
-            TranscriptRows(lines: page.messages.items.compactMap(Line.history), model: model, inspection: true)
+            TranscriptRows(lines: Line.historyPage(page.messages.items), model: model, inspection: true)
             if page.messages.items.isEmpty { StatePanel(title: "暂时没有记录", detail: "下拉刷新以查看最新进展。", symbol: "clock") }
         }.navigationTitle("执行过程").task { model.configure(session.api, account: nil) }
     }

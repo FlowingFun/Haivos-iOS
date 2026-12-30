@@ -167,13 +167,11 @@ final class ChatModel {
     var shownQueue: [JSON] {
         queue.messages.items.filter { $0.id != submission?.id && $0.id != activeInput?.id }
     }
-    var cloudProgress: String? {
-        guard room.channel == .cloud, !selectedAgent, error.isEmpty, submission == nil else { return nil }
-        guard let live else { return activeInput == nil ? nil : "正在启动" }
-        guard !live.finished, live.requests.isEmpty else { return nil }
-        guard let last = live.lines.last else { return "正在思考" }
-        if last.isActivity { return last.tool.isEmpty ? "正在思考" : "正在执行" }
-        return nil
+    var processStatus: String? {
+        guard room.channel.agent, error.isEmpty, requests.isEmpty else { return nil }
+        if let live { return live.waiting }
+        if submission != nil && (!files.isEmpty || !documents.isEmpty) { return nil }
+        return activeInput != nil || submission != nil ? "正在处理" : nil
     }
 
     private var bookID: String {
@@ -372,9 +370,9 @@ final class ChatModel {
         run = value.run.active.flag ? try value.run.run_id.required() : ""
         steerable = value.run.supports_steering.flag
         selectedAgent = room.channel.device != nil && !value.run.executor.id.isEmpty
-        let rows = try value.messages.rows().filter {
+        let rows = Line.historyPage(try value.messages.rows().filter {
             run.isEmpty || $0.data.run_id.string.or($0.run_id.string) != run || $0.display_type.string == "user"
-        }.compactMap(Line.history)
+        })
         if !previousRun.isEmpty, run.isEmpty,
            let last = rows.last, last.runID == previousRun, !last.mine, !last.isActivity {
             completion = (last.id, Date())
@@ -387,7 +385,10 @@ final class ChatModel {
         if run.isEmpty {
             live = nil
         } else if live?.run != run || live?.finished == true {
-            live = LiveRun(conversation: room.id, run: run)
+            var incoming = LiveRun(conversation: room.id, run: run)
+            let ms = value.run.started_at_ms.number
+            if ms > 0 { incoming.started = Date(timeIntervalSince1970: Double(ms) / 1000) }
+            live = incoming
         }
         error = ""
         loading = false
@@ -568,6 +569,7 @@ final class ChatModel {
             var lines: [Line] = []
             if !row.content.string.isEmpty {
                 var user = Line(id: id, text: row.content.string, mine: true)
+                if !book { user.created = row.created_at.string.serverDate }
                 if !book {
                     user.documents = row.attachment_ids.items.map {
                         JSON(["attachment_id": $0.string, "label": "查看文本附件"])
@@ -616,7 +618,7 @@ final class ChatModel {
             let next: String
             if room.channel.agent {
                 let page = try await snapshot(cursor)
-                lines = try page.messages.rows().compactMap(Line.history)
+                lines = Line.historyPage(try page.messages.rows())
                 next = page.history.next_before.string
             } else {
                 let book = room.channel == .workbook

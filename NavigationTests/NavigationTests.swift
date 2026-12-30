@@ -43,6 +43,34 @@ final class NavigationTests: XCTestCase {
         }
     }
 
+    func testInlineSend() {
+        let app = launch("flowTap")
+        let input = find(app, "composer-input")
+        input.tap()
+        input.typeText("Hello")
+        find(app, "发送").tap()
+        _ = find(app, "inline-sidebar")
+        _ = find(app, "停止执行")
+        _ = find(app, "workspace-tab-0")
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "composer-input").count, 1)
+        XCTAssertFalse(app.buttons["recent-expand"].exists)
+        capture("navInlineSend")
+        find(app, "新会话").tap()
+        _ = find(app, "composer-input")
+        XCTAssertTrue(app.buttons["inline-sidebar"].waitForNonExistence(timeout: 5))
+    }
+
+    func testExecutionSummary() {
+        let app = launch("agent")
+        let timing = find(app, "execution-summary")
+        XCTAssertFalse(app.buttons["tool-summary"].exists)
+        timing.tap()
+        find(app, "tool-summary").tap()
+        capture("navExecutionTools")
+        timing.tap()
+        XCTAssertTrue(app.buttons["tool-summary"].waitForNonExistence(timeout: 5))
+    }
+
     func testHomeInputClearance() {
         let app = launch()
         let home = find(app, "workspace-tab-0")

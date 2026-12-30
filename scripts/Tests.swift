@@ -82,8 +82,8 @@ import Foundation
         let answer = Line(id: "answer", text: "done")
         let groupedLines = [line, progress, tool, other, answer]
         let blocks = TranscriptBlock.group(groupedLines)
-        precondition(blocks.map(\.id) == ["m", "p", "t", "other", "answer"])
-        precondition(!blocks[1].activity && blocks[2].activity && blocks[2].range == 2..<3)
+        precondition(blocks.map(\.id) == ["m", "p", "other", "answer"])
+        precondition(blocks[1].activity && blocks[1].range == 1..<3 && blocks[2].range == 3..<4)
         var changed = tool
         changed.changes = JSON(["path": "file"])
         var photo = tool
@@ -97,10 +97,10 @@ import Foundation
         live.apply(frame(1, "text_delta", ["block_id": "p", "content": "checking"]))
         live.apply(frame(2, "tool_call", ["call_id": "c", "tool_name": "read"]))
         live.apply(frame(3, "permission_request", ["call_id": "c"]))
-        precondition(TranscriptBlock.group(live.lines).map(\.activity) == [false, true] && live.requests.count == 1)
+        precondition(TranscriptBlock.group(live.lines).map(\.activity) == [true] && live.requests.count == 1 && live.waiting == nil)
         live.apply(frame(4, "tool_result", ["call_id": "c", "status": "failed"]))
         live.apply(frame(5, "text_delta", ["block_id": "a", "content": "done", "phase": "final_answer"]))
-        precondition(TranscriptBlock.group(live.lines).map(\.activity) == [false, false, false])
+        precondition(TranscriptBlock.group(live.lines).map(\.activity) == [true, false] && live.waiting == nil)
         live.apply(frame(6, "text_phase", ["block_id": "p", "phase": "final_answer"]))
         precondition(!live.lines[0].isActivity && live.requests.isEmpty)
         live.apply(frame(7, "heartbeat", [:]))
@@ -108,6 +108,34 @@ import Foundation
         precondition(live.sequence == 8 && live.visibleSequence == 6)
         live.apply(frame(9, "agent_done", [:]))
         precondition(live.finished && live.visibleSequence == 9)
+        var execution = LiveRun(conversation: room.id, run: "r")
+        precondition(execution.waiting == "正在处理")
+        execution.apply(frame(1, "thinking_start", [:]))
+        precondition(execution.waiting == "正在思考")
+        execution.apply(frame(2, "thinking_end", [:]))
+        execution.apply(frame(3, "status", ["event_type": "llm.retry", "detail": ["attempt": 2, "max_attempts": 4]]))
+        precondition(execution.waiting == "正在重试 1/3")
+        for i in 4...5 {
+            execution.apply(frame(i, "tool_call", ["call_id": String(i), "tool_name": "Bash"]))
+        }
+        execution.apply(frame(6, "tool_result", ["call_id": "5", "status": "failed"]))
+        precondition(execution.waiting == nil && execution.lines[1].failed)
+        execution.apply(frame(7, "tool_result", ["call_id": "4"]))
+        precondition(ToolOperation.summary(execution.lines[...]) == "运行多个命令" && execution.waiting == "正在处理")
+        execution.apply(frame(8, "text_delta", ["block_id": "x", "content": "done", "phase": "final_answer"]))
+        precondition(execution.waiting == nil)
+        execution.apply(frame(9, "agent_done", ["execution_time_ms": 61500]))
+        precondition(execution.timing?.label == "用时 1m 2s")
+        let history = Line.historyPage([
+            JSON(["message_id":"p", "display_type":"commentary", "data":["content":"说明"]] as Fields),
+            JSON(["message_id":"t", "display_type":"tool_call", "data":["tool_name":"Read"]] as Fields),
+            JSON(["message_id":"a", "display_type":"assistant", "data":["content":"完成"]] as Fields),
+            JSON(["display_type":"agent_done","data":["execution_time_ms":4200]] as Fields)
+        ])
+        precondition(history.count == 3 && history.first?.execution?.label == "用时 4s")
+        precondition(TranscriptBlock.target(for: "t", in: history) == "p")
+        precondition(ExecutionTiming(JSON(["status":"cancelled", "execution_time_ms":500] as Fields)).label == "你在 不足1秒后停止了")
+        print("Shared execution states, overlapping tools, retry and elapsed labels passed")
         let grouped = ComputerRooms(projects: [JSON(["id": "p"])], rooms: [
             JSON(["id": "a", "project_id": "p"]), JSON(["id": "b", "project_id": "unknown"]),
             JSON(["id": "c", "project_id": "p", "run_active": true] as Fields), JSON(["id": "d"])

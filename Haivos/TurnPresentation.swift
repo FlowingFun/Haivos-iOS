@@ -20,24 +20,40 @@ struct ProgressCaption: View {
     @Environment(\.accessibilityReduceTransparency) private var solid
 
     var body: some View {
-        TimelineView(.periodic(from: start, by: 1)) { tick in
-            let seconds = max(0, Int(tick.date.timeIntervalSince(start)))
-            HStack(spacing: 8) {
-                ThinkingDots()
-                Text(text).overlay {
-                    if phase == .active && !reduced && !solid && !lowPower {
-                        TimelineView(.animation(minimumInterval: 1 / 30)) { frame in
-                            let phase = frame.date.timeIntervalSince(start).truncatingRemainder(dividingBy: 1.8) / 1.8
-                            LinearGradient(colors: [.clear, .primary, .clear],
-                                startPoint: UnitPoint(x: phase * 2 - 1, y: 0.5),
-                                endPoint: UnitPoint(x: phase * 2, y: 0.5))
-                        }.mask(Text(text)).accessibilityHidden(true)
-                    }
+        Text(verbatim: text)
+            .foregroundStyle(Color.quiet)
+            .overlay {
+                if phase == .active && !reduced && !solid && !lowPower {
+                    TimelineView(.animation(minimumInterval: 1 / 30)) { frame in
+                        let progress = frame.date.timeIntervalSince(start).truncatingRemainder(dividingBy: 1.8) / 1.8
+                        LinearGradient(colors: [.clear, .primary, .clear],
+                            startPoint: UnitPoint(x: progress * 1.8 - 0.8, y: 0.35),
+                            endPoint: UnitPoint(x: progress * 1.8, y: 0.65))
+                    }.mask(Text(verbatim: text)).accessibilityHidden(true)
                 }
-                if seconds >= 2 {
-                    Text("\(seconds) 秒").monospacedDigit().font(.caption)
-                }
-            }.font(.subheadline).foregroundStyle(Color.subtext).accessibilityElement(children: .combine)
+            }
+            .font(.subheadline).frame(minHeight: 32)
+    }
+}
+
+// A new commentary delta restarts the quiet period. Real activity replaces
+// this view immediately, cancelling the pending timer on both transports.
+struct ProcessWait: View {
+    let text: String
+    let after: Int?
+    @State private var ready: Int?
+
+    var body: some View {
+        Group {
+            if after == nil || after == ready {
+                ProgressCaption(text: text)
+            } else {
+                Color.clear.frame(height: 0)
+            }
+        }.task(id: after) {
+            guard let after else { return }
+            do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+            ready = after
         }
     }
 }
@@ -54,6 +70,44 @@ struct StreamEntrance: ViewModifier {
             .onAppear {
                 guard !appeared else { return }
                 withAnimation(reduced ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.4)) { appeared = true }
+            }
+    }
+}
+
+// Capture the actual pre-dismissal keyboard position without publishing frame
+// changes. A receipt, scroll reuse or history reload must never replay the lift.
+final class MessageDeparture {
+    var composerY: CGFloat = 0
+    private var pending: (id: String, origin: CGFloat, time: TimeInterval)?
+
+    func begin(_ id: String, origin: CGFloat) {
+        pending = (id, origin, ProcessInfo.processInfo.systemUptime)
+    }
+
+    func take(_ id: String) -> CGFloat? {
+        guard let pending, pending.id == id else { return nil }
+        self.pending = nil
+        return ProcessInfo.processInfo.systemUptime - pending.time < 0.45 ? pending.origin : nil
+    }
+}
+
+struct OutgoingMotion: ViewModifier {
+    let id: String
+    let departure: MessageDeparture
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var lift: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .offset(y: lift)
+            .opacity(lift > 0 ? 0.35 : 1)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                guard !reduced, let origin = departure.take(id), origin > frame.maxY else { return }
+                lift = origin - frame.maxY
+                Task { @MainActor in
+                    await Task.yield()
+                    withAnimation(.timingCurve(0.18, 0.82, 0.25, 1, duration: 0.36)) { lift = 0 }
+                }
             }
     }
 }

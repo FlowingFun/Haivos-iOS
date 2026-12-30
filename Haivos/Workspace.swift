@@ -32,10 +32,8 @@ struct MainTabs: View {
     @State private var place: Place?
     @State private var target: Room?
     @State private var compose = ChatModel(room: Room(channel: .cloud), initial: "")
-    @State private var submitted: ChatModel?
-    @State private var showNew = false
+    @State private var inlineActive = false
     @State private var focusOnReturn = false
-    @State private var options = false
     @FocusState private var typing: Bool
     @Environment(\.scenePhase) var phase
     var active: Int { index.running.count }
@@ -50,23 +48,26 @@ struct MainTabs: View {
             selected = 0
             place = nil
             target = nil
-            showNew = false
             reveal(true)
         }, home: home, tabs: tabs)
         .modifier(SidebarAccess(presentation: sidebar))
         .overlay {
-            if selected == 0 && place == nil && target == nil && !showNew {
+            if selected == 0 && place == nil && target == nil {
                 SidebarLayer(presentation: sidebar, reveal: reveal, sidebarPanel: sidebarPanel(tabs))
             }
         }
     }
 
     private var refreshHome: Bool {
-        phase == .active && selected == 0 && place == nil && target == nil && !showNew
+        phase == .active && selected == 0 && place == nil && target == nil
     }
 
     private var home: some View {
-        homeContent
+        Chat(continuing: compose, tabRoot: true, home: HomeChat(
+            active: inlineActive, focus: $typing, welcome: { AnyView(homeContent) },
+            begin: { inlineActive = true }, sidebar: { reveal(true) }
+        ), newChat: returnToComposer)
+            .id(ObjectIdentifier(compose))
             .navigationDestination(item: $place) { destination($0) }
             .sensoryFeedback(.selection, trigger: session.pins)
             .onChange(of: session.pins) { index.orderHistory(session.pins) }
@@ -80,12 +81,7 @@ struct MainTabs: View {
                     do { try await Task.sleep(for: .seconds(active == 0 ? 30 : 8)) } catch { break }
                 }
             }
-            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(item: $target) { Chat(room: $0, newChat: returnToComposer) }
-            .navigationDestination(isPresented: $showNew) {
-                if let submitted { Chat(continuing: submitted, newChat: returnToComposer) }
-            }
-            .appSheet(isPresented: $options, onDismiss: { compose.save() }) { ModelOptions(model: compose) }
             .onAppear {
                 prepare()
                 if focusOnReturn {
@@ -98,14 +94,12 @@ struct MainTabs: View {
                     if ["sidebar", "sidebarDark", "sidebarLarge", "sidebarAccent", "sidebarAccentDark", "sidebarPin", "sidebarFull", "sidebarFullDark", "sidebarUnpin", "sidebarReplace"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         sidebar.open = true
                     } else if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("flow") {
+                        if ["flowMotion", "flowTap"].contains(page) { Gallery.settled = true; return }
                         do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
                         compose.draft.text = Gallery.question
-                        submit()
+                        inlineActive = true
+                        compose.send()
                         if page != "flowDone" { Gallery.settled = true }
-                    } else if ["picker", "pickerDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
-                        try? await Task.sleep(for: .milliseconds(800))
-                        options = true
-                        Gallery.settled = true
                     } else if ProcessInfo.processInfo.environment["GALLERY"] == "homeKeyboard" {
                         do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
                         compose.draft.text = "帮我检查这份周报"
@@ -117,18 +111,8 @@ struct MainTabs: View {
                     }
                 }
             #endif
-            .onDisappear { if !compose.sending { compose.save() } }
-            .onChange(of: phase) { if phase == .background { compose.save() } }
-            .onChange(of: compose.room.id) { if !showNew { prepare() } }
-            .onChange(of: showNew) {
-                if !showNew {
-                    prepare()
-                    submitted = nil
-                }
-            }
-            .task(id: compose.draft.text) {
-                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
-                if !compose.sending && compose.room.id.isEmpty { compose.save() }
+            .onChange(of: inlineActive) {
+                if !inlineActive { prepare() }
             }
     }
 
@@ -171,9 +155,6 @@ struct MainTabs: View {
                     .background { Color.clear.contentShape(Rectangle()).onTapGesture { typing = false } }
             }
         }
-        .background { GlassCanvas() }
-        .safeAreaInset(edge: .bottom, spacing: 0) { dock.padding(.bottom, typing ? 0 : 4) }
-        .preference(key: HideWorkspaceTabs.self, value: typing)
     }
 
     private var greeting: String {
@@ -311,7 +292,7 @@ struct MainTabs: View {
         HStack(spacing: 8) {
             Button {
                 reveal(false)
-                typing = true
+                if inlineActive { returnToComposer() } else { typing = true }
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "square.and.pencil").font(.system(size: 18, weight: .medium))
@@ -333,35 +314,18 @@ struct MainTabs: View {
         }.padding(.horizontal, typeSize.isAccessibilitySize ? 20 : 33)
     }
 
-    private var dock: some View {
-        VStack(spacing: 4) {
-            if !compose.warning.isEmpty { Notice(compose.warning).padding(.horizontal) }
-            if !compose.draft.pending.isEmpty && !compose.sending {
-                Button("核对上次发送的消息") {
-                    submitted = compose
-                    showNew = true
-                }.glassButton()
-            }
-            Composer(model: compose, typing: $typing, options: $options) { submit() }
-        }.frame(maxWidth: .infinity)
-    }
-
     private func returnToComposer() {
         focusOnReturn = true
         target = nil
-        showNew = false
-    }
-
-    private func submit() {
-        guard !showNew, !compose.sending, compose.draft.pending.isEmpty else { return }
-        typing = false
-        submitted = compose
-        compose.send()
-        showNew = true
+        if inlineActive {
+            inlineActive = false
+            compose = ChatModel(room: Room(channel: .cloud), initial: "")
+            prepare()
+        }
     }
 
     private func prepare() {
-        guard !showNew else { return }
+        guard !inlineActive else { return }
         if !compose.room.id.isEmpty { compose = ChatModel(room: Room(channel: .cloud), initial: "") }
         compose.configure(session.api, account: session.account)
         compose.writable = true

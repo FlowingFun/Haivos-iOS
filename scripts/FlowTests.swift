@@ -216,7 +216,7 @@ import Foundation
         precondition(chat.submission?.text == question && chat.sending && !chat.loading)
         while chat.sending { await Task.yield() }
         precondition(chat.submission == nil && chat.activeInput?.text == question && chat.draft.text.isEmpty)
-        precondition(chat.shownQueue.isEmpty && chat.cloudProgress == "正在启动")
+        precondition(chat.shownQueue.isEmpty && chat.processStatus == "正在处理")
         let work = Task { try await chat.agent() }
         for _ in 0..<200 {
             if chat.run == "r" { break }
@@ -225,7 +225,7 @@ import Foundation
         precondition(chat.run == "r" && chat.shownQueue.isEmpty)
         try await work.value
         precondition(trace == ["create", "queue", "append", "start"])
-        precondition(chat.live?.finished == true && chat.cloudProgress == nil && !chat.executing)
+        precondition(chat.live?.finished == true && chat.processStatus == nil && !chat.executing)
         precondition(chat.live?.lines.first?.text == "第一段\n\n第二段")
         precondition(chat.live?.lines.first?.stream?.sections == ["第一段"])
         precondition(chat.live?.lines.first?.stream?.tail == "第二段")
@@ -329,7 +329,7 @@ import Foundation
             update.runID = n.isMultiple(of: 7) ? "different" : "r"
             update.text = "step \(n)"
             timeline.replace([update, answer])
-            let split = update.failed || !update.photos.isEmpty || update.runID != "r"
+            let split = !update.photos.isEmpty || update.runID != "r"
             let ids = split ? ["older", "step", "answer"] : ["older", "answer"]
             precondition(timeline.blocks.map(\.id) == ids)
             precondition(timeline.blocks.flatMap(\.range) == Array(timeline.rows.indices))

@@ -193,7 +193,7 @@ struct ComposerGlass: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: compact ? 22 : 25, style: compact ? .circular : .continuous)
+        let shape = RoundedRectangle(cornerRadius: compact ? 21 : 24, style: compact ? .circular : .continuous)
         let dark = scheme == .dark
         return content.background {
             if solid || contrast == .increased {
@@ -206,17 +206,17 @@ struct ComposerGlass: ViewModifier {
                     } else {
                         shape.fill(.thinMaterial)
                     }
+                    // A narrow neutral edge leaves actual content visible through the lens.
                     shape.fill(LinearGradient(
-                        colors: [.white.opacity(dark ? 0.115 : 0.54), .clear,
-                                 Color.blue.opacity(dark ? 0.035 : 0.045), .white.opacity(dark ? 0.04 : 0.26)],
+                        colors: [.white.opacity(dark ? 0.06 : 0.28), .clear, .white.opacity(dark ? 0.02 : 0.15)],
                         startPoint: .top, endPoint: .bottom))
                     shape.strokeBorder(LinearGradient(
-                        colors: [.white.opacity(dark ? 0.6 : 1), Color.primary.opacity(0.07),
-                                 Color.primary.opacity(0.16), .white.opacity(dark ? 0.32 : 0.94)],
-                        startPoint: focused ? .top : .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: focused ? 1.4 : 1)
+                        colors: [.white.opacity(dark ? 0.40 : 0.88), Color.primary.opacity(dark ? 0.15 : 0.20),
+                                 Color.primary.opacity(0.07), .white.opacity(dark ? 0.20 : 0.86)],
+                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.65)
                 }
-                .shadow(color: Color.black.opacity(dark ? 0.30 : 0.13), radius: focused ? 6 : 4, y: 1)
+                .padding(.vertical, compact ? 1 : 0)
+                .shadow(color: Color.black.opacity(dark ? 0.18 : 0.052), radius: focused ? 7 : 5, y: 1)
                 .animation(reduced ? nil : .easeInOut(duration: 0.22), value: focused)
             }
         }
@@ -415,13 +415,13 @@ struct ComposerAction: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(stopping ? Color.ink : (enabled ? Palette.fill(accent) : Color.primary.opacity(0.12)))
+            Circle().fill(stopping || enabled ? Palette.fill(accent) : Color.primary.opacity(0.10))
                 .frame(width: 32, height: 32).allowsHitTesting(false)
             switch action {
             case .stop(let model):
                 Button { model.stop() } label: {
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
-                        .fill(Color.paper).frame(width: 14, height: 14)
+                        .fill(Palette.foreground(accent)).frame(width: 11, height: 11)
                 }.accessibilityLabel("停止执行").disabled(model.sending || model.run.isEmpty)
                     .transition(reduced ? .identity : .opacity)
             case .send(let send):

@@ -18,6 +18,8 @@ pages=(launch login register loginKeyboard registerKeyboard home avatar picker h
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
 if [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesDark preferencesLarge preferencesSearch preferencesColors preferencesColorsDark profile reading memories memoriesDark haviMemories)
+elif [[ "${1:-}" = --sessions ]]; then
+    pages=(home homeKeyboard flowMotion flowStart flowStream flowDone agent agentOpen activityOpen haviReduced haviThread dark composeDark agentDark activityOpenDark haviThreadDark)
 elif [[ "${1:-}" = --home ]]; then
     pages=(home homeOpen homeLarge tools toolsFull loginKeyboard homeKeyboard stopping agent questions dark homeOpenDark composeDark toolsDark agentDark questionsDark)
 elif [[ "${1:-}" = --navigation ]]; then
@@ -111,8 +113,9 @@ PYTHON
         cp "$container/Documents/sidebar-title.txt" build/screens/
         awk '{print "Sidebar title button (pt):", $1, $2; ok=($1 >= 120 && $1 <= 156 && $2 >= 16 && $2 < 35)} END {exit !ok}' build/screens/sidebar-title.txt
     fi
-    if [[ "$page" = sidebarMotion* || ( "$page" = havi && "${1:-}" != --essentials && "${1:-}" != --navigation ) ]]; then
+    if [[ "$page" = flowMotion || "$page" = sidebarMotion* || ( "$page" = havi && "${1:-}" != --essentials && "${1:-}" != --navigation ) ]]; then
         movie=build/screens/havi-motion.mp4
+        if [[ "$page" = flowMotion ]]; then movie=build/screens/home-send.mp4; fi
         if [[ "$page" = sidebarMotion* ]]; then
             movie=build/screens/sidebar-motion.mp4
             if [[ "$page" = sidebarMotionSlow ]]; then movie=build/screens/sidebar-slow.mp4; fi
@@ -168,6 +171,11 @@ if [[ "${1:-}" = --sidebar ]]; then
 fi
 if [[ "${1:-}" = --navigation ]]; then
     scripts/navigation-tests.sh "$device"
+elif [[ "${1:-}" = --sessions ]]; then
+    scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testInlineSend \
+        -only-testing:NavigationTests/NavigationTests/testExecutionSummary \
+        -only-testing:NavigationTests/NavigationTests/testHomeModelControl \
+        -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening
 elif [[ "${1:-}" = --home ]]; then
     scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testHomeInputClearance \
         -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening \

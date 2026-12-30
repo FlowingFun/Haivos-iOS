@@ -72,11 +72,11 @@
                     case "models", "modelsOpen": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
-                    case "questions", "questionsDark", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
+                    case "questions", "questionsDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
-                    case "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
+                    case "haviThread", "haviThreadDark", "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
                     case "haviActivity", "haviActivityLarge", "haviActivityDark": NavigationStack { Inventory(mode: .activity) }
                     case "haviChat": PushedPreview(page: page) { Chat(room: Room(channel: .havi, id: "day", title: "周末徒步计划")) }
                     case "office", "officeDark": PushedPreview(page: page) { OfficeHub() }
@@ -146,7 +146,7 @@
                     // Let the search results and keyboard scenes signal readiness.
                     if ["home", "homeLarge", "homeOpen", "dark", "homeOpenDark"].contains(page)
                         || ["computer", "computerDark", "computerOpen", "computerOpenDark", "computerLarge", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed", "computerLoading"].contains(page)
-                        || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "questions", "questionsDark", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
+                        || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "questions", "questionsDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {
                         for _ in 0..<160 {
@@ -197,7 +197,7 @@
                 }
                 return try sample(path)
             }
-            api.sampleDelay = page == "flowStart" ? 15000 : (page == "flowStream" ? 70 : 0)
+            api.sampleDelay = ["flowStart", "flowTap"].contains(page) ? 15000 : (["flowStream", "flowMotion"].contains(page) ? 70 : 0)
             api.sampleRun = { _ in
                 let tokens = Array(answer)
                 let events = (0...tokens.count).map { index -> JSON in
@@ -277,7 +277,17 @@
                         "main_conversation_id": ProcessInfo.processInfo.environment["GALLERY"] == "haviLarge" ? "" : "main",
                         "conversations": [["id": "day", "title": "周末徒步计划", "kind": "topic"]],
                     ] as Fields)
-            case "/havi/messages?conversation_id=main&limit=50", "/havi/messages?conversation_id=day&limit=50": return JSON([Fields]())
+            case "/havi/messages?conversation_id=main&limit=50", "/havi/messages?conversation_id=day&limit=50":
+                if ProcessInfo.processInfo.environment["GALLERY"]?.hasPrefix("haviThread") == true {
+                    let messages: [Fields] = [
+                        ["id": "h1", "content": "这周还有哪些事需要跟进？", "sequence": 1, "status": "completed",
+                         "created_at": "2026-12-30T09:40:00Z", "output": "还剩两件事。周四确认离线草稿的验收结果，周五把更新说明发给团队。"],
+                        ["id": "h2", "content": "先整理周四的验收清单。", "sequence": 2, "status": "running",
+                         "created_at": "2026-12-30T09:41:00Z"]
+                    ]
+                    return JSON(messages)
+                }
+                return JSON([Fields]())
             case "/havi/updates?conversation_id=main", "/havi/updates?conversation_id=day": return JSON(["items": [Fields]()])
             case "/havi/conversations?archived=false": return JSON(["topics": []])
             case let s where s.contains("/bootstrap?"):
@@ -301,7 +311,10 @@
                         ],
                     ],
                 ]
-                if ["agent", "agentDark"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                if ["agent", "agentDark", "agentOpen"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
+                    rows[2]["data"] = ["tool_name": "Read", "arguments": ["file_path": "项目周报.md"], "result": "完成"] as Fields
+                    rows[3]["data"] = ["tool_name": "Read", "arguments": ["file_path": "测试清单.md"], "result": "完成"] as Fields
+                    rows.append(["message_id": "end", "display_type": "agent_done", "data": ["execution_time_ms": 18540]])
                     rows[4]["data"] = ["tool_name": "核对版本记录", "status": "failed", "result": "没有找到对应的版本记录"]
                 }
                 if ["long", "search", "historyStart", "historyAdded"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {

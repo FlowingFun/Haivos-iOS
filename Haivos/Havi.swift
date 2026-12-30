@@ -742,28 +742,22 @@ struct Commitment: View {
 }
 
 struct HaviStage: View {
-    var size: CGFloat
-    var listening = false
+    let listening: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var size
+
     var body: some View {
-        HaviPortrait(size: size, listening: listening, interactive: true)
-            .background {
-                ZStack {
-                    RadialGradient(
-                        colors: [Color.graphite.opacity(0.12), .clear],
-                        center: .center, startRadius: 0, endRadius: size)
-                    ForEach(0..<3, id: \.self) { i in
-                        Ellipse().stroke(Color.graphite.opacity(0.16 - Double(i) * 0.04), lineWidth: 0.8)
-                            .frame(
-                                width: size * (1.5 + CGFloat(i) * 0.56),
-                                height: size * (0.55 + CGFloat(i) * 0.19))
-                    }
-                    Circle().fill(Color.graphite.opacity(0.55)).frame(width: 6, height: 6)
-                        .offset(x: -size * 0.9, y: -size * 0.18)
-                    Circle().fill(Color.slate.opacity(0.68)).frame(width: 5, height: 5)
-                        .offset(x: size * 0.78, y: size * 0.24)
-                }.rotationEffect(.degrees(-12)).frame(width: size * 2.9, height: size * 1.5)
-                    .accessibilityHidden(true).allowsHitTesting(false)
+        VStack(spacing: 8) {
+            HaviPortrait(size: listening ? 68 : 94, listening: listening, interactive: true)
+                .padding(.bottom, 6)
+            if !listening {
+                Text("还没有消息").font(.title3.weight(.semibold))
+                Text("发条消息，和 Havi 开始对话。").font(.body).foregroundStyle(.secondary)
             }
+        }
+        .multilineTextAlignment(.center).padding(.horizontal, 20)
+        .offset(y: listening || size.isAccessibilitySize ? 0 : -24)
+        .animation(reduced ? nil : .snappy(duration: 0.28), value: listening)
     }
 }
 
