@@ -15,6 +15,7 @@ struct Chat: View {
     @Environment(Session.self) var session
     @Environment(\.scenePhase) var phase
     @State private var model: ChatModel
+    @State private var showingActivity = false
     @State private var options = false
     @AppStorage("wideChat") private var wide = false
     @State private var scrollMode = TranscriptScrollMode.following
@@ -93,6 +94,9 @@ struct Chat: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(welcoming ? .hidden : .visible, for: .navigationBar)
             .preference(key: HideWorkspaceTabs.self, value: typing)
+            .navigationDestination(isPresented: $showingActivity) {
+                Inventory(mode: .activity, profile: true)
+            }
             .toolbar {
                 if let home, home.active {
                     ToolbarItem(placement: .topBarLeading) {
@@ -106,12 +110,27 @@ struct Chat: View {
                         if model.room.channel.device != nil {
                             RemoteThreadTitle(title: title, detail: model.room.context, running: model.executing,
                                 waiting: !(model.live?.requests.isEmpty ?? true) || !model.requests.isEmpty)
-                        } else {
-                            HStack(spacing: 7) {
-                                if model.room.channel == .havi && !showHaviStage {
-                                    HaviPortrait(size: 34, listening: typing || !model.run.isEmpty)
-                                        .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.9)))
+                        } else if model.room.channel == .havi {
+                            Button {
+                                typing = false
+                                showingActivity = true
+                            } label: {
+                                HStack(spacing: 7) {
+                                    if !showHaviStage {
+                                        HaviPortrait(size: 32, listening: typing || !model.run.isEmpty)
+                                            .transition(reduced ? .identity : .opacity)
+                                    }
+                                    Text(verbatim: title)
+                                        .font(.system(size: min(titleSize, 26), weight: .semibold)).lineLimit(1)
                                 }
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                                .animation(reduced ? nil : .easeOut(duration: 0.18), value: showHaviStage)
+                            }
+                            .buttonStyle(IconPress()).foregroundStyle(Color.ink)
+                            .accessibilityLabel(title + "，查看 Havi 活动")
+                            .accessibilityIdentifier("havi-activity")
+                        } else {
+                            Group {
                                 VStack(spacing: 0) {
                                     Text(verbatim: title)
                                         .font(.system(size: min(titleSize, 26), weight: .medium)).tracking(0.1).lineLimit(1)
@@ -119,7 +138,7 @@ struct Chat: View {
                                         Text(model.room.context).font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
                                     }
                                 }
-                            }.animation(reduced ? nil : .easeOut(duration: 0.18), value: showHaviStage)
+                            }
                         }
                     }.accessibilityAddTraits(.isHeader)
                 }
@@ -663,9 +682,9 @@ private struct LiveTranscript: View {
             TranscriptRows(lines: live.lines, model: model, streaming: true)
         }
         if !model.haviDelta.isEmpty {
-            StreamingText(text: model.haviDelta).modifier(HaviReplyBubble())
+            StreamingText(text: model.haviDelta)
         } else if model.room.channel == .havi, model.executing, model.requests.isEmpty {
-            ThinkingDots().frame(minHeight: 20).modifier(HaviReplyBubble()).accessibilityLabel("Havi 正在回复")
+            ThinkingDots().frame(minHeight: 20).accessibilityLabel("Havi 正在回复")
         }
         if !showTools, let live = model.live, !live.runningIDs.isEmpty, live.requests.isEmpty {
             ProgressCaption(text: "正在处理")
@@ -926,6 +945,7 @@ struct Composer: View {
     @Binding var options: Bool
     var keepExpanded = false
     var submissionAllowed = true
+    var destinationBar: (() -> AnyView)? = nil
     let send: () -> Void
     @State private var photos = [PhotosPickerItem]()
     @State private var picking = false
@@ -948,13 +968,13 @@ struct Composer: View {
     }
     private var prompt: String {
         if model.draft.quotation != nil { return "接着问…" }
-        if model.executing { return "追问" }
+        if model.executing { return "跟进" }
         if !model.draft.reply.isEmpty { return "补充所需的信息…" }
         switch model.room.channel {
         case .havi: return "发消息给 Havi"
         case .workbook: return "描述表格处理需求…"
-        case .computer: return model.timeline.rows.isEmpty ? "描述任务…" : "继续对话…"
-        case .cloud: return model.room.id.isEmpty ? "询问 Haivos" : "追问"
+        case .computer: return model.timeline.rows.isEmpty ? (keepExpanded ? "描述一项任务" : "开始新会话") : "跟进"
+        case .cloud: return model.room.id.isEmpty ? "询问任何问题" : "跟进"
         }
     }
     private var compact: Bool {
@@ -1148,9 +1168,15 @@ struct Composer: View {
             }
             if !model.draft.reply.isEmpty { Button("正在补充信息，点此取消") { model.draft.reply = "" }.disabled(locked) }
             inputLine
-            if !compact { controls }
-        }.padding(.horizontal, compact ? 0 : 6)
-            .padding(.top, compact ? 0 : 10).padding(.bottom, compact ? 0 : 4)
+            if !compact {
+                controls
+                if let destinationBar {
+                    Divider().padding(.horizontal, 8)
+                    destinationBar().padding(.horizontal, 6)
+                }
+            }
+        }.padding(.horizontal, compact ? 2 : 6)
+            .padding(.top, compact ? 2 : 12).padding(.bottom, compact ? 2 : 4)
             .modifier(ComposerGlass(compact: compact, focused: typing.wrappedValue))
             .buttonStyle(GlassPress(radius: 22))
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: compact)
@@ -1158,7 +1184,7 @@ struct Composer: View {
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.files.count)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.documents.count)
             .sensoryFeedback(.selection, trigger: model.submission?.id) { _, next in next != nil }
-            .frame(maxWidth: 760).padding(.horizontal, compact ? 22 : 16).padding(.vertical, 6)
+            .frame(maxWidth: 760).padding(.horizontal, 16).padding(.vertical, 6)
             .task(id: typing.wrappedValue && !options) {
                 // Fetch only when composing in the cloud. Opening the picker
                 // still refreshes the catalog and reports any network errors.

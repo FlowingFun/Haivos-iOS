@@ -140,7 +140,9 @@ struct Line: Identifiable {
         if kind == "tool_call" || kind == "subagent_start" {
             line.tool = data.tool_name.string.or(data.display_name.string.or("子任务"))
             line.ref = item.tool_result_ref
-            line.operation = ToolOperation(line.tool, data.arguments)
+            line.operation = kind == "subagent_start" ? ToolOperation(data.display_name.string, data, subagent: true)
+                : ToolOperation(line.tool, data.arguments)
+            line.operation?.receive(data)
             line.text = detail(data).or(data.goal.string)
         } else if !["user", "assistant", "plan", "commentary", "error"].contains(kind) {
             line.text = ""
@@ -235,6 +237,11 @@ struct LiveRun {
     var finished = false
     var issue = ""
 
+    var inlineWait: Bool {
+        guard !compacting, let last = lines.last, last.isActivity, !last.tool.isEmpty else { return false }
+        return (last.operation?.family ?? .tools) == .tools
+    }
+
     var waiting: String? {
         guard !finished, requests.isEmpty, runningIDs.isEmpty else { return nil }
         if compacting { return "正在压缩上下文" }
@@ -318,7 +325,7 @@ struct LiveRun {
             lines.append(
                 Line(
                     id: "agent-" + data.instance_id.string, text: data.goal.string.or(data.description.string),
-                    tool: data.display_name.string.or("子任务"), running: true))
+                    tool: data.display_name.string.or("子任务"), operation: ToolOperation(data.display_name.string, data, subagent: true), running: true))
         case "subagent_complete":
             runningIDs.remove("agent-" + data.instance_id.string)
             if let index = lines.lastIndex(where: { $0.id == "agent-" + data.instance_id.string }) {
@@ -341,6 +348,7 @@ struct LiveRun {
                 lines[index].text += "\n" + Line.detail(data)
                 lines[index].running = false
                 lines[index].failed = Line.failedStep(data)
+                lines[index].operation?.receive(data)
                 lines[index].changes = data.diff
                 lines[index].photos = data.images.items.map { $0.attachment_id.string.or($0.id) }.filter { !$0.isEmpty }
             }
@@ -1048,58 +1056,5 @@ struct ExecutionTiming: Equatable {
         }
         guard let seconds, seconds > 0 else { return nil }
         return "用时 " + Self.elapsed(seconds)
-    }
-}
-
-struct ToolOperation {
-    let kind: String
-    let paths: [String]
-    let detail: String
-
-    init(_ name: String, _ args: JSON) {
-        let path = args.file_path.string
-        paths = ([path] + args.edits.items.map { $0.file_path.string }).filter { !$0.isEmpty }
-        detail = args.description.string.or((path as NSString).lastPathComponent)
-        switch name {
-        case "Read": kind = "读取文件"
-        case "Edit", "Write": kind = "编辑文件"
-        case "Bash":
-            let executable = args.command.string.split(whereSeparator: \.isWhitespace).first.map(String.init) ?? ""
-            switch args.action.string {
-            case "read_output", "output": kind = "查看命令输出"
-            case "stop": kind = "终止命令"
-            default: kind = ["rg", "grep", "find", "fd"].contains(executable) ? "执行搜索" : "运行命令"
-            }
-        case "Grep", "WebSearch": kind = "执行搜索"
-        case "Glob": kind = "查找文件"
-        case "AskUser": kind = "询问用户"
-        case "Skill": kind = args.action.string == "search" ? "查找技能" : "加载技能"
-        case "Browser": kind = "浏览网页"
-        case "RunSubagent": kind = "运行子任务"
-        default: kind = name
-        }
-    }
-
-    static func summary(_ lines: ArraySlice<Line>) -> String {
-        let operations = lines.map { $0.operation ?? ToolOperation($0.tool, JSON()) }
-        if let running = lines.last(where: { $0.running }) {
-            guard let operation = running.operation else { return running.tool }
-            if !operation.detail.isEmpty { return operation.detail }
-            return "正在" + operation.kind
-        }
-        let groups = Dictionary(grouping: operations, by: \.kind)
-        var seen = Set<String>()
-        let kinds = ["编辑文件", "读取文件", "运行命令", "查看命令输出", "执行搜索"] + operations.map(\.kind)
-        return kinds.compactMap { kind -> String? in
-            guard seen.insert(kind).inserted, let group = groups[kind] else { return nil }
-            switch kind {
-            case "读取文件", "编辑文件":
-                let count = Set(group.flatMap(\.paths)).count
-                return count > 1 ? "\(kind.prefix(2)) \(count) 个文件" : kind
-            case "运行命令": return group.count > 1 ? "运行多个命令" : kind
-            case "执行搜索": return group.count > 1 ? "搜索 \(group.count) 次" : kind
-            default: return group.count > 1 ? "\(kind) \(group.count) 次" : kind
-            }
-        }.joined(separator: "、")
     }
 }

@@ -344,3 +344,15 @@ extension JSON {
         return "已启用 · 下次执行 " + local
     }
 }
+
+/// Project the end of a vertical drag on the recent conversations stack.
+/// The projected distance and release velocity are both measured in points.
+enum RecentStackGesture {
+    static func commits(expanded: Bool, x: CGFloat, y: CGFloat, velocity: CGFloat) -> Bool {
+        let direction: CGFloat = expanded ? 1 : -1
+        guard direction * y > max(8, abs(x) * 1.5) else { return false }
+        let predicted = (y + 0.15 * velocity) * direction
+        // Either direction travels a quarter of the reveal distance before settling.
+        return predicted >= 32
+    }
+}

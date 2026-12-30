@@ -90,19 +90,6 @@ private struct UserBubbleLayout: Layout {
     }
 }
 
-struct HaviReplyBubble: ViewModifier {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.dynamicTypeSize) private var typeSize
-
-    func body(content: Content) -> some View {
-        UserBubbleLayout(fraction: typeSize.isAccessibilitySize ? 1 : 0.88) {
-            content.padding(.horizontal, 16).padding(.vertical, 8)
-                .background(Color.primary.opacity(scheme == .dark ? 0.08 : 0.05),
-                            in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-    }
-}
-
 struct MessageRow: View {
     @Environment(Session.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -110,6 +97,7 @@ struct MessageRow: View {
     let model: ChatModel
     var streaming = false
     var canFork = true
+    var operationLabel: String? = nil
     var focus: (() -> Void)?
     @State private var selecting = false
     @State private var actionsVisible = false
@@ -159,11 +147,10 @@ struct MessageRow: View {
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        let remote = model.room.channel.device != nil
-                        Image(systemName: remote ? "terminal" : "chevron.left.forwardslash.chevron.right")
-                            .font(remote ? .system(size: 16) : .caption2)
-                            .foregroundStyle(Color.quiet).accessibilityHidden(true)
-                        DetailTitle(title: line.operation?.detail.or(line.tool) ?? line.tool, expanded: expanded).font(stepFont).foregroundStyle(Color.subtext)
+                        ExecutionGlyph(name: line.operation?.icon.rawValue ?? "Wrench")
+                            .foregroundStyle(Color.quiet)
+                        DetailTitle(title: operationLabel ?? line.operation?.detail.or(line.tool) ?? line.tool, expanded: expanded)
+                            .font(stepFont).foregroundStyle(Color.subtext)
                     }
                 }.disclosureGroupStyle(ToolStepStyle())
                     .task(id: expanded) { if expanded && output.isEmpty { await loadTool() } }
@@ -171,7 +158,7 @@ struct MessageRow: View {
             } else {
                 if !line.text.isEmpty {
                     if line.mine {
-                        UserBubbleLayout(fraction: typeSize.isAccessibilitySize ? 1 : (model.room.channel == .havi ? 0.88 : 0.78)) {
+                        UserBubbleLayout(fraction: typeSize.isAccessibilitySize ? 1 : 0.78) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(verbatim: line.text + output).reading().textSelection(.enabled)
                                     .lineLimit(longQuestion && !unfolded ? 8 : nil)
@@ -182,8 +169,8 @@ struct MessageRow: View {
                                 }
                             }.foregroundStyle(.primary)
                                 .padding(.horizontal, model.room.channel == .havi ? 16 : 18)
-                                .padding(.vertical, model.room.channel == .havi ? 8 : 10)
-                                .frame(minHeight: model.room.channel == .havi ? 38 : 48)
+                                .padding(.vertical, 10)
+                                .frame(minHeight: 48)
                                 .background(
                                     accent == "默认"
                                         ? Color.adaptive(0xf3f3f3, 0x414141)
@@ -202,9 +189,7 @@ struct MessageRow: View {
                         if line.failed {
                             Label("未完成", systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(.secondary)
                         }
-                        if model.room.channel == .havi {
-                            RichText(line.text + output).modifier(HaviReplyBubble())
-                        } else if streaming, let reply = line.stream {
+                        if streaming, let reply = line.stream {
                             StreamParagraphs(reply: reply).modifier(StreamEntrance())
                         } else {
                             RichText(line.text + output)

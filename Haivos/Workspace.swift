@@ -24,7 +24,7 @@ struct MainTabs: View {
     @State private var projects = [JSON]()
     @State private var error = ""
     @State private var loading = true
-    @ScaledMetric(relativeTo: .body) private var greetingSize: CGFloat = 18
+    @ScaledMetric(relativeTo: .body) private var greetingSize: CGFloat = 20
     @Environment(\.dynamicTypeSize) private var typeSize
     private enum Place: Hashable { case search, preferences }
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -164,22 +164,22 @@ struct MainTabs: View {
 
     private var greeting: String {
         switch Calendar.current.component(.hour, from: Date()) {
-        case 5..<12: return "早上好 👋"
-        case 12..<18: return "下午好 👋"
-        default: return "晚上好 👋"
+        case 5..<12: return "早上好"
+        case 12..<18: return "下午好"
+        default: return "晚上好"
         }
     }
 
     private var welcome: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 4) {
+            VStack(spacing: 5) {
                 Text(greeting).fontWeight(.medium)
-                Text("今天想做点什么？").foregroundStyle(Color.quiet)
+                Text("今天想做些什么？").foregroundStyle(Color.quiet)
             }.font(.system(size: greetingSize)).multilineTextAlignment(.center)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             if !index.latest.isEmpty {
-                Divider().padding(.horizontal, 8).padding(.vertical, 24).accessibilityHidden(true)
+                Color.clear.frame(height: 26).accessibilityHidden(true)
                 RecentStack(items: index.latest, project: projectName) { item in
                     target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
                 }
@@ -376,10 +376,10 @@ private struct RecentStack: View {
     @GestureState private var pull: CGFloat = 0
     private var stacked: Bool { items.count > 1 && !expanded }
     private var canFold: Bool { expanded && !typeSize.isAccessibilitySize }
-    private let shape = RoundedRectangle(cornerRadius: 21, style: .continuous)
+    private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: expanded ? 20 : 0) {
             if expanded && items.count > 1 {
                 HStack {
                     Text("最近会话").font(.headline)
@@ -397,14 +397,7 @@ private struct RecentStack: View {
                 Button {
                     if stacked { setExpanded(true) } else { open(item) }
                 } label: {
-                    HStack(spacing: 6) {
-                        card(item)
-                        if stacked {
-                            Text("\(items.count) 条").font(.footnote.weight(.medium))
-                                .foregroundStyle(.secondary).fixedSize()
-                                .padding(.trailing, 16)
-                        }
-                    }
+                    card(item)
                     .background { backing }
                     .contentShape(Rectangle())
                 }
@@ -412,7 +405,8 @@ private struct RecentStack: View {
                 .contextMenu { if !stacked { PinRoomButton(id: item.id) } }
                 .accessibilityIdentifier(stacked ? "recent-expand" : "recent-room-\(item.id)")
                 .accessibilityHint(stacked ? "展开最近会话" : "打开会话")
-                .padding(.bottom, stacked ? (items.count > 2 ? 14 : 7) : 0)
+                .accessibilityValue(stacked ? "共 \(items.count) 条" : "")
+                .padding(.bottom, stacked ? 13 : 0)
                 .zIndex(item.id == items.first?.id ? 1 : 0)
                 .transition(reduced ? .opacity : .offset(y: -52).combined(with: .scale(scale: 0.95, anchor: .top)).combined(with: .opacity))
             }
@@ -432,7 +426,8 @@ private struct RecentStack: View {
                 }
                 .onEnded { value in
                     let d = value.translation
-                    guard items.count > 1, abs(d.height) > max(32, abs(d.width) * 1.5) else { return }
+                    guard items.count > 1, RecentStackGesture.commits(expanded: expanded,
+                        x: d.width, y: d.height, velocity: value.velocity.height) else { return }
                     if stacked && d.height < 0 { setExpanded(true) }
                     else if canFold && d.height > 0 { setExpanded(false) }
                 },
@@ -450,17 +445,16 @@ private struct RecentStack: View {
     }
 
     private func setExpanded(_ value: Bool) {
-        withAnimation(reduced ? .easeOut(duration: 0.15) : .spring(response: 0.43, dampingFraction: 0.86)) {
+        withAnimation(reduced ? .easeOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.85)) {
             expanded = value
         }
     }
 
     private var backing: some View {
-        let depth = 7 + max(0, -pull) * 3
+        let depth = 13 + max(0, -pull) * 9
         return ZStack {
             if stacked {
-                if items.count > 2 { plate.scaleEffect(0.90, anchor: .bottom).offset(y: depth * 2) }
-                plate.scaleEffect(0.95, anchor: .bottom).offset(y: depth)
+                plate.scaleEffect(0.96, anchor: .bottom).offset(y: depth)
             }
             plate
         }
@@ -500,13 +494,10 @@ private struct RecentStack: View {
                 }.font(.footnote).foregroundStyle(Color.quiet)
             }.font(.system(size: textSize)).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
-            if !stacked {
-                Image(systemName: "chevron.forward").font(.footnote.weight(.medium))
-                    .foregroundStyle(.secondary).accessibilityHidden(true).padding(.trailing, 16)
-            }
+
         }
-        .padding(.leading, 12).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
+        .padding(.horizontal, 12).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
         .contentShape(Rectangle())
     }
 }

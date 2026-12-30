@@ -43,6 +43,22 @@ final class NavigationTests: XCTestCase {
         }
     }
 
+    func testHaviProfileShowsActivity() {
+        let app = launch("haviThread")
+        find(app, "havi-activity").tap()
+        _ = find(app, "havi-activity-list")
+        _ = find(app, "整理本周访谈记录")
+        capture("navHaviActivity")
+    }
+
+    func testSettingsSections() {
+        let app = launch("preferences")
+        find(app, "settings-通用").tap()
+        _ = find(app, "阅读与排版")
+        _ = find(app, "底栏快捷入口")
+        capture("navGeneral")
+    }
+
     func testInlineSend() {
         let app = launch("flowTap")
         let input = find(app, "composer-input")

@@ -23,9 +23,11 @@ elif [[ "${1:-}" = --sessions ]]; then
 elif [[ "${1:-}" = --home ]]; then
     pages=(home homeOpen homeLarge tools toolsFull loginKeyboard homeKeyboard stopping agent questions dark homeOpenDark composeDark toolsDark agentDark questionsDark)
 elif [[ "${1:-}" = --navigation ]]; then
-    pages=(home homeOpen sidebar havi tools toolsPin toolsFull toolsReplace toolsUnpin pinnedComputer sidebarPin sidebarFull sidebarUnpin sidebarReplace
-           preferences login loginKeyboard homeKeyboard stopping computerOpen computerFocus computerDraft computerDismissed
-           dark composeDark sidebarDark sidebarFullDark toolsDark loginDark computerDraftDark)
+    pages=(home homeOpen sidebar tools preferences preferencesSearch preferencesColors haviThread haviTopics haviActivity
+           toolsPin toolsFull toolsReplace toolsUnpin pinnedComputer sidebarPin sidebarFull sidebarUnpin sidebarReplace
+           login loginKeyboard homeKeyboard stopping computerOpen computerFocus computerDraft computerDismissed
+           agentOpen activityOpen questions dark composeDark sidebarDark sidebarFullDark toolsDark loginDark computerDraftDark
+           preferencesDark haviThreadDark haviActivityDark)
 elif [[ "${1:-}" = --review ]]; then
     # Keep related states on the same simulator and switch appearance only once.
     # Let the simulator present any first-use keyboard tips before editing a draft.

@@ -15,31 +15,26 @@ struct Tools: View {
         let matches = features.filter { search.matches($0.rawValue) || search.matches($0.detail) }
         let columns = typeSize.isAccessibilitySize
             ? [GridItem(.flexible())]
-            : [GridItem(.adaptive(minimum: 134, maximum: 236), spacing: 16)]
+            : [GridItem(.flexible(), spacing: 20), GridItem(.flexible(), spacing: 20)]
         return ScrollView {
             if matches.isEmpty {
                 ContentUnavailableView.search(text: query)
             } else {
-                VStack(spacing: 18) {
-                    if search.term.isEmpty {
-                        Text("长按卡片可添加到底部导航").font(.footnote).foregroundStyle(.secondary)
+                LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
+                    ForEach(matches, id: \.self) { item in
+                        NavigationLink {
+                            item.screen
+                        } label: {
+                            card(item, search: search)
+                        }.buttonStyle(GlassTile(radius: 22.8))
+                            .transition(reduced ? .identity : .opacity)
+                            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22.8, style: .continuous))
+                            .accessibilityIdentifier("tool-\(item.tabID)")
+                            .contextMenu { pinAction(item) }
+                            .accessibilityHint(item.detail + "。长按可管理底部导航")
+                            .accessibilityActions { pinAction(item) }
                     }
-                    LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
-                        ForEach(matches, id: \.self) { item in
-                            NavigationLink {
-                                item.screen
-                            } label: {
-                                card(item, search: search)
-                            }.buttonStyle(GlassTile(radius: 24))
-                                .transition(reduced ? .identity : .opacity)
-                                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 24, style: .continuous))
-                                .accessibilityIdentifier("tool-\(item.tabID)")
-                                .contextMenu { pinAction(item) }
-                                .accessibilityHint(item.detail)
-                                .accessibilityActions { pinAction(item) }
-                        }
-                    }
-                }.frame(maxWidth: 740).padding(.horizontal, 18).padding(.vertical, 14)
+                }.frame(maxWidth: 448).padding(.horizontal, 20).padding(.vertical, 16)
                     .animation(reduced ? nil : .easeOut(duration: 0.16), value: matches)
             }
         }
@@ -54,7 +49,7 @@ struct Tools: View {
                 Button(action: openSidebar) { MenuGlyph() }.accessibilityLabel("打开侧栏")
             }
             ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink { Preferences() } label: { Image(systemName: "gearshape") }
+                NavigationLink { Preferences() } label: { AccountAvatar(size: 26) }
                     .accessibilityLabel("设置")
             }
         }
@@ -91,7 +86,7 @@ struct Tools: View {
     }
 
     private func card(_ item: Shortcut, search: ListSearch) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 22.8, style: .continuous)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 SearchMatchText(text: item.rawValue, query: search.term)
@@ -110,7 +105,7 @@ struct Tools: View {
                 .font(.system(size: 23, weight: .semibold)).symbolRenderingMode(.hierarchical)
                 .foregroundStyle(item.cardColor.gradient).frame(width: 26, height: 26)
                 .accessibilityHidden(true)
-        }.padding(19).frame(maxWidth: .infinity, minHeight: 116, alignment: .leading)
+        }.padding(16).frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
             .foregroundStyle(.primary).multilineTextAlignment(.leading)
             .contentShape(shape)
     }
@@ -560,6 +555,7 @@ struct DeviceSpace: View {
         ZStack {
             if composing {
                 Rectangle().fill(.regularMaterial)
+                    .overlay(Color.ink.opacity(0.075).allowsHitTesting(false))
                     .contentShape(Rectangle())
                     .onTapGesture { dismissComposer() }
                     .gesture(DragGesture(minimumDistance: 16).onEnded { value in
@@ -653,7 +649,7 @@ struct DeviceSpace: View {
                 HStack(spacing: 6) {
                     Text(project.name.string.or("未命名项目")).font(.callout.weight(.medium)).foregroundStyle(Color.ink)
                         .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
-                    Image(systemName: "chevron.forward").font(.caption2.weight(.medium))
+                    Image(systemName: "chevron.forward").font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary).fixedSize()
                         .rotationEffect(.degrees(open ? (layoutDirection == .rightToLeft ? -90 : 90) : 0))
                         .frame(minWidth: 14, minHeight: 24).accessibilityHidden(true)

@@ -24,7 +24,7 @@ extension Color {
     static let mist = adaptive(0xf1f1f1, 0x262626)
     static let inset = adaptive(0xebebeb, 0x303030)
     static let line = adaptive(0xe0e0e0, 0x424242)
-    static let canvas = adaptive(0xfafafa, 0x101010)
+    static let canvas = adaptive(0xffffff, 0x101010)
     static let sheetSurface = adaptive(0xffffff, 0x202020)
 }
 
@@ -193,7 +193,7 @@ struct ComposerGlass: ViewModifier {
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: compact ? 21 : 24, style: compact ? .circular : .continuous)
+        let shape = RoundedRectangle(cornerRadius: compact ? 24 : 26, style: compact ? .circular : .continuous)
         let dark = scheme == .dark
         return content.background {
             if solid || contrast == .increased {
@@ -202,7 +202,7 @@ struct ComposerGlass: ViewModifier {
             } else {
                 ZStack {
                     if #available(iOS 26.0, *) {
-                        Color.clear.glassEffect(.regular, in: shape).clipShape(shape)
+                        Color.clear.glassEffect(.regular, in: shape)
                     } else {
                         shape.fill(.thinMaterial)
                     }
@@ -215,8 +215,7 @@ struct ComposerGlass: ViewModifier {
                                  Color.primary.opacity(0.07), .white.opacity(dark ? 0.20 : 0.86)],
                         startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.65)
                 }
-                .padding(.vertical, compact ? 1 : 0)
-                .shadow(color: Color.black.opacity(dark ? 0.18 : 0.052), radius: focused ? 7 : 5, y: 1)
+                .shadow(color: Color.black.opacity(dark ? 0.25 : 0.075), radius: focused ? 10 : 7, y: 2)
                 .animation(reduced ? nil : .easeInOut(duration: 0.22), value: focused)
             }
         }

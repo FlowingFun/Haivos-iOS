@@ -42,18 +42,9 @@ struct ComputerInput: View {
                 }.padding(.horizontal, 20)
             }
             if !model.warning.isEmpty { Notice(model.warning).padding(.horizontal, 20) }
-            if composing {
-                if !validProject && loadingProjects {
-                    ProgressView("正在读取项目").controlSize(.small).frame(minHeight: 44)
-                } else if !projects.isEmpty || !project.isEmpty {
-                    destinations
-                        .padding(.horizontal, 20).frame(maxWidth: 760)
-                        .buttonStyle(.plain)
-                        .transition(reduceMotion ? .identity : .move(edge: .bottom).combined(with: .opacity))
-                }
-            }
             Composer(model: model, typing: typing, options: $options,
-                     keepExpanded: composing, submissionAllowed: validProject) { prepare() }
+                     keepExpanded: composing, submissionAllowed: validProject,
+                     destinationBar: showsDestinations ? { AnyView(destinationRow) } : nil) { prepare() }
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: composing)
         .disabled(checking)
@@ -94,6 +85,19 @@ struct ComputerInput: View {
         let project: String
         let available: Bool
         let retry: Int
+    }
+
+    private var showsDestinations: Bool {
+        composing && (!projects.isEmpty || !project.isEmpty)
+    }
+
+    @ViewBuilder private var destinationRow: some View {
+        if !validProject && loadingProjects {
+            ProgressView("正在读取项目").controlSize(.small).frame(minHeight: 44)
+        } else {
+            destinations.buttonStyle(.plain)
+                .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 6)))
+        }
     }
 
     private var destinations: some View {

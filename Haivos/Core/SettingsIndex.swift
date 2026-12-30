@@ -89,3 +89,38 @@ extension PinnedShortcuts {
         [.home, .havi] + items.map(WorkspaceTab.tool) + [.more]
     }
 }
+
+/// The settings menu exposes destinations supported by this client.
+/// A search result uses the very same action as its section.
+enum SettingsSection: String, CaseIterable, Identifiable {
+    case personal = "个性化", apps = "应用", data = "数据控制", security = "安全"
+    case general = "通用", about = "关于"
+    var id: String { rawValue }
+    var entries: [SettingsEntry] {
+        switch self {
+        case .personal: [.memories, .havi]
+        case .data: [.browser]
+        case .security: [.password, .logout]
+        case .general: [.appearance, .accent, .reading, .pinned]
+        case .apps, .about: []
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .personal: "slider.horizontal.3"
+        case .apps: "square.grid.2x2"
+        case .data: "checkmark.shield"
+        case .security: "lock"
+        case .general: "gearshape"
+        case .about: "info.circle"
+        }
+    }
+    func matches(_ query: String) -> Bool {
+        let term = ListSearch(query)
+        switch self {
+        case .apps: return term.matches("应用 扩展 工具 插件")
+        case .about: return term.matches("关于 Haivos 版本 构建号")
+        default: return term.matches(rawValue)
+        }
+    }
+}

@@ -21,6 +21,7 @@ struct HaviHub: View {
     @Environment(\.scenePhase) var phase
     @State private var main: ChatModel?
     @State private var showingTopics = false
+    @State private var topicQuery = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -31,7 +32,7 @@ struct HaviHub: View {
                     .toolbar {
                         ToolbarItem(placement: .topBarLeading) {
                             Button { showingTopics = true } label: {
-                                Image(systemName: "list.bullet")
+                                Image(systemName: "bubble.left.and.bubble.right")
                                     .overlay(alignment: .topTrailing) {
                                         if main.haviAttentionCount > 0 {
                                             Circle().fill(.red).frame(width: 8, height: 8).offset(x: 3, y: -3)
@@ -40,13 +41,14 @@ struct HaviHub: View {
                                     }
                                     .animation(reduceMotion ? nil : .easeOut(duration: 0.16),
                                                value: main.haviAttentionCount > 0)
-                            }.accessibilityLabel("话题与活动")
+                            }.accessibilityLabel("话题").accessibilityIdentifier("havi-topics")
                                 .accessibilityValue("待处理及未读 \(main.haviAttentionCount) 条")
                         }
                     }
                     .appSheet(isPresented: $showingTopics, onDismiss: {
                         room = nil
                         shortcut = nil
+                        topicQuery = ""
                     }) {
                         NavigationStack {
                             panel.toolbar { ToolbarItem(placement: .topBarLeading) { SheetClose() } }
@@ -96,13 +98,20 @@ struct HaviHub: View {
                     }
                 }
             }
-            shortcuts
             topicsSection
-        }.navigationTitle("话题与活动").navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle("话题").navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $topicQuery, prompt: "搜索话题")
             .contentMargins(.top, 0, for: .scrollContent)
             .navigationDestination(item: $shortcut) { Inventory(mode: $0) }
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Menu {
+                        Button("活动", systemImage: "clock") { shortcut = .activity }
+                        Button("长期委托", systemImage: "arrow.triangle.2.circlepath") { shortcut = .commitments }
+                        Button("成果", systemImage: "tray.full") { shortcut = .results }
+                    } label: {
+                        Label("话题选项", systemImage: "ellipsis")
+                    }
                     NavigationLink {
                         Reports(boot: boot)
                     } label: {
@@ -164,7 +173,17 @@ struct HaviHub: View {
         NavigationLink {
             Chat(room: Room(channel: .havi, id: topic.id, title: topic.title.string))
         } label: {
-            FeatureRow(title: topic.title.string, detail: topic.shortDate, icon: "number", tint: .subtext)
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "bubble.left").font(.system(size: 19))
+                    .foregroundStyle(Color.subtext).frame(width: 24, height: 24).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    SearchMatchText(text: topic.title.string.or("新话题"), query: topicQuery)
+                        .font(.body).foregroundStyle(Color.ink).lineLimit(2)
+                    if !topic.shortDate.isEmpty {
+                        Text(topic.shortDate).font(.subheadline).foregroundStyle(Color.quiet)
+                    }
+                }
+            }.padding(.vertical, 6)
         }
         .contextMenu {
             Button("修改名称") {
@@ -202,10 +221,13 @@ struct HaviHub: View {
                         .foregroundStyle(Color.subtext).frame(minHeight: 44)
                 }
             }.buttonStyle(GlassPress()).padding(.vertical, 2)
-            ForEach(
-                (boot.conversations.items + more).filter { $0.kind.string == "topic" && $0.archived_at.missing }
-            ) { topic in
-                topicRow(topic)
+            let search = ListSearch(topicQuery)
+            let topics = (boot.conversations.items + more).filter {
+                $0.kind.string == "topic" && $0.archived_at.missing && search.matches($0.title.string)
+            }
+            ForEach(topics) { topic in topicRow(topic) }
+            if topics.isEmpty && !search.term.isEmpty {
+                ContentUnavailableView.search(text: topicQuery)
             }
             if !cursor.isEmpty {
                 Button(paging ? "正在读取…" : "更多话题") {
@@ -231,18 +253,6 @@ struct HaviHub: View {
             }
 
         }
-    }
-
-    private var shortcuts: some View {
-        let layout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 4))
-        return layout {
-            HaviShortcut(selection: $shortcut, mode: .activity, symbol: "waveform.path.ecg", color: .graphite)
-            HaviShortcut(selection: $shortcut, mode: .results, symbol: "tray.full", color: .graphite)
-            HaviShortcut(
-                selection: $shortcut, mode: .commitments, symbol: "arrow.triangle.2.circlepath", color: .graphite)
-        }.padding(.vertical, 4).coverRow()
     }
 
     func action(_ work: @escaping () async throws -> Void) {
@@ -294,6 +304,7 @@ enum InventoryMode: String, Hashable {
 struct Inventory: View {
     @Environment(Session.self) var session
     let mode: InventoryMode
+    var profile = false
     @State private var entries = [JSON]()
     @State private var generation = 0
     @State private var workspace = JSON()
@@ -320,6 +331,14 @@ struct Inventory: View {
         let artifacts = workspace.artifacts.items.filter(matches)
         return GlassList(loading: loading && entries.isEmpty && workspace.missing, placeholder: true) {
             if !error.isEmpty { Notice(error) }
+            if profile {
+                VStack(spacing: 10) {
+                    HaviPortrait(size: 76)
+                    Text("Havi").font(.title2.weight(.semibold))
+                }.padding(.vertical, 12).frame(maxWidth: .infinity)
+                Text("活动").font(.headline).accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("havi-activity-list")
+            }
             if mode == .books {
                 NavigationLink {
                     Chat(room: Room(channel: .workbook))
@@ -410,7 +429,8 @@ struct Inventory: View {
                     StatePanel(title: "暂无" + mode.rawValue, detail: mode == .activity ? "新建任务后可在这里查看进度" : "", havi: true)
                 }
             }
-        }.navigationTitle(mode.rawValue).searchable(text: $query)
+        }.navigationTitle(profile ? "Havi" : mode.rawValue).searchable(text: $query)
+            .preference(key: HideWorkspaceTabs.self, value: profile)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if mode == .activity {
@@ -751,36 +771,12 @@ struct HaviStage: View {
             HaviPortrait(size: listening ? 68 : 94, listening: listening, interactive: true)
                 .padding(.bottom, 6)
             if !listening {
-                Text("还没有消息").font(.title3.weight(.semibold))
-                Text("发条消息，和 Havi 开始对话。").font(.body).foregroundStyle(.secondary)
+                Text("今天想聊点什么？").font(.title3.weight(.medium))
             }
         }
         .multilineTextAlignment(.center).padding(.horizontal, 20)
         .offset(y: listening || size.isAccessibilitySize ? 0 : -24)
         .animation(reduced ? nil : .snappy(duration: 0.28), value: listening)
-    }
-}
-
-private struct HaviShortcut: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @Binding var selection: InventoryMode?
-    let mode: InventoryMode
-    let symbol: String
-    let color: Color
-    var body: some View {
-        Button {
-            selection = mode
-        } label: {
-            let stacked = !typeSize.isAccessibilitySize
-            let layout = stacked ? AnyLayout(VStackLayout(spacing: 9)) : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                Image(systemName: symbol).font(.title3.weight(.medium)).foregroundStyle(color)
-                    .frame(minWidth: 36, minHeight: 30)
-                Text(mode.rawValue).font(.subheadline.weight(.medium))
-                    .multilineTextAlignment(stacked ? .center : .leading)
-            }.frame(maxWidth: .infinity, minHeight: 44, alignment: stacked ? .center : .leading)
-                .padding(.vertical, 3).contentShape(Rectangle())
-        }.buttonStyle(GlassPress())
     }
 }
 
