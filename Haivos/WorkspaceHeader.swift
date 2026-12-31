@@ -36,11 +36,21 @@ struct WorkspaceHeader: ToolbarContent {
         }
     }
 
+    // The ungrouped iOS 26 toolbar still adds a 4 pt inset on each
+    // side. Align the controls with Havi without resizing their targets
+    // or changing the navigation bar's safe area during a send.
+    @Environment(\.layoutDirection) private var direction
+    private var leadingShift: CGFloat {
+        if #available(iOS 26.0, *) { return direction == .leftToRight ? -4 : 4 }
+        return 0
+    }
+
     private var menu: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             Button(action: sidebar) { MenuGlyph() }
                 .buttonStyle(WorkspaceHeaderButton())
                 .accessibilityLabel("打开侧栏").accessibilityIdentifier(identifier)
+                .offset(x: leadingShift)
         }
     }
 
@@ -55,6 +65,7 @@ struct WorkspaceHeader: ToolbarContent {
             }
             .buttonStyle(IconPress())
             .accessibilityLabel("设置").accessibilityIdentifier("workspace-account")
+            .offset(x: -leadingShift)
         }
     }
 
