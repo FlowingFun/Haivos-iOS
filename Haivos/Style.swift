@@ -7,7 +7,7 @@ enum InterfaceText {
 
     var font: Font {
         switch self {
-        case .section: .callout.weight(.semibold)
+        case .section: .body.weight(.semibold)
         case .row: .body
         case .emphasizedRow: .body.weight(.medium)
         case .detail: .subheadline
@@ -362,13 +362,14 @@ struct SettingsList<Rows: View>: View {
 
     var body: some View {
         List {
-            rows().listRowBackground(Color.clear)
-                .listRowSeparator(.hidden).listSectionSeparator(.hidden)
+            rows().listRowBackground(Color.sheetSurface)
+                .listRowSeparatorTint(Color.primary.opacity(0.10))
                 .listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 4, trailing: 18))
         }
-        .listStyle(.grouped).listSectionSpacing(22)
+        .listStyle(.insetGrouped).listSectionSpacing(28)
         .environment(\.defaultMinListRowHeight, 52)
-        .scrollContentBackground(.hidden).background(Color.canvas)
+        .scrollContentBackground(.hidden).background(Color(uiColor: .systemGroupedBackground))
+        .preference(key: HideWorkspaceTabs.self, value: true)
         .navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
         .scrollDismissesKeyboard(.interactively)
         .opacity(loading ? 0 : 1).allowsHitTesting(!loading).accessibilityHidden(loading)

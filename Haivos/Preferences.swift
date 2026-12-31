@@ -1,71 +1,180 @@
 import SwiftUI
 
+private struct PreferenceGroup<Rows: View>: View {
+    let title: String
+    @ViewBuilder let rows: () -> Rows
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !title.isEmpty {
+                Text(title).font(.body.weight(.semibold)).foregroundStyle(.secondary)
+                    .padding(.horizontal, 18).accessibilityAddTraits(.isHeader)
+            }
+            VStack(spacing: 0) {
+                rows()
+            }
+            .padding(.horizontal, 18)
+            .background(Color.sheetSurface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        }
+    }
+}
+
 struct Preferences: View {
     @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var type
     @State private var query = ""
     @State private var searching = false
     @State private var section: SettingsSection?
     @State private var profile = false
-    @ScaledMetric(relativeTo: .title2) private var nameSize: CGFloat = 22
 
-    var body: some View {
-        let term = query.trimmed
-        let hits = SettingsEntry.results(for: term, name: session.displayName)
-        let sections = SettingsSection.allCases.filter { term.isEmpty || $0.matches(term) }
-        List {
-            Group {
-                if term.isEmpty || hits.contains(.profile) {
-                    Button { profile = true } label: {
-                        if term.isEmpty {
-                            VStack(spacing: 16) {
-                                AccountAvatar(size: 72)
-                                Text(verbatim: session.displayName)
-                                    .font(.system(size: nameSize, weight: .semibold))
-                                    .lineLimit(2).multilineTextAlignment(.center).lineSpacing(3)
-                            }
-                            .padding(.top, 10).padding(.bottom, 26)
-                            .frame(maxWidth: .infinity).contentShape(Rectangle())
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(session.displayName + "，个人资料与用量")
-                        } else {
-                            SettingLabel("个人资料与用量", icon: "person.crop.circle", query: term)
-                        }
-                    }.buttonStyle(GlassPress(radius: 16))
-                }
-                if !term.isEmpty {
-                    SettingsControls(entries: hits.filter { item in
-                        !sections.contains { $0.entries.contains(item) }
-                    }, query: term)
-                }
-                ForEach(sections) { item in
-                    Button { section = item } label: {
-                        HStack {
-                            SettingLabel(item.rawValue, icon: item.symbol, query: term)
-                            if item == .apps {
-                                Image(systemName: "chevron.forward").font(.caption.weight(.medium))
-                                    .foregroundStyle(Color.quiet).accessibilityHidden(true)
-                            }
-                        }.frame(minHeight: 52).contentShape(Rectangle())
+    private var header: some View {
+        Button { profile = true } label: {
+            VStack(spacing: 9) {
+                AccountAvatar(size: 72)
+                    .overlay(alignment: .bottomTrailing) {
+                        Image(systemName: "pencil").font(.system(size: 16, weight: .medium))
+                            .frame(width: 32, height: 32).background(Color.mist, in: Circle())
                     }
-                    .buttonStyle(GlassPress(radius: 14))
-                    .accessibilityIdentifier("settings-\(item.id)")
-                    .overlay(alignment: .bottom) {
-                        if term.isEmpty && [.personal, .security, .general].contains(item) {
-                            Divider().padding(.leading, 36)
-                        }
+                Text(verbatim: session.displayName).font(.body.weight(.semibold))
+                    .lineLimit(2).multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity).contentShape(Rectangle())
+        }.buttonStyle(IconPress())
+            .accessibilityLabel(session.displayName + "，编辑个人资料")
+            .accessibilityIdentifier("settings-profile")
+    }
+
+    private var arrow: some View {
+        Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.secondary).accessibilityHidden(true)
+    }
+
+    private func link(_ item: SettingsSection) -> some View {
+        Button { section = item } label: {
+            HStack(spacing: 8) {
+                SettingLabel(item.rawValue, icon: item.symbol, query: query.trimmed)
+                arrow
+            }.frame(minHeight: 52).contentShape(Rectangle())
+        }.accessibilityIdentifier("settings-\(item.id)")
+    }
+
+    private var accountLink: some View {
+        Button { profile = true } label: {
+            HStack(spacing: 8) {
+                SettingLabel("个人资料与用量", icon: "chart.xyaxis.line", query: query.trimmed)
+                arrow
+            }.frame(minHeight: 52).contentShape(Rectangle())
+        }
+    }
+
+    private var separator: some View {
+        Divider().padding(.leading, 35)
+    }
+
+    @ViewBuilder private var groups: some View {
+        header
+        PreferenceGroup(title: "自定义 Haivos") {
+            link(.personal)
+            separator
+            link(.apps)
+        }
+        PreferenceGroup(title: "账号") {
+            if let user = session.account?.user, !user.isEmpty {
+                let layout = type.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    SettingLabel(user.contains("@") ? "邮箱" : "用户名",
+                                 icon: user.contains("@") ? "envelope" : "person", query: "")
+                        .fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
+                    if !type.isAccessibilitySize { Spacer(minLength: 4) }
+                    Text(verbatim: user).foregroundStyle(.secondary)
+                        .lineLimit(type.isAccessibilitySize ? nil : 1).truncationMode(.middle)
+                        .padding(.leading, type.isAccessibilitySize ? 37 : 0)
+                        .padding(.bottom, type.isAccessibilitySize ? 12 : 0)
+                }.frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).accessibilityElement(children: .combine)
+                separator
+            }
+            accountLink
+            separator
+            link(.security)
+        }
+        PreferenceGroup(title: "主题") {
+            SettingsControls(entries: [.appearance], query: "")
+            separator
+            AccentSetting(query: "")
+        }
+        PreferenceGroup(title: "偏好设置") {
+            link(.general)
+            separator
+            link(.data)
+            separator
+            link(.about)
+        }
+        PreferenceGroup(title: "") {
+            SettingsControls(entries: [.logout], query: "")
+        }
+    }
+
+    @ViewBuilder private func results(_ term: String) -> some View {
+        let sections = SettingsSection.allCases.filter { $0.matches(term) }
+        let hits = SettingsEntry.results(for: term, name: session.displayName).filter { entry in
+            !sections.contains { $0.entries.contains(entry) }
+        }
+        if hits.isEmpty && sections.isEmpty {
+            ContentUnavailableView.search(text: term)
+        } else {
+            if !sections.isEmpty {
+                PreferenceGroup(title: "") {
+                    ForEach(sections) { item in
+                        link(item)
+                        if item != sections.last { separator }
                     }
                 }
             }
-            .foregroundStyle(Color.ink)
-            .listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
-            .listRowSeparator(.hidden).listRowBackground(Color.clear)
+            if !hits.isEmpty {
+                PreferenceGroup(title: "") {
+                    if hits.contains(.profile) { accountLink }
+                    SettingsControls(entries: hits, query: term)
+                }
+            }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).background(Color.canvas)
-        .overlay {
-            if hits.isEmpty && sections.isEmpty { ContentUnavailableView.search(text: term) }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                if query.trimmed.isEmpty { groups } else { results(query.trimmed) }
+            }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 24)
+                .frame(maxWidth: 620).frame(maxWidth: .infinity)
         }
-        .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
-        .toolbar(.visible, for: .navigationBar)
+        .buttonStyle(.plain).foregroundStyle(Color.ink)
+        .scrollDismissesKeyboard(.interactively)
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .navigationTitle("").navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden().toolbar(.visible, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    withAnimation(reduced ? nil : .snappy(duration: 0.2)) {
+                        searching.toggle()
+                        if !searching { query = "" }
+                    }
+                } label: {
+                    Image(systemName: searching ? "chevron.backward" : "magnifyingglass")
+                }.accessibilityLabel(searching ? "退出搜索" : "搜索设置")
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { dismiss() } label: { Image(systemName: "xmark") }
+                    .accessibilityLabel("关闭设置").accessibilityIdentifier("settings-close")
+            }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if searching { GlassSearchField(text: $query, prompt: "搜索设置内容", autofocus: true) }
+        }
+        .preference(key: HideWorkspaceTabs.self, value: true)
         .navigationDestination(isPresented: $profile) { ProfilePage() }
         .navigationDestination(item: $section) { page in
             switch page {
@@ -76,12 +185,12 @@ struct Preferences: View {
                     .navigationTitle(page.rawValue)
             }
         }
-        .modifier(PageSearch(query: $query, searching: $searching, title: "搜索设置", prompt: "搜索设置"))
         #if DEBUG
         .onAppear {
             let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
             if scene == "preferencesSearch" { searching = true; query = "记忆" }
-            if scene.hasPrefix("preferencesColors") { section = .general }
+            if scene == "preferencesGeneral" { section = .general }
+            if scene == "preferencesAbout" { section = .about }
         }
         #endif
     }
@@ -90,9 +199,16 @@ struct Preferences: View {
 private struct AboutHaivos: View {
     var body: some View {
         SettingsList {
-            LabeledContent("应用", value: "Haivos")
-            LabeledContent("版本", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
-            LabeledContent("构建号", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—")
+            HStack(spacing: 14) {
+                Image("HaviMascot").resizable().scaledToFit().frame(width: 32, height: 32)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Haivos iOS").font(.body)
+                    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+                    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+                    Text(verbatim: version + " (" + build + ")").font(.footnote).foregroundStyle(.secondary)
+                }
+            }.padding(.vertical, 10).accessibilityElement(children: .combine)
         }.navigationTitle("关于")
     }
 }
@@ -146,12 +262,21 @@ private struct SettingsControls: View {
 
     @ViewBuilder private func general(_ entries: [SettingsEntry]) -> some View {
         if entries.contains(.appearance) {
-            Picker(selection: $appearance) {
-                Text("跟随系统").tag(0)
-                Text("浅色").tag(1)
-                Text("深色").tag(2)
-            } label: { SettingLabel("外观", icon: "circle.lefthalf.filled", query: query) }
-                .pickerStyle(.menu)
+            Menu {
+                Picker("外观", selection: $appearance) {
+                    Text("跟随系统").tag(0)
+                    Text("浅色").tag(1)
+                    Text("深色").tag(2)
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    SettingLabel("外观", icon: appearance == 2 ? "moon" : "sun.max", query: query)
+                    Text(appearance == 2 ? "深色" : appearance == 1 ? "浅色" : "跟随系统")
+                        .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+                }.frame(minHeight: 52).contentShape(Rectangle())
+            }.tint(Color.ink).accessibilityIdentifier("settings-appearance")
         }
         if entries.contains(.accent) { AccentSetting(query: query) }
         if entries.contains(.reading) {

@@ -686,8 +686,8 @@ import Foundation
         precondition(settings("密码") == [.password] && settings("登出") == [.logout])
         precondition(settings("云端网页") == [.browser] && settings("可用模型").isEmpty)
         precondition(settings("强调色") == [.accent] && settings("固定") == [.pinned])
-        let actions = SettingsSection.allCases.flatMap(\.entries)
-        precondition(Set(actions) == Set(SettingsEntry.allCases).subtracting([.profile]))
+        let actions = SettingsSection.inlineEntries + SettingsSection.allCases.flatMap(\.entries)
+        precondition(Set(actions) == Set(SettingsEntry.allCases))
         precondition(actions.count == Set(actions).count)
         precondition(SettingsSection.apps.matches("扩展") && SettingsSection.about.matches("版本"))
         for distance in stride(from: CGFloat(0), through: 150, by: 2) {

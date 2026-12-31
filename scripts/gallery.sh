@@ -30,7 +30,8 @@ elif [[ "${1:-}" = --turns ]]; then
 elif [[ "${1:-}" = --gestures ]]; then
     pages=(sidebarProbe stackProbe)
 elif [[ "${1:-}" = --settings ]]; then
-    pages=(preferences preferencesDark preferencesLarge preferencesSearch preferencesColors preferencesColorsDark profile reading memories memoriesDark haviMemories)
+    pages=(preferences preferencesLarge preferencesSearch preferencesGeneral preferencesAbout profile reading memories haviMemories
+           tools computerOpen haviThread agentOpen preferencesDark preferencesColorsDark memoriesDark toolsDark stackProbe sidebarProbe)
 elif [[ "${1:-}" = --sessions ]]; then
     pages=(home homeKeyboard flowMotion flowStart flowStream flowDone agent agentOpen activityOpen haviReduced haviThread dark composeDark agentDark activityOpenDark haviThreadDark)
 elif [[ "${1:-}" = --home ]]; then
@@ -223,6 +224,12 @@ if [[ "${1:-}" = --havi ]]; then
                  -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening)
     fi
     run_checks "${checks[@]}"
+elif [[ "${1:-}" = --settings ]]; then
+    run_checks -only-testing:NavigationTests/NavigationTests/testSettingsSections \
+        -only-testing:NavigationTests/NavigationTests/testSettingsSearchAndProfile \
+        -only-testing:NavigationTests/NavigationTests/testHomeStackSwipes \
+        -only-testing:NavigationTests/NavigationTests/testStableTurn \
+        -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove
 elif [[ "${1:-}" = --turns ]]; then
     checks=(-only-testing:NavigationTests/NavigationTests/testStableTurn
             -only-testing:NavigationTests/NavigationTests/testHomeInputClearance

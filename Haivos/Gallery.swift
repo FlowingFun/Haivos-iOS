@@ -81,7 +81,7 @@
                     case "haviTopics": MainTabs(selected: 1)
                     case "haviChat": PushedPreview(page: page) { Chat(room: Room(channel: .havi, id: "day", title: "周末徒步计划")) }
                     case "office", "officeDark": PushedPreview(page: page) { OfficeHub() }
-                    case "preferences", "preferencesDark", "preferencesLarge", "preferencesSearch",
+                    case "preferences", "preferencesDark", "preferencesLarge", "preferencesSearch", "preferencesGeneral", "preferencesAbout",
                          "preferencesColors", "preferencesColorsDark":
                         PushedPreview(page: page) { Preferences() }
                     case "projects": PushedPreview(page: page) { Projects() }

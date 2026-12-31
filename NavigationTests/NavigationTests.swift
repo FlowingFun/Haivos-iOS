@@ -76,10 +76,29 @@ final class NavigationTests: XCTestCase {
 
     func testSettingsSections() {
         let app = launch("preferences")
-        find(app, "settings-通用").tap()
+        _ = find(app, "settings-profile")
+        _ = find(app, "settings-appearance")
+        let general = find(app, "settings-通用")
+        if !general.isHittable { app.swipeUp() }
+        capture("navSettingsGroups")
+        general.tap()
         _ = find(app, "settings-reading")
         _ = find(app, "settings-pins")
         capture("navGeneral")
+    }
+
+    func testSettingsSearchAndProfile() {
+        let app = launch("preferences")
+        find(app, "搜索设置").tap()
+        let search = find(app, "搜索设置内容")
+        search.tap()
+        search.typeText("Havi")
+        _ = find(app, "Havi 记忆")
+        capture("navSettingsSearch")
+        find(app, "退出搜索").tap()
+        find(app, "settings-profile").tap()
+        _ = find(app, "更换头像")
+        capture("navSettingsProfile")
     }
 
     func testStableTurn() {
@@ -94,7 +113,10 @@ final class NavigationTests: XCTestCase {
         let prompt = find(app, "copy-prompt")
         let start = prompt.frame.minY
         capture("navTurnLive")
-        _ = find(app, "copy-answer")
+        // The fixture produces one event per character. Wait for actual
+        // completion even when the simulator is running below real time.
+        let reply = app.descendants(matching: .any).matching(identifier: "copy-answer").firstMatch
+        XCTAssertTrue(reply.waitForExistence(timeout: 90))
         let done = find(app, "copy-prompt").frame.minY
         capture("navTurnDone")
         let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.46, dy: 0.58))

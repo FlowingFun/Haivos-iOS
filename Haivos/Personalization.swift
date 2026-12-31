@@ -69,12 +69,12 @@ struct SettingLabel: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 14) {
             Image(systemName: icon).font(.system(size: 20))
-                .frame(width: 24, height: 24).accessibilityHidden(true)
+                .frame(width: 23, height: 24).accessibilityHidden(true)
             SearchMatchText(text: title, query: query).interfaceText(.row)
                 .multilineTextAlignment(.leading)
-        }.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        }.frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             .contentShape(Rectangle())
     }
 }
@@ -127,7 +127,7 @@ struct AccentSetting: View {
             layout {
                 SettingLabel("强调色", icon: "paintpalette", query: query)
                 HStack(spacing: 8) {
-                    Circle().fill(Palette.fill(accent)).frame(width: 16, height: 16)
+                    Circle().fill(Palette.fill(accent)).frame(width: 12, height: 12)
                     Text(name).foregroundStyle(Color.subtext).interfaceText(.row)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                         .foregroundStyle(Color.subtext).rotationEffect(.degrees(expanded ? 90 : 0))

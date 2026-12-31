@@ -21,7 +21,7 @@ struct Chat: View {
     private var readingPreferences = ReadingPreferences()
     @AppStorage("wideChat") private var wide = false
     @State private var scrollMode = TranscriptScrollMode.following
-    @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 16
+    @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 17
     @Environment(\.dynamicTypeSize) private var titleType
     private let newChat: (() -> Void)?
     @State private var readingPosition = ReadingPosition()
@@ -204,7 +204,7 @@ struct Chat: View {
                                 Group {
                                     VStack(spacing: 0) {
                                         Text(verbatim: title)
-                                            .font(.system(size: min(titleSize, 26), weight: .medium)).tracking(0.1).lineLimit(1)
+                                            .font(.system(size: min(titleSize, 26), weight: .semibold)).tracking(0.1).lineLimit(1)
                                         if titleType < .xxLarge && !model.room.context.isEmpty {
                                             Text(model.room.context).font(.caption).foregroundStyle(Color.subtext).lineLimit(1)
                                         }
@@ -877,7 +877,7 @@ private struct RemoteThreadTitle: View {
     let running: Bool
     let waiting: Bool
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .callout) private var titleSize: CGFloat = 16
+    @ScaledMetric(relativeTo: .callout) private var titleSize: CGFloat = 17
 
     var body: some View {
         let status = waiting ? "等待你确认" : running ? "执行中" : ""
@@ -889,10 +889,10 @@ private struct RemoteThreadTitle: View {
                 .overlay(alignment: .bottomTrailing) {
                     if running && !waiting { Circle().fill(Color.positive).frame(width: 6, height: 6).offset(x: 2, y: 1) }
                 }
-            VStack(spacing: 2) {
-                Text(verbatim: title).font(.system(size: min(titleSize, 21), weight: .medium)).lineLimit(1)
+            VStack(spacing: 3) {
+                Text(verbatim: title).font(.system(size: min(titleSize, 21), weight: .semibold)).lineLimit(1)
                 if !subtitle.isEmpty && typeSize < .xxLarge {
-                    Text(verbatim: subtitle).interfaceText(.metadata).foregroundStyle(.secondary)
+                    Text(verbatim: subtitle).font(.caption).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle)
                 }
             }

@@ -72,8 +72,8 @@ struct GlassSearchField: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").font(.subheadline).foregroundStyle(Color.subtext).accessibilityHidden(true)
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").font(.system(size: 21)).foregroundStyle(Color.subtext).accessibilityHidden(true)
             TextField(prompt, text: $text).interfaceText(.row).frame(minHeight: 44)
                 .focused($focused).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .submitLabel(.search).onSubmit { submit(); focused = false }
@@ -84,7 +84,7 @@ struct GlassSearchField: View {
                 }.buttonStyle(IconPress()).accessibilityLabel("清空搜索").transition(.opacity)
             }
         }
-        .padding(.leading, 12).padding(.trailing, text.isEmpty ? 12 : 0).frame(minHeight: 44)
+        .padding(.leading, 14).padding(.trailing, text.isEmpty ? 14 : 0).frame(minHeight: 44)
         .contentShape(Capsule()).onTapGesture { focused = true }
         .animation(reduced ? nil : .easeOut(duration: 0.15), value: text.isEmpty)
         .modifier(ComposerGlass(compact: true, focused: focused)).padding(.horizontal, 20).padding(.vertical, 6)

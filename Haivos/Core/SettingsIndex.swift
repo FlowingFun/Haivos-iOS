@@ -96,20 +96,21 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case personal = "个性化", apps = "应用", data = "数据控制", security = "安全"
     case general = "通用", about = "关于"
     var id: String { rawValue }
+    static let inlineEntries: [SettingsEntry] = [.profile, .appearance, .accent, .logout]
     var entries: [SettingsEntry] {
         switch self {
         case .personal: [.memories, .havi]
         case .data: [.browser]
-        case .security: [.password, .logout]
-        case .general: [.appearance, .accent, .reading, .pinned]
+        case .security: [.password]
+        case .general: [.reading, .pinned]
         case .apps, .about: []
         }
     }
     var symbol: String {
         switch self {
-        case .personal: "slider.horizontal.3"
-        case .apps: "square.grid.2x2"
-        case .data: "checkmark.shield"
+        case .personal: "face.smiling"
+        case .apps: "puzzlepiece.extension"
+        case .data: "externaldrive"
         case .security: "lock"
         case .general: "gearshape"
         case .about: "info.circle"

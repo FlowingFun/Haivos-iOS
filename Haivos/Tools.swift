@@ -31,7 +31,12 @@ struct Tools: View {
                             pinAction(item)
                         } label: {
                             card(item, search: search)
-                                .glassPanel(22.8, interactive: true, clear: true)
+                                .glassPanel(24, interactive: true)
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                        .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.5)
+                                        .allowsHitTesting(false)
+                                }
                         } primaryAction: {
                             if let selectPinned, session.shortcuts.items.contains(item) {
                                 selectPinned(item)
@@ -99,7 +104,7 @@ struct Tools: View {
     }
 
     private func card(_ item: Shortcut, search: ListSearch) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 22.8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 SearchMatchText(text: item.rawValue, query: search.term)
@@ -467,14 +472,14 @@ struct DeviceSpace: View {
                         projectRows(project, items: groups.byProject[project.id] ?? [])
                     }
                     if !groups.recent.isEmpty || (!loadingRooms && roomError.isEmpty && rooms.isEmpty) {
-                        sectionTitle("最近会话").padding(.top, 18).padding(.bottom, 2)
+                        sectionTitle("最近会话").padding(.top, 22).padding(.bottom, 2)
                         if groups.recent.isEmpty {
                             Text("还没有会话").font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 40)
                         }
                         conversationRows(groups.recent, project: "")
                     }
                 }.buttonStyle(GlassPress(radius: 14))
-                    .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 32)
+                    .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 32)
                     .frame(maxWidth: 740).frame(maxWidth: .infinity)
             }
         }
