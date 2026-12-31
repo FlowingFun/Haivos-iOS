@@ -120,12 +120,21 @@ private struct UsageTrend: View {
         Text("Token").font(.headline).foregroundStyle(.secondary)
     }
 
-    private var axisDates: [String] {
+    // Swift Charts limits a categorical edge label to one column's width.
+    // Keep the dates aligned to plot coordinates with room for the full text.
+    private func dates(_ proxy: ChartProxy, in plot: CGRect) -> some View {
         let bars = period.bars
-        let last = bars.count - 1
-        guard last >= 3 else { return bars.map(\.id) }
-        let steps = type.isAccessibilitySize ? 2 : 3
-        return (0...steps).map { bars[$0 * last / steps].id }
+        let width: CGFloat = days == 365 ? 46 : type >= .xxLarge ? 56 : 42
+        let count = min(bars.count, plot.width >= 6 * width ? 4 : plot.width >= 4 * width ? 3 : 2)
+        return ForEach(0..<count, id: \.self) { index in
+            let bar = bars[index * (bars.count - 1) / max(1, count - 1)]
+            if let position = proxy.position(forX: bar.id) {
+                let x = min(plot.width - width / 2, max(width / 2, position))
+                Text(verbatim: bar.label)
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .fixedSize().position(x: plot.minX + x, y: plot.maxY + 16)
+            }
+        }
     }
 
     private var chart: some View {
@@ -134,12 +143,12 @@ private struct UsageTrend: View {
                 .foregroundStyle(Palette.color(accent)).cornerRadius(3)
                 .accessibilityLabel(Text(verbatim: bar.id)).accessibilityValue(Text(verbatim: bar.tokens.formatted() + " Token"))
         }
-        .chartXAxis {
-            AxisMarks(values: axisDates) { value in
-                if let key = value.as(String.self), let bar = period.bars.first(where: { $0.id == key }) {
-                    AxisValueLabel { Text(verbatim: bar.label).font(.caption) }
-                }
+        .chartXAxis(.hidden)
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                if let frame = proxy.plotFrame { dates(proxy, in: geometry[frame]) }
             }
+            .allowsHitTesting(false)
         }
         .chartYAxis {
             AxisMarks(position: .trailing, values: .automatic(desiredCount: 4)) { value in
@@ -150,6 +159,7 @@ private struct UsageTrend: View {
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .frame(height: type.isAccessibilitySize ? 192 : 160)
+        .frame(height: type.isAccessibilitySize ? 168 : 136)
+        .padding(.bottom, 26)
     }
 }

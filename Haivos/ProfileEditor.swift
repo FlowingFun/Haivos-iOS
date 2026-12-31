@@ -62,7 +62,7 @@ struct ProfileEditor: View {
                 }
             }
         }
-        .presentationDetents(type.isAccessibilitySize ? [.large] : [.height(332), .large])
+        .presentationDetents(type.isAccessibilitySize ? [.large] : [.height(308), .large])
         .interactiveDismissDisabled(saving)
         .task {
             do { try await session.refreshProfile() }
@@ -97,7 +97,7 @@ struct ProfileEditor: View {
         }
         .padding(.horizontal, 18).padding(.vertical, 14)
         .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-        .background(Color.sheetSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .contentShape(Rectangle()).onTapGesture { editing = true }
     }
 
