@@ -702,9 +702,8 @@ struct WorkDetail: View {
         GlassList {
             InventoryLabel(row: row, title: row.content.string.or(row.instruction.string))
             if !error.isEmpty { Notice(error) }
-            if !row.output.string.isEmpty { RichText(row.output.string) }
+            AssistantReply(text: row.output.string, summary: row.source_summary)
             Notice(row.error.string.or(row.error_message.string))
-            References(summary: row.source_summary)
             if !row.origin_conversation_id.string.isEmpty && !book {
                 NavigationLink("来源会话") { Chat(room: Room(channel: .havi, id: row.origin_conversation_id.string)) }
             }
@@ -790,8 +789,7 @@ struct ResultPage: View {
                     LabeledContent("已验证行数", value: String(result.verification.verified_rows.number))
                 }
             } else if !content.isEmpty {
-                RichText(content)
-                if result.latest_version.id == version { References(summary: result.latest_version.source_summary) }
+                AssistantReply(text: content, summary: result.latest_version.id == version ? result.latest_version.source_summary : JSON())
                 NavigationLink {
                     VersionHistory(id: id, title: title)
                 } label: {

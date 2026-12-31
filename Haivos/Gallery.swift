@@ -16,7 +16,7 @@
 
         @ViewBuilder private var parent: some View {
             switch page {
-            case "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
+            case "answerCalc", "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
                 DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"]))
             case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed": Tools()
             case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
@@ -57,7 +57,7 @@
                     case "reading": PushedPreview(page: page) { ReadingSettings() }
                     case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed":
                         PushedPreview(page: page) { Devices() }
-                    case "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
+                    case "answerCalc", "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .computer("mac"), id: "1", title: page == "activityEmpty" ? "新会话" : "梳理本周发布计划",
                                             project: "p", context: "MacBook Pro · 移动端"))
@@ -72,11 +72,11 @@
                     case "models", "modelsOpen": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
-                    case "questions", "questionsDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
+                    case "answerCompare", "answerFlow", "answerProgram", "questions", "questionsDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
-                    case "haviHelloDark", "haviThreadLarge", "haviThread", "haviThreadDark", "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
+                    case "answerHavi", "answerHaviDark", "answerHaviLarge", "haviHelloDark", "haviThreadLarge", "haviThread", "haviThreadDark", "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
                     case "haviActivity", "haviActivityLarge", "haviActivityDark": PushedPreview(page: page) { Inventory(mode: .activity) }
                     case "haviTopics": MainTabs(selected: 1)
                     case "haviChat": PushedPreview(page: page) { Chat(room: Room(channel: .havi, id: "day", title: "周末徒步计划")) }
@@ -229,6 +229,58 @@
 
         private static let sampleTime = Date()
 
+        private static func answer(_ page: String) -> String {
+            let weather = """
+            北京未来三天会逐渐回暖，出门仍要注意防风。
+
+            | 日期 | 天气 | 气温 |
+            | --- | --- | --- |
+            | 今天 | 多云转晴 | −12 至 −3°C |
+            | 明天 | 晴转多云 | −8 至 −1°C |
+            | 后天 | 多云 | −7 至 2°C |
+
+            ~~~answer-ui
+            {"v":1,"id":"bj3d","summary":"北京未来三天最高气温从零下 3°C 升至 2°C","widget":{"type":"chart","title":"北京未来三天最高气温","mode":"line","unit":"°C","points":[["今天",-3],["明天",-1],["后天",2]]}}
+            ~~~
+
+            来源：[北京天气预报](https://www.weather.com.cn/weather/101010100.shtml)、[中央气象台](https://www.nmc.cn/)
+
+            详细风力可查看[逐小时预报](https://www.weather.com.cn/)，以最新预报为准。 [北京天气预报](https://www.weather.com.cn/weather/101010100.shtml) [中央气象台](https://www.nmc.cn/) [北京市气象局](https://bj.cma.gov.cn/)
+            """
+            switch page {
+            case "answerCompare":
+                return """
+                下面列出了三条高铁路线，选择一条就能标记你的偏好。
+
+                ~~~answer-ui
+                {"v":1,"id":"route","summary":"三种出行方案","widget":{"type":"compare","columns":[{"label":"目的地"},{"label":"票价","unit":"元"}],"rows":[["杭州",73],["苏州",40],["南京",135]],"select":true,"selected":0,"search":true,"sort":[{"label":"价格从低到高","column":1,"direction":"asc"},{"label":"价格从高到低","column":1,"direction":"desc"}],"budget":{"label":"预算上限","value":180,"min":50,"max":200,"column":1,"unit":"元"}}}
+                ~~~
+                """
+            case "answerCalc":
+                return """
+                调整人数或人均预算，下面会自动算出总费用。
+
+                ~~~answer-ui
+                {"v":1,"id":"cost","summary":"按人数计算总费用","widget":{"type":"calculator","fields":[{"id":"people","label":"出行人数","input":"range","value":3,"min":1,"max":10,"unit":"人"},{"id":"price","label":"人均预算","unit":"元","value":200,"min":0}],"results":[{"label":"总费用","formula":"people * price","unit":"元"}]}}
+                ~~~
+                """
+            case "answerFlow":
+                return """
+                ~~~answer-ui
+                {"v":1,"id":"review","summary":"从提交到发布的流程","widget":{"type":"flow","title":"版本发布流程","nodes":[{"id":"a","kind":"start","label":"提交审核"},{"id":"b","kind":"decision","label":"审核通过？","detail":"确认构建、交互测试与截图均已通过。"},{"id":"c","kind":"end","label":"发布","outcome":"success"}],"edges":[{"from":"a","to":"b"},{"from":"b","to":"a","label":"退回"},{"from":"b","to":"c","label":"通过"}]}}
+                ~~~
+                """
+            case "answerProgram":
+                return """
+                ~~~answer-ui
+                {"v":1,"id":"double","summary":"拖动滑块，查看两倍数值。","widget":{"type":"interactive","title":"倍数演示","html":"<label>原数<input type='range' id='n' min='1' max='10' value='3'></label><output id='out'></output>","script":"return {text:{out:'计算结果 '+values.n*2}}"}}
+                ~~~
+                """
+            default: return weather
+            }
+        }
+
+
         static func sample(_ path: String) throws -> JSON {
             switch path {
             case "/haivos/conversations":
@@ -305,6 +357,14 @@
                         "conversations": [["id": "day", "title": "周末徒步计划", "kind": "topic"]],
                     ] as Fields)
             case "/havi/messages?conversation_id=main&limit=50", "/havi/messages?conversation_id=day&limit=50":
+                if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("answerHavi") {
+                    let items = [["url": "https://www.nmc.cn/", "title": "中央气象台"],
+                                 ["url": "https://bj.cma.gov.cn/", "title": "北京市气象局"]]
+                    let summary = ["sources": [["scope": "天气预报", "status": "success", "items": items] as Fields]]
+                    return JSON([["id": "weather", "content": "北京未来三天天气怎么样？", "sequence": 1,
+                                  "status": "completed", "created_at": ISO8601DateFormatter().string(from: Date()),
+                                  "output": Self.answer(page), "source_summary": summary] as Fields])
+                }
                 if ProcessInfo.processInfo.environment["GALLERY"] == "haviHelloDark" {
                     return JSON([["id": "hello", "content": "hello", "sequence": 1, "status": "completed",
                                   "created_at": ISO8601DateFormatter().string(from: Date()), "output": "你好，有什么可以帮助你的？"] as Fields])
@@ -376,6 +436,9 @@
                         ["message_id": "b", "display_type": "tool_call", "data": ["tool_name": "更新工具栏", "result": "完成", "diff": diff] as Fields],
                         ["message_id": "c", "display_type": "assistant", "data": ["content": "按钮间距已从 4 点调到 8 点。"]]
                     ]
+                }
+                if page.hasPrefix("answer") {
+                    rows = [["message_id": "r", "display_type": "assistant", "data": ["content": Self.answer(page)]]]
                 }
                 if page.hasPrefix("richReply") {
                     let question = "比较两次发布的通过率，并给出计算公式。"

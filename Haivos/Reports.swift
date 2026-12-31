@@ -55,7 +55,7 @@ struct Reports: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(item.shortDate, systemImage: "clock").foregroundStyle(Color.subtext).font(
                         .caption.weight(.medium))
-                    RichText(item.content.string)
+                    AssistantReply(text: item.content.string)
                     ReportLink(item: item)
                 }.padding(.vertical, 2)
             }
@@ -92,46 +92,29 @@ struct Reports: View {
 }
 
 struct References: View {
-    let summary: JSON
-
-    private func links(for item: JSON) -> [JSON] {
-        var seen = Set<String>()
-        return (item.itemsFromPage + [item]).filter { entry in
-            guard let url = URL(string: entry.url.string), url.host != nil,
-                  ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { return false }
-            return seen.insert(url.absoluteString).inserted
-        }
-    }
+    let sources: AnswerSources
 
     var body: some View {
-        let sources = summary.sources.items
-        if !sources.isEmpty {
-            DetailFold(title: "来源 · \(sources.count)", icon: "globe", compact: true) {
-                ForEach(sources.indices, id: \.self) { index in
-                    let item = sources[index]
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 8) {
-                            Text("\(index + 1)").font(.caption.monospacedDigit())
-                                .frame(minWidth: 24, minHeight: 24).background(Color.primary.opacity(0.07), in: Capsule())
-                            Text(item.scope.string.or(item.label.string.or("参考来源"))).font(.subheadline.weight(.medium))
+        let count = sources.links.count + sources.notes.filter { !$0.incomplete || sources.links.isEmpty }.count
+        DetailFold(title: "来源 · \(count) 项", icon: "globe", compact: true) {
+            ForEach(Array(sources.links.enumerated()), id: \.element.id) { index, link in
+                Link(destination: link.url) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 3) {
+                            let bare = link.title.isEmpty || link.title == link.id || link.title == link.site
+                            Text(verbatim: bare ? link.site + link.url.path : link.title)
+                                .underline().lineLimit(2).multilineTextAlignment(.leading)
+                            if !bare { Text(verbatim: link.site).font(.caption).foregroundStyle(.secondary) }
                         }
-                        if !item.status.string.isEmpty && item.status.string != "success" { Notice("未能完整读取") }
-                        ForEach(links(for: item), id: \.url.string) { entry in
-                            if let url = URL(string: entry.url.string) {
-                                Link(destination: url) {
-                                    VStack(alignment: .leading, spacing: 3) {
-                                        Text(entry.title.string.or(url.host ?? entry.url.string)).lineLimit(2)
-                                        if let host = url.host, !entry.title.string.isEmpty {
-                                            Text(host).font(.caption).foregroundStyle(.secondary)
-                                        }
-                                    }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                }
-                            }
-                        }
-                    }.font(.callout).padding(12).frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
-                }
-            }.font(.subheadline)
-        }
+                    }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+            ForEach(sources.notes.indices, id: \.self) { index in
+                let note = sources.notes[index]
+                Text(verbatim: note.label + (note.incomplete ? " · 未能完整读取" : ""))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }.font(.subheadline)
     }
 }

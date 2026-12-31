@@ -1,0 +1,173 @@
+import Foundation
+
+struct AnswerLink: Equatable, Identifiable {
+    let url: URL
+    let title: String
+    var id: String { url.absoluteString }
+    var site: String {
+        let host = url.host ?? ""
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    static func webURL(_ url: URL) -> Bool {
+        ["http", "https"].contains(url.scheme?.lowercased() ?? "") &&
+            url.host?.isEmpty == false && url.user == nil && url.password == nil
+    }
+    init?(_ address: String, title: String) {
+        guard !address.contains(where: \.isWhitespace), let url = URL(string: address), Self.webURL(url) else { return nil }
+        self.url = url
+        self.title = title.trimmed
+    }
+}
+
+struct AnswerSources: Equatable {
+    private(set) var links: [AnswerLink] = []
+    private var seen = Set<String>()
+    private(set) var notes = [Note]()
+    struct Note: Equatable { let label: String; let incomplete: Bool }
+
+    private mutating func insert(_ link: AnswerLink) {
+        if seen.insert(link.id).inserted { links.append(link) }
+    }
+
+    var isEmpty: Bool { links.isEmpty && notes.isEmpty }
+
+    mutating func include(_ other: Self) {
+        for link in other.links { insert(link) }
+        notes += other.notes
+    }
+
+    mutating func merge(_ summary: JSON) {
+        for item in summary.sources.items {
+            var hasLink = false
+            for entry in item.itemsFromPage + [item] {
+                if let link = AnswerLink(entry.url.string, title: entry.title.string) {
+                    hasLink = true
+                    insert(link)
+                }
+            }
+            let incomplete = !item.status.string.isEmpty && item.status.string != "success"
+            if !hasLink || incomplete {
+                notes.append(Note(label: item.scope.string.or(item.label.string.or("参考来源")), incomplete: incomplete))
+            }
+        }
+    }
+
+    // Mirror client-protocol/markdownSources.ts. Never move an ordinary link
+    // out of a sentence, or interpret the contents of an inline code span.
+    mutating func extract(_ text: String) -> String {
+        guard text.contains("://") else { return text }
+        let tokens = Self.scan(text)
+        guard !tokens.isEmpty else { return text }
+        var end = text.endIndex
+        var first = tokens.count
+        for i in tokens.indices.reversed() {
+            let between = text[tokens[i].range.upperBound..<end]
+            if !between.allSatisfy({ $0.isWhitespace || ",，、;；。.".contains($0) }) { break }
+            if tokens.count - first >= 2, between.count > 1, let mark = between.first,
+               "。.".contains(mark), between.dropFirst().allSatisfy(\.isWhitespace) { break }
+            first = i
+            end = tokens[i].range.lowerBound
+        }
+        let stops = "。！？.!?"
+        let prefix = String(text[..<end]).trimmed
+        let heading = prefix.range(of: #"^(来源|参考(资料|来源|链接)?|sources?|references?)[：:\s]*$"#,
+                                   options: [.regularExpression, .caseInsensitive]) != nil
+        let afterSentence = prefix.last.map { stops.contains($0) } ?? true
+        if first < tokens.count && (heading || tokens.count - first >= (afterSentence ? 2 : 3)) {
+            for token in tokens[first...] { insert(token.link) }
+            return heading ? "" : prefix
+        }
+
+        var output = ""
+        var cursor = text.startIndex
+        for (i, token) in tokens.enumerated() {
+            let next = i + 1 < tokens.count ? tokens[i + 1].range.lowerBound : text.endIndex
+            let before = text[cursor..<token.range.lowerBound]
+            let after = text[token.range.upperBound..<next]
+            let left = before.last(where: { !$0.isWhitespace })
+            let right = after.first(where: { !$0.isWhitespace })
+            let wrapped = (left == "(" || left == "（") && (right == ")" || right == "）")
+            let isolated = (left.map { stops.contains($0) } ?? (i == 0))
+                && after.allSatisfy { $0.isWhitespace || stops.contains($0) }
+            output += before
+            if wrapped || isolated {
+                let target = token.link.id.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
+                output += "[\(token.link.site)](\(target))"
+            } else {
+                output += text[token.range]
+            }
+            cursor = token.range.upperBound
+        }
+        output += text[cursor...]
+        return output
+    }
+
+    private struct Token {
+        let link: AnswerLink
+        let range: Range<String.Index>
+    }
+
+    private static func scan(_ text: String) -> [Token] {
+        var tokens: [Token] = []
+        var input = text[...]
+        var ticks = 0
+        var labels: [String.Index] = []
+        while let c = input.first {
+            let start = input.startIndex
+            input.removeFirst()
+            if c == "\\" && ticks == 0 { input = input.dropFirst(); continue }
+            if c == "`" {
+                let run = input.prefix { $0 == c }.count + 1
+                input = input.dropFirst(run - 1)
+                if ticks == 0 { ticks = run } else if ticks == run { ticks = 0 }
+                continue
+            }
+            if ticks != 0 { continue }
+            var title: String, target: String, lower: String.Index
+            if c == "[" {
+                labels.append(start)
+                continue
+            } else if c == "]", let open = labels.popLast(), input.first == "(" {
+                lower = open
+                var rest = input.dropFirst()
+                var depth = 1
+                var address = ""
+                while let next = rest.first, address.utf8.count < 8192 {
+                    rest.removeFirst()
+                    if next == "\\", let literal = rest.first {
+                        address.append(literal)
+                        rest.removeFirst()
+                        continue
+                    }
+                    if next == "(" { depth += 1 }
+                    if next == ")" { depth -= 1 }
+                    if depth == 0 { break }
+                    address.append(next)
+                }
+                guard depth == 0 else { continue }
+                input = rest
+                if open != text.startIndex && text[text.index(before: open)] == "!" { continue }
+                title = String(text[text.index(after: open)..<start])
+                guard !title.trimmed.isEmpty else { continue }
+                target = address.trimmed
+                if target.hasPrefix("<"), let close = target.firstIndex(of: ">") {
+                    target = String(target.dropFirst().prefix(upTo: close))
+                } else if let space = target.firstIndex(where: \.isWhitespace) {
+                    let suffix = String(target[space...]).trimmed
+                    guard suffix.hasPrefix("\"") && suffix.hasSuffix("\"") else { continue }
+                    target = String(target[..<space])
+                }
+            } else if c == "<", input.hasPrefix("http"), let close = input.firstIndex(of: ">") {
+                lower = start
+                target = String(input[..<close])
+                title = target
+                input = input[close...].dropFirst()
+            } else { continue }
+            guard let link = AnswerLink(target, title: title) else { continue }
+            if let previous = tokens.last, previous.range.upperBound > lower { continue }
+            tokens.append(Token(link: link, range: lower..<input.startIndex))
+        }
+        return tokens
+    }
+}

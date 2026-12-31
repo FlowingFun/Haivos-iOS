@@ -7,6 +7,20 @@ struct RichText: View {
     var body: some View { FormattedReply(source: text).equatable() }
 }
 
+struct AssistantReply: View {
+    let text: String
+    var summary = JSON()
+    var writing = false
+    private var metadata: AnswerSources {
+        var sources = AnswerSources()
+        sources.merge(summary)
+        return sources
+    }
+    var body: some View {
+        FormattedReply(source: text, writing: writing, assistantSources: metadata).equatable()
+    }
+}
+
 // Keep completed Markdown on screen when generation resumes after a pause.
 struct StreamingText: View {
     let text: String
@@ -19,13 +33,26 @@ struct StreamingText: View {
 struct StreamParagraphs: View {
     let reply: StreamingReply
 
+    var summary = JSON()
+
+    private func live() -> (String, [ReplyBlock]?, AnswerSources) {
+        var context = reply.context
+        let text = reply.projectedTail
+        let blocks = reply.plainTail ? nil : ReplyBlock.project(text, context: &context, writing: true)
+        context.sources.merge(summary)
+        return (text, blocks, context.sources)
+    }
+
     var body: some View {
+        let (tail, blocks, sources) = live()
         VStack(alignment: .leading, spacing: 0) {
             ForEach(0..<reply.visibleCount, id: \.self) { index in
-                FormattedReply(source: reply.paragraph(index),
+                let writing = index == reply.sections.count
+                FormattedReply(source: writing ? tail : reply.sections[index],
                                plain: reply.isPlain(index), preceding: reply.boundary(before: index),
-                               writing: index == reply.sections.count).equatable()
+                               writing: writing, prepared: writing ? blocks : reply.prepared[index]).equatable()
             }
+            if !sources.isEmpty { References(sources: sources).padding(.top, 12) }
         }
     }
 }
@@ -206,16 +233,18 @@ struct MessageRow: View {
                             Label("未完成", systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(.secondary)
                         }
                         if streaming, let reply = line.stream {
-                            StreamParagraphs(reply: reply)
+                            StreamParagraphs(reply: reply, summary: line.sources)
                         } else {
-                            RichText(line.text + output)
+                            AssistantReply(text: line.text + output, summary: line.sources, writing: streaming)
                         }
                     }
                 }
                 if !line.contentRef.next_offset.missing && !complete {
                     Button(reading ? "读取中…" : "继续阅读") { Task { await readContent() } }.glassButton().disabled(reading)
                 }
-                References(summary: line.sources)
+                if (line.mine || line.text.isEmpty) && !line.sources.missing {
+                    AssistantReply(text: "", summary: line.sources)
+                }
                 if !line.report.missing { ReportLink(item: line.report) }
                 ForEach(line.files, id: \.file.id) { item in FileLink(file: item.file) }
                 if (line.mine || !streaming) && model.room.channel.agent && !line.commentary && !line.failed && !line.text.isEmpty {
@@ -241,19 +270,19 @@ struct MessageRow: View {
             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: line.mine ? 24 : 16, style: .continuous))
             .contextMenu {
                 if !line.text.isEmpty {
-                    Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = line.text + output }
+                    Button("复制", systemImage: "doc.on.doc") { UIPasteboard.general.string = readable }
                     if !streaming && line.tool.isEmpty {
                         Button("选择文本", systemImage: "text.cursor") { selecting = true }
                         if !line.mine { readAloud }
                         if !line.mine && canInsert {
                             Button("引用追问", systemImage: "quote.bubble") {
-                                model.draft.insert(line.text + output, quoting: true)
+                                model.draft.insert(readable, quoting: true)
                                 focus?()
                             }
                         }
                         if line.mine && canInsert {
                             Button("放回输入框", systemImage: "pencil.line") {
-                                model.draft.insert(line.text + output, quoting: false)
+                                model.draft.insert(readable, quoting: false)
                                 focus?()
                             }
                         }
@@ -269,14 +298,19 @@ struct MessageRow: View {
                     focus?()
                 }
             ) {
-                TextSelectionSheet(source: line.text + output, canQuote: canInsert, quote: $pendingQuote)
+                TextSelectionSheet(source: readable, canQuote: canInsert, quote: $pendingQuote)
             }
+    }
+
+    private var readable: String {
+        let text = line.text + output
+        return line.mine || !line.tool.isEmpty ? text : AnswerContext.readable(text)
     }
 
     private var readAloud: some View {
         let active = session.reader.current == line.id
         return Button {
-            session.reader.toggle(id: line.id, text: line.text + output)
+            session.reader.toggle(id: line.id, text: readable)
         } label: {
             Label(active ? "停止朗读" : "朗读", systemImage: active ? "stop.fill" : "speaker.wave.2")
         }
@@ -287,7 +321,7 @@ struct MessageRow: View {
     private var messageActions: some View {
         HStack(spacing: 0) {
             if line.mine { messageTime }
-            CopyControl(value: line.text + output, label: "复制", inline: true)
+            CopyControl(value: readable, label: "复制", inline: true)
                 .accessibilityIdentifier(line.mine ? "copy-prompt" : "copy-answer")
             if !line.mine && canFork && !line.id.isEmpty && model.room.channel == .cloud &&
                 !model.room.id.isEmpty && model.run.isEmpty {

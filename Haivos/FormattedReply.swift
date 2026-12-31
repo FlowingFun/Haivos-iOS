@@ -6,6 +6,8 @@ struct FormattedReply: View, Equatable {
     var plain = false
     var preceding: ReplyBlock.Boundary = .start
     var writing = false
+    var prepared: [ReplyBlock]?
+    var assistantSources: AnswerSources?
 
     var body: some View { ReplyContent(reply: self) }
 }
@@ -19,6 +21,15 @@ private struct ReplyContent: View {
         return previous.spacing(before: next) * type.spaceScale
     }
 
+    private func projection() -> ([ReplyBlock], AnswerSources?) {
+        if let blocks = reply.prepared { return (blocks, nil) }
+        guard let metadata = reply.assistantSources else { return (ReplyBlock.split(reply.source), nil) }
+        var context = AnswerContext()
+        let blocks = ReplyBlock.project(reply.source, context: &context, writing: reply.writing)
+        context.sources.include(metadata)
+        return (blocks, context.sources)
+    }
+
     var body: some View {
         let type = preferences.typography
         let source = reply.source
@@ -28,12 +39,15 @@ private struct ReplyContent: View {
             Text(verbatim: source).modifier(type.textStyle()).textSelection(.enabled)
                 .padding(.top, gap(preceding, .body(source), type: type))
         } else {
-            let blocks = ReplyBlock.split(source)
+            let (blocks, sources) = projection()
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(blocks.indices, id: \.self) { index in
                     let previous = index == 0 ? preceding : blocks[index - 1].boundary
                     ReplyBlockView(block: blocks[index], writing: writing, type: type).equatable()
                         .padding(.top, gap(previous, blocks[index], type: type))
+                }
+                if let sources, !sources.isEmpty {
+                    References(sources: sources).padding(.top, blocks.isEmpty ? 0 : 12)
                 }
             }.textSelection(.enabled)
         }
@@ -65,7 +79,7 @@ private struct ReplyBlockView: View, Equatable {
                 parsed[run.range].backgroundColor = Color.primary.opacity(0.075)
                 parsed[run.range].font = Font.system(size: points * ReplyTypography.inlineRatio, design: .monospaced)
             } else if let url = run.link {
-                if ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "") {
+                if AnswerLink.webURL(url) || url.scheme?.lowercased() == "mailto" {
                     parsed[run.range].underlineStyle = .single
                 } else {
                     parsed[run.range].link = nil
@@ -97,6 +111,8 @@ private struct ReplyBlockView: View, Equatable {
                 Capsule().fill(Color.primary.opacity(0.2)).frame(width: 3)
             }
         case .rule: Rectangle().fill(Color.primary.opacity(0.14)).frame(height: 1)
+        case .answer(let card):
+            AnswerWidgetView(card: card).id(card.id).textSelection(.disabled)
         case .code(let language, let value):
             ReplyCode(language: language, value: value, writing: writing)
         case .table(let rows):

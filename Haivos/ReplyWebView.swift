@@ -146,6 +146,7 @@ struct OfflinePreview: UIViewRepresentable {
     @Binding var failed: Bool
 
     @Binding var loading: Bool
+    var program: AnswerWidget.Program? = nil
 
     func makeCoordinator() -> Coordinator { Coordinator(failed: $failed, loading: $loading) }
 
@@ -163,8 +164,9 @@ struct OfflinePreview: UIViewRepresentable {
             view.configuration.userContentController.add(list)
             let asset = kind.asset.flatMap { NSDataAsset(name: $0)?.data }
             guard kind.asset == nil || asset != nil else { failed = true; return }
-            Task { @MainActor [weak view, kind, source] in
+            Task { @MainActor [weak view, kind, source, program] in
                 let page = await Task.detached(priority: .userInitiated) { () -> String? in
+                    if let program { return program.document() }
                     let runtime = asset.flatMap { String(data: $0, encoding: .utf8) }
                     guard kind.asset == nil || runtime != nil else { return nil }
                     return kind.document(code: source, runtime: runtime ?? "")

@@ -693,7 +693,83 @@ import Foundation
         print("Separate cumulative and recent totals, sparse days, leap year and calendar months passed")
     }
 
+    private static func testAnswerUI() {
+        let json = #"{"v":1,"id":"bj3d","summary":"三天气温","widget":{"type":"chart","title":"天气","mode":"line","unit":"°C","points":[["今天",-3],["明天",-1],["后天",2]]}}"#
+        let card = "~~~answer-ui\n" + json + "\n~~~"
+        let a = "[天气](https://www.example.org/a_(b))", b = "[北京](https://b.org)"
+        let message = "正文中\(a)保留。\n\n\(card)\n\n来源：\(a)、\(b)\n\n注意保暖。 \(a) \(b)"
+        var context = AnswerContext()
+        let parts = ReplyBlock.project(message, context: &context)
+        guard parts.count == 3, parts[0] == .body("正文中\(a)保留。"), parts[2] == .body("注意保暖。"),
+              case .answer(let widget) = parts[1], case .chart(let chart) = widget.content else { preconditionFailure() }
+        precondition(chart.points.map(\.value) == [-3, -1, 2] && context.sources.links.map(\.site) == ["example.org", "b.org"])
+        context.sources.merge(JSON(["sources": [["items": [["url": "https://b.org"], ["url": "https://c.org"]]],
+                                               ["scope": "附件", "status": "failed"]]]))
+        precondition(context.sources.links.count == 3 && context.sources.notes.first?.incomplete == true)
+        precondition(AnswerContext.readable("前文\n\(card)\n后文") == "前文\n三天气温\n后文")
+        precondition(ReplyBlock.split(card) == [.code("answer-ui", json)])
+        let example = "~~~~markdown\n\(card)\n~~~~"
+        precondition(AnswerContext.readable(example) == example)
+        precondition(AnswerContext.readable(card.replacingOccurrences(of: "answer-ui", with: "answer-ui sample")).contains(json))
+        precondition(AnswerContext.readable(card.replacingOccurrences(of: "answer-ui", with: " answer-ui")).contains(json))
+        var stream = StreamingReply()
+        stream.append("~~~answer-ui\n" + json)
+        precondition(stream.projectedTail == "~~~answer-ui\n")
+        var active = stream.context
+        guard case .answer(let pending) = ReplyBlock.project(stream.projectedTail, context: &active, writing: true).first,
+              pending.content == .pending else { preconditionFailure() }
+        stream.append("\n~~~")
+        precondition(stream.projectedTail == card)
+        stream.append("\n\n来源：\(a)\n\n")
+        precondition(stream.prepared[0] == [.answer(widget)] && stream.context.sources.links.count == 1)
+        stream.append(card + "\n")
+        guard case .answer(let duplicate) = stream.prepared[2]?.first, duplicate.content == .unavailable,
+              duplicate.summary == "三天气温" else { preconditionFailure() }
+        stream.update("普通消息")
+        precondition(stream.context.ids.isEmpty && stream.context.sources.isEmpty && stream.prepared.isEmpty)
+        var links = AnswerSources()
+        precondition(links.extract("详情见\(a)。 \(b) \(b)") == "详情见\(a)。")
+        precondition(links.extract("正文 \(a) \(b)") == "正文 \(a) \(b)")
+        precondition(links.extract("正文 \(a) \(b) \(a)") == "正文")
+        precondition(links.extract("说明（\(b)）") == "说明（[b.org](https://b.org)）")
+        for literal in ["!\(b)", "来源：\u{60}\(b)\u{60}", "来源：[a](javascript:bad)", "来源：[a](https://me:pw@site.org)"] {
+            precondition(links.extract(literal) == literal)
+        }
+        precondition(AnswerFormula.evaluate(" -(.5 + x) * 2 / 3 ", values: ["x": 1]) == -1)
+        for bad in ["x.y", "call(2)", "2+3*", "1/0", "1 2", "1e3", "((x)", String(repeating: "-", count: 257)] {
+            precondition(AnswerFormula.evaluate(bad, values: ["x": 2]) == nil)
+        }
+        func parse(_ item: String) -> AnswerWidget.Content {
+            var ids = Set<String>()
+            return AnswerWidget.parse(#"{"v":1,"id":"abc","summary":"摘要","widget":\#(item)}"#,
+                                      closed: true, writing: false, ids: &ids).content
+        }
+        let compare = #"{"type":"compare","columns":[{"label":"城市"},{"label":"价格"}],"rows":[["北京",36],["上海",18]],"sort":[{"column":1,"label":"升序","direction":"asc"}]}"#
+        guard case .compare(let table) = parse(compare) else { preconditionFailure() }
+        precondition(table.indices(query: "", budget: nil, order: table.sort?.first) == [1, 0])
+        precondition(table.indices(query: "京", budget: nil, order: nil) == [0])
+        precondition(parse(compare.replacingOccurrences(of: "36", with: "true")) == .unavailable)
+        precondition(parse(compare.replacingOccurrences(of: "column\":1", with: "column\":3")) == .unavailable)
+        let calc = #"{"type":"calculator","fields":[{"id":"n","label":"数量","value":5}],"results":[{"label":"费用","formula":"n*20"}]}"#
+        guard case .calculator = parse(calc) else { preconditionFailure() }
+        precondition(parse(calc.replacingOccurrences(of: "n*20", with: "m/0")) == .unavailable)
+        let flow = #"{"type":"flow","title":"流程","nodes":[{"id":"a","label":"开始","kind":"start"},{"id":"b","label":"完成","kind":"end"}],"edges":[{"from":"a","to":"b"}]}"#
+        guard case .diagram = parse(flow),
+              case .diagram = parse(flow.replacingOccurrences(of: "flow", with: "architecture")
+                .replacingOccurrences(of: "start", with: "client").replacingOccurrences(of: "end", with: "service"))
+        else { preconditionFailure() }
+        precondition(parse(flow.replacingOccurrences(of: "to\":\"b", with: "to\":\"z")) == .unavailable)
+        let program = #"{"type":"interactive","title":"计算","html":"<output id='sum'></output>","script":"return {text:{sum:6}}"}"#
+        guard case .interactive(let embedded) = parse(program) else { preconditionFailure() }
+        let document = embedded.document()
+        precondition(document.contains("sandbox=\"allow-scripts\"") && document.contains("worker-src blob:")
+                     && !document.contains(embedded.script) && !document.contains(embedded.html))
+        print("Answer widgets, streaming, replay, citation folding, validation and offline isolation passed")
+    }
+
+
     @MainActor static func main() async throws {
+        testAnswerUI()
         testQuestions()
         testPageDetails()
         testRefreshedContent()

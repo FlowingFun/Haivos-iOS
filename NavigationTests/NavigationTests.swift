@@ -46,6 +46,41 @@ final class NavigationTests: XCTestCase {
         }
     }
 
+    func testAnswerSources() {
+        let app = launch("answerHavi")
+        XCTAssertFalse(app.staticTexts["answer-ui"].exists)
+        let sources = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "来源 · 3 项")).firstMatch
+        XCTAssertTrue(sources.waitForExistence(timeout: 20))
+        sources.tap()
+        XCTAssertTrue(app.staticTexts["北京市气象局"].waitForExistence(timeout: 5) ||
+                      app.links.matching(NSPredicate(format: "label CONTAINS %@", "北京市气象局")).firstMatch.exists ||
+                      app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "北京市气象局")).firstMatch.exists)
+        app.swipeUp()
+        capture("navAnswerSources")
+    }
+
+    func testAnswerSelect() {
+        let app = launch("answerCompare")
+        let first = find(app, "answer-option-0")
+        let second = find(app, "answer-option-1")
+        XCTAssertTrue(first.isSelected)
+        second.tap()
+        XCTAssertTrue(second.isSelected)
+        capture("navAnswerSelected")
+        find(app, "answer-reset").tap()
+        XCTAssertTrue(first.isSelected)
+    }
+
+    func testAnswerProgram() {
+        let app = launch("answerProgram")
+        find(app, "answer-preview").tap()
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 12))
+        let value = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value == %@", "计算结果 6", "计算结果 6")).firstMatch
+        let computed = value.waitForExistence(timeout: 12)
+        capture("navAnswerProgram")
+        XCTAssertTrue(computed)
+    }
+
     func testHaviProfileShowsActivity() {
         let app = launch("haviThread")
         let tab = find(app, "workspace-tab-1")

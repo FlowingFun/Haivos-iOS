@@ -148,7 +148,7 @@ private struct PlanList: View {
                                 if !task.description.string.isEmpty {
                                     Text(task.description.string).foregroundStyle(Color.subtext)
                                 }
-                                if !task.result.string.isEmpty { RichText(task.result.string) }
+                                if !task.result.string.isEmpty { AssistantReply(text: task.result.string) }
                                 if !task.error.string.isEmpty { Notice(task.error.string) }
                                 ForEach(Array(task.verification_commands.items.enumerated()), id: \.offset) { _, cmd in
                                     Text(verbatim: cmd.string).reading(code: true)

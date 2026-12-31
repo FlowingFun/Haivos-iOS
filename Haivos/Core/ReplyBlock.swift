@@ -15,6 +15,15 @@ private struct CodeFence {
         language = String(line.dropFirst(count)).trimmed
     }
 
+    static func topLevel(_ raw: String) -> Bool {
+        let indent = raw.prefix(while: \.isWhitespace)
+        return indent.count < 4 && indent.allSatisfy { $0 == " " }
+    }
+
+    func isAnswer(_ raw: String) -> Bool {
+        language == "answer-ui" && Self.topLevel(raw) && raw.trimmed == String(repeating: marker, count: length) + language
+    }
+
     func closes(_ line: String) -> Bool {
         line.first == marker && line.count >= length && line.allSatisfy { $0 == marker }
     }
@@ -63,6 +72,22 @@ struct ReplyListItem: Equatable {
     }
 }
 
+struct AnswerContext {
+    var sources = AnswerSources()
+    var ids = Set<String>()
+    var replacements: [(Range<Int>, String)] = []
+
+    static func readable(_ text: String) -> String {
+        guard text.contains("answer-ui") else { return text }
+        var context = Self()
+        _ = ReplyBlock.project(text, context: &context, recordSummaries: true)
+        guard !context.replacements.isEmpty else { return text }
+        var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        for (range, summary) in context.replacements.reversed() { lines.replaceSubrange(range, with: [summary]) }
+        return lines.joined(separator: "\n")
+    }
+}
+
 enum ReplyBlock: Equatable {
     enum Boundary {
         case start, heading, paragraph, other
@@ -93,8 +118,18 @@ enum ReplyBlock: Equatable {
     case rule
     case code(String, String)
     case table([[String]])
+    case answer(AnswerWidget)
+
     static func split(_ input: String) -> [Self] {
-        guard input.utf8.count <= 150_000 else { return [.body(input)] }
+        var context = AnswerContext()
+        return project(input, context: &context, assistant: false)
+    }
+
+    static func project(_ input: String, context: inout AnswerContext, assistant: Bool = true,
+                        writing: Bool = false, recordSummaries: Bool = false) -> [Self] {
+        guard input.utf8.count <= 150_000 else {
+            return [.body(assistant && input.contains("answer-ui") ? "消息过长，无法展示交互内容" : input)]
+        }
         let lines = input.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var output = [Self]()
         var paragraph = [String]()
@@ -102,7 +137,9 @@ enum ReplyBlock: Equatable {
         var i = 0
         func flush() {
             if !paragraph.isEmpty {
-                output.append(.body(paragraph.joined(separator: "\n")))
+                let text = paragraph.joined(separator: "\n")
+                let value = assistant ? context.sources.extract(text) : text
+                if !value.isEmpty { output.append(.body(value)) }
                 paragraph.removeAll(keepingCapacity: true)
             }
         }
@@ -139,7 +176,8 @@ enum ReplyBlock: Equatable {
         while i < lines.count {
             if output.count > 250 {
                 flush()
-                output.append(.body(lines[i...].joined(separator: "\n")))
+                let rest = lines[i...].joined(separator: "\n")
+                output.append(.body(assistant && rest.contains("answer-ui") ? "消息过长，无法展示交互内容" : rest))
                 break
             }
             let raw = lines[i]
@@ -156,8 +194,16 @@ enum ReplyBlock: Equatable {
             if let fence = CodeFence(line) {
                 flush()
                 let start = i
-                while i < lines.count && !fence.closes(lines[i].trimmed) { i += 1 }
-                output.append(.code(fence.language, lines[start..<i].joined(separator: "\n")))
+                let widget = assistant && fence.isAnswer(raw)
+                while i < lines.count && !(fence.closes(lines[i].trimmed) && (!widget || CodeFence.topLevel(lines[i]))) { i += 1 }
+                let value = lines[start..<i].joined(separator: "\n")
+                if widget {
+                    let card = AnswerWidget.parse(value, closed: i < lines.count, writing: writing, ids: &context.ids)
+                    output.append(.answer(card))
+                    if recordSummaries { context.replacements.append(((start - 1)..<min(i + 1, lines.count), card.summary)) }
+                } else {
+                    output.append(.code(fence.language, value))
+                }
                 i += 1
             } else if line.hasPrefix("#"), let space = line.firstIndex(of: " "),
                 line[..<space].allSatisfy({ $0 == "#" }), line[..<space].count <= 6
@@ -211,6 +257,9 @@ struct StreamingReply {
     private(set) var sections = [String]()
     private(set) var tail = ""
     private var plainSections = Set<Int>()
+    private(set) var context = AnswerContext()
+    private(set) var prepared = [Int: [ReplyBlock]]()
+    private var pendingPrefix: String?
     private var boundaries = [ReplyBlock.Boundary]()
 
     func boundary(before index: Int) -> ReplyBlock.Boundary {
@@ -266,6 +315,17 @@ struct StreamingReply {
         return text
     }
 
+    // While a widget is still being delivered, its growing JSON payload
+    // cannot affect the rendered view. Keep only the opening fence on screen.
+    var projectedTail: String {
+        if let pendingPrefix {
+            guard let fence, tail.last == fence.marker || tail.last?.isWhitespace == true else { return pendingPrefix }
+            let line = String(decoding: tail.utf8.dropFirst(lineStart), as: UTF8.self)
+            if !fence.closes(line.trimmed) || !CodeFence.topLevel(line) { return pendingPrefix }
+        }
+        return paragraph(sections.count)
+    }
+
     var plainTail: Bool { !tailHasMarkup }
 
     func isPlain(_ index: Int) -> Bool {
@@ -293,14 +353,17 @@ struct StreamingReply {
         while let end = bytes.firstIndex(of: 10), sections.count < 250 {
             extend(bytes[...end])
             bytes = bytes[bytes.index(after: end)...]
-            let line = String(decoding: tail.utf8.dropFirst(lineStart), as: UTF8.self).trimmed
+            let raw = String(decoding: tail.utf8.dropFirst(lineStart), as: UTF8.self).trimmingCharacters(in: .newlines)
+            let line = raw.trimmed
             lineStart = tail.utf8.count
             if let current = fence {
-                guard current.closes(line) else { continue }
+                guard current.closes(line), pendingPrefix == nil || CodeFence.topLevel(raw) else { continue }
+                pendingPrefix = nil
                 fence = nil
             } else if display.consumes(line) {
                 continue
             } else if let opening = CodeFence(line) {
+                if opening.isAnswer(raw) { pendingPrefix = tail }
                 fence = opening
                 continue
             } else if !line.isEmpty {
@@ -314,7 +377,9 @@ struct StreamingReply {
                     plainSections.insert(sections.count)
                     boundaries.append(.paragraph)
                 } else {
-                    boundaries.append(ReplyBlock.split(segment).last?.boundary ?? .other)
+                    let blocks = ReplyBlock.project(segment, context: &context)
+                    prepared[sections.count] = blocks
+                    boundaries.append(blocks.last?.boundary ?? boundaries.last ?? .start)
                 }
                 sections.append(segment)
             }

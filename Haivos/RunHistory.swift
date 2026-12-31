@@ -65,7 +65,7 @@ struct RunDetails: View {
                     Spacer()
                     Text(run.shortDate).font(.caption).foregroundStyle(Color.subtext)
                 }
-                if !run.result_summary.string.isEmpty { RichText(run.result_summary.string) }
+                if !run.result_summary.string.isEmpty { AssistantReply(text: run.result_summary.string) }
                 if !run.failure_reason.string.isEmpty { Notice(run.failure_reason.string) }
                 if !run.human_reason.string.isEmpty { Text(run.human_reason.string) }
             }
