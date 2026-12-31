@@ -4,7 +4,10 @@ import SwiftUI
 // MainTabs owns this reference, but never reads open while building the tab
 // tree, the composer or the conversation list.
 @Observable final class SidebarPresentation {
-    var open = false
+    @ObservationIgnored var prepared = false
+    var open = false {
+        didSet { if open { prepared = true } }
+    }
 }
 
 private enum SidebarMotion {
@@ -25,6 +28,15 @@ private enum SidebarMotion {
     private(set) var position: CGFloat?
     private(set) var cover: Double?
 
+    // A zero-alpha SwiftUI subtree can defer creating both the material
+    // and its text layers until the first gesture. Give it a single idle
+    // render pass below one display code value, then drop it back to zero.
+    // This does not change position, open, hit testing or accessibility.
+    var preparing = false
+    func opacity(_ normal: Double) -> Double {
+        normal == 0 && preparing ? 1.0 / 4096 : normal
+    }
+
     func set(_ progress: CGFloat?) {
         guard position != progress else { return }
         position = progress
@@ -42,7 +54,7 @@ private struct SidebarCover: ViewModifier {
 
     func body(content: Content) -> some View {
         let opacity = input.cover ?? (open ? 1 : 0)
-        content.opacity(opacity)
+        content.opacity(input.opacity(opacity))
             .animation(reduced ? nil : SidebarMotion.settle, value: opacity)
     }
 }
@@ -55,7 +67,7 @@ private struct SidebarSlide: ViewModifier {
 
     func body(content: Content) -> some View {
         let progress = input.position ?? (open ? 1 : 0)
-        content.opacity(SidebarPhases(progress: progress).content)
+        content.opacity(input.opacity(SidebarPhases(progress: progress).content))
             .offset(x: reduced ? 0 : (progress - 1) * travel)
             .animation(reduced ? nil : SidebarMotion.settle, value: progress)
     }
@@ -84,7 +96,7 @@ private struct SidebarFooter: ViewModifier {
 
     func body(content: Content) -> some View {
         let progress = input.position ?? (open ? 1 : 0)
-        content.opacity(SidebarPhases(progress: progress).content)
+        content.opacity(input.opacity(SidebarPhases(progress: progress).content))
             .animation(reduced ? nil : SidebarMotion.settle, value: progress)
     }
 }
@@ -96,6 +108,8 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
     let actions: Actions
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.conservePower) private var lowPower
     @GestureState private var tracking = false
     @State private var input = SidebarTracking()
 
@@ -137,6 +151,16 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                     .gesture(sidebarGesture(opening: true, width: width))
                     .allowsHitTesting(!open).accessibilityHidden(true)
             }
+            .task(priority: .background) {
+                guard !presentation.prepared, !lowPower, !reduced else { return }
+                do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
+                guard phase == .active, !presentation.prepared, !presentation.open,
+                      !tracking, input.position == nil else { return }
+                presentation.prepared = true
+                input.preparing = true
+                defer { input.preparing = false }
+                try? await Task.sleep(for: .milliseconds(50))
+            }
             .onChange(of: tracking) {
                 // iOS can cancel a drag without delivering onEnded.
                 if !tracking { reset() }
@@ -145,7 +169,6 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
             .task {
                 let page = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
                 if page == "sidebarProbe" {
-                    try? await Task.sleep(for: .seconds(4))
                     try? await SidebarProbe.shared.run(reveal: reveal) { opening, fraction in
                         move(opening, horizontal: width * fraction, vertical: 0, width: width)
                     } release: { opening, fraction, projection in

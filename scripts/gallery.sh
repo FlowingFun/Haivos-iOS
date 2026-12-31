@@ -35,7 +35,7 @@ elif [[ "${1:-}" = --turns ]]; then
                home homeKeyboard flowMotion agentOpen computerDraft tools preferences dark toolsDark)
     fi
 elif [[ "${1:-}" = --gestures ]]; then
-    pages=(sidebarProbe stackProbe haviThread)
+    pages=(home sidebarProbe stackProbe haviThread)
 elif [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesLarge preferencesSearch preferencesGeneral preferencesAbout profile reading memories haviMemories
            tools computerOpen haviThread agentOpen preferencesDark preferencesColorsDark memoriesDark toolsDark stackProbe sidebarProbe)
