@@ -35,8 +35,13 @@ struct PressFeedback: ViewModifier {
         let still = reduced || lowPower
         let dim = contrast == .increased ? 0.65 : 0.48
         let opacity = active ? (still ? 0.74 : surface.highlighted) : 1
-        content
-            .scaleEffect(active && !still ? surface.compression : 1)
+        Group {
+            switch surface {
+            case .row, .glass: content
+            case .icon, .card:
+                content.scaleEffect(active && !still ? surface.compression : 1)
+            }
+        }
             .opacity(enabled ? opacity : dim)
             .animation(still ? nil : (active ? .easeOut(duration: 0.08) : .snappy(duration: 0.21)),
                        value: active)

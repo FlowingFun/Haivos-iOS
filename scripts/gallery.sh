@@ -51,7 +51,7 @@ elif [[ "${1:-}" = --turns ]]; then
 elif [[ "${1:-}" = --gestures ]]; then
     pages=(home sidebarProbe stackProbe haviThread)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
-        pages+=(typedHome inputRefold computerDismissed login search questions)
+        pages+=(typedHome inputRefold computerDismissed login search questions sidebarFull sidebarLarge sidebarFullDark)
     fi
 elif [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesLarge preferencesSearch preferencesGeneral preferencesAbout profile reading memories haviMemories
@@ -322,7 +322,9 @@ elif [[ "${1:-}" = --turns ]]; then
     fi
     run_checks "${checks[@]}"
 elif [[ "${1:-}" = --gestures && "${PREVIEW_FOCUSED:-}" = true ]]; then
-    run_checks -only-testing:NavigationTests/NavigationTests/testHaviStatusOpensActivity \
+    run_checks -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove \
+        -only-testing:NavigationTests/NavigationTests/testWorkspaceHeader \
+        -only-testing:NavigationTests/NavigationTests/testHaviStatusOpensActivity \
         -only-testing:NavigationTests/NavigationTests/testHomeStackSwipes \
         -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
         -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening \

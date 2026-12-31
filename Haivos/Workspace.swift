@@ -288,8 +288,13 @@ struct MainTabs: View {
                 WorkspaceGlyph(tab: tab, sidebar: true).symbolVariant(.none)
                     .frame(width: 28).accessibilityHidden(true)
                 Text(tab.title).font(.system(size: linkSize, weight: .medium)).lineSpacing(2)
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-            }.frame(minHeight: 48).contentShape(Rectangle())
+                    .multilineTextAlignment(.leading)
+                    // A newly pinned tool must not inherit the compact
+                    // proposal of a two-character neighbour during insertion.
+                    .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
+            }
+            .frame(minHeight: 48).contentShape(Rectangle())
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityAddTraits(tab.id == selected ? .isSelected : [])
         .accessibilityIdentifier("sidebar-tab-\(tab.id)")

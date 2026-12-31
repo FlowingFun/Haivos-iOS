@@ -489,7 +489,10 @@ final class NavigationTests: XCTestCase {
         find(app, "workspace-tab-2").tap()
         find(app, "tools-sidebar").tap()
         let shortcut = find(app, "sidebar-tab-7")
+        let standard = find(app, "sidebar-tab-0").frame
         capture("navSidebarPinned")
+        XCTAssertEqual(shortcut.frame.minX, standard.minX, accuracy: 1)
+        XCTAssertEqual(shortcut.frame.height, standard.height, accuracy: 1)
         shortcut.tap()
         _ = find(app, "computer-project-p")
         XCTAssertTrue(find(app, "workspace-tab-7").isSelected)
