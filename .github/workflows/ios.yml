@@ -26,7 +26,7 @@ jobs:
   preview:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/heads/codex/ios-') || contains(github.event.head_commit.message, '[gallery]')
     runs-on: ${{ contains(github.event.head_commit.message, '[arm64]') && 'macos-26' || 'macos-26-intel' }}
-    timeout-minutes: ${{ contains(github.event.head_commit.message, '[navigation]') && 90 || 45 }}
+    timeout-minutes: ${{ contains(github.event.head_commit.message, '[navigation]') && 90 || 65 }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -40,13 +40,18 @@ jobs:
         if: steps.gallery.outputs.device != ''
         with:
           name: Screens-${{ github.run_number }}
-          path: build/screens/*.png
+          path: build/screens
           retention-days: 7
       - name: Check navigation on the same simulator
         if: always() && steps.gallery.outputs.device != ''
         env:
           DEVICE: ${{ steps.gallery.outputs.device }}
-        run: scripts/navigation-tests.sh "$DEVICE"
+        run: |
+          checks=()
+          while IFS= read -r check; do
+            if [[ -n "$check" ]]; then checks+=("$check"); fi
+          done <build/navigation-args
+          scripts/navigation-tests.sh "$DEVICE" "${checks[@]}"
       - uses: actions/upload-artifact@v6
         if: always()
         with:

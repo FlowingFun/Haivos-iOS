@@ -23,6 +23,10 @@ if [[ "${1:-}" = --havi ]]; then
     fi
 elif [[ "${1:-}" = --turns ]]; then
     pages=(home homeKeyboard flowStart flowStream flowDone flowMotion agentOpen activityOpen haviThread historyAdded)
+    if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
+        pages=(haviThread haviThreadLarge haviActivity haviHelloDark haviThreadDark haviActivityDark
+               home homeKeyboard flowMotion agentOpen computerDraft tools preferences dark toolsDark)
+    fi
 elif [[ "${1:-}" = --gestures ]]; then
     pages=(sidebarProbe stackProbe)
 elif [[ "${1:-}" = --settings ]]; then
@@ -198,6 +202,17 @@ done
 if [[ "${1:-}" = --sidebar ]]; then
     swift scripts/CheckHome.swift build/screens/{home,homeKeyboard,homeLoadingDark,dark,composeDark,sidebar,sidebarDark,sidebarAccent,sidebarAccentDark,login,loginDark,profile,sendAccent,haviChat,computer}.png
 fi
+# Upload captured screens before spending time on XCTest. Pass the exact
+# selection through a local file on the same runner, one argument per line.
+run_checks() {
+    if [[ "${PREVIEW_SPLIT_TESTS:-}" = 1 && -n "${GITHUB_OUTPUT:-}" ]]; then
+        printf '%s\n' "$@" >build/navigation-args
+        echo "device=$device" >>"$GITHUB_OUTPUT"
+    else
+        scripts/navigation-tests.sh "$device" "$@"
+    fi
+}
+
 if [[ "${1:-}" = --havi ]]; then
     checks=(-only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity
             -only-testing:NavigationTests/NavigationTests/testHaviTopicOpensOutsideSheet)
@@ -207,16 +222,22 @@ if [[ "${1:-}" = --havi ]]; then
                  -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove
                  -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening)
     fi
-    scripts/navigation-tests.sh "$device" "${checks[@]}"
+    run_checks "${checks[@]}"
 elif [[ "${1:-}" = --turns ]]; then
-    scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testStableTurn \
-        -only-testing:NavigationTests/NavigationTests/testHomeInputClearance \
-        -only-testing:NavigationTests/NavigationTests/testInlineSend \
-        -only-testing:NavigationTests/NavigationTests/testExecutionSummary \
-        -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
-        -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening
+    checks=(-only-testing:NavigationTests/NavigationTests/testStableTurn
+            -only-testing:NavigationTests/NavigationTests/testHomeInputClearance
+            -only-testing:NavigationTests/NavigationTests/testInlineSend
+            -only-testing:NavigationTests/NavigationTests/testExecutionSummary
+            -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse
+            -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening)
+    if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
+        checks+=(-only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity
+                 -only-testing:NavigationTests/NavigationTests/testHaviTopicOpensOutsideSheet
+                 -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove)
+    fi
+    run_checks "${checks[@]}"
 elif [[ "${1:-}" = --gestures ]]; then
-    scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove \
+    run_checks -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove \
         -only-testing:NavigationTests/NavigationTests/testUnpinSelectedTab \
         -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
         -only-testing:NavigationTests/NavigationTests/testOpenThreadFromTools \
@@ -225,18 +246,14 @@ elif [[ "${1:-}" = --gestures ]]; then
         -only-testing:NavigationTests/NavigationTests/testHomeStackSwipes \
         -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening
 elif [[ "${1:-}" = --navigation ]]; then
-    if [[ "${PREVIEW_SPLIT_TESTS:-}" = 1 && -n "${GITHUB_OUTPUT:-}" ]]; then
-        echo "device=$device" >>"$GITHUB_OUTPUT"
-    else
-        scripts/navigation-tests.sh "$device"
-    fi
+    run_checks
 elif [[ "${1:-}" = --sessions ]]; then
-    scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testInlineSend \
+    run_checks -only-testing:NavigationTests/NavigationTests/testInlineSend \
         -only-testing:NavigationTests/NavigationTests/testExecutionSummary \
         -only-testing:NavigationTests/NavigationTests/testHomeModelControl \
         -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening
 elif [[ "${1:-}" = --home ]]; then
-    scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testHomeInputClearance \
+    run_checks -only-testing:NavigationTests/NavigationTests/testHomeInputClearance \
         -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening \
         -only-testing:NavigationTests/NavigationTests/testQuestionQueue \
         -only-testing:NavigationTests/NavigationTests/testHomeModelControl \

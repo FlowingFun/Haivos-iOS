@@ -138,9 +138,14 @@ struct Chat: View {
                 .accessibilityIdentifier("havi-activity")
         }
         .background {
-            Rectangle().fill(solid ? AnyShapeStyle(Color.paper) : AnyShapeStyle(.regularMaterial))
-                .mask(LinearGradient(colors: [.black, .black, .clear], startPoint: .top, endPoint: .bottom))
-                .ignoresSafeArea(edges: .top).allowsHitTesting(false)
+            Rectangle().fill(solid ? AnyShapeStyle(Color.paper) : AnyShapeStyle(.thickMaterial))
+                .overlay { Color.paper.opacity(0.42) }
+                .mask(LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: 0.64),
+                    .init(color: .clear, location: 1)
+                ], startPoint: .top, endPoint: .bottom))
+                .padding(.bottom, -12).ignoresSafeArea(edges: .top).allowsHitTesting(false)
         }
     }
 
@@ -851,7 +856,7 @@ struct TranscriptRows: View {
                 if let date = line.created, model.room.channel == .havi,
                    startsTimeGroup(date, at: block.range.lowerBound) {
                     Text(verbatim: timestamp(date)).font(.footnote)
-                        .foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                        .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 MessageRow(line: line, model: model, streaming: streaming, canFork: !inspection, focus: focus)
                     .background {
@@ -1137,7 +1142,6 @@ struct Composer: View {
 
     private var inputLine: some View {
         HStack(spacing: 0) {
-            if compact { attachments }
             TextField("消息", text: model.submission == nil ? $model.draft.text : .constant(""), prompt: Text(prompt).foregroundColor(.quiet), axis: .vertical)
                 .interfaceText(.input)
                 .foregroundStyle(Color.ink)
@@ -1151,9 +1155,7 @@ struct Composer: View {
                 .padding(.horizontal, compact ? 3 : 12).frame(minHeight: compact ? 44 : 32)
                 .contentShape(Rectangle()).onTapGesture { if !locked { typing.wrappedValue = true } }
                 .disabled(locked)
-            if compact {
-                actions
-            } else if longDraft {
+            if !compact && longDraft {
                 Button {
                     expandedEditor = true
                 } label: {
@@ -1185,13 +1187,33 @@ struct Composer: View {
         }
     }
 
-    private var controls: some View {
-        HStack(spacing: model.room.channel.device != nil ? 4 : 3) {
-            attachments
-            settings
-            Spacer(minLength: 2)
-            permissionButton
-            actions
+    // Preserve the attachment and send controls across keyboard transitions.
+    // Only the field's insets and the space between the controls change.
+    private var editor: some View {
+        let spacing: CGFloat = model.room.channel.device != nil ? 4 : 3
+        let trailing: CGFloat = model.executing && canSend ? 88 : 44
+        return ZStack(alignment: .bottom) {
+            VStack(spacing: 5) {
+                inputLine
+                    .padding(.leading, compact ? 44 : 0)
+                    .padding(.trailing, compact ? trailing : 0)
+                if !compact {
+                    HStack(spacing: spacing) {
+                        settings
+                        Spacer(minLength: 2)
+                        permissionButton
+                    }
+                    .padding(.leading, 44 + spacing)
+                    .padding(.trailing, trailing + spacing)
+                    .frame(minHeight: 44)
+                    .transition(.identity)
+                }
+            }
+            HStack(spacing: 0) {
+                attachments
+                Spacer(minLength: 0)
+                actions
+            }
         }
     }
 
@@ -1230,13 +1252,10 @@ struct Composer: View {
                 Button(sheet.0, systemImage: "xmark.circle") { model.sheet = nil }.disabled(locked)
             }
             if !model.draft.reply.isEmpty { Button("正在补充信息，点此取消") { model.draft.reply = "" }.disabled(locked) }
-            inputLine
-            if !compact {
-                controls
-                if let destinationBar {
-                    Divider().padding(.horizontal, 8)
-                    destinationBar().padding(.horizontal, 6)
-                }
+            editor
+            if !compact, let destinationBar {
+                Divider().padding(.horizontal, 8)
+                destinationBar().padding(.horizontal, 6)
             }
         }.padding(.horizontal, compact ? 2 : 6)
             .padding(.top, compact ? 2 : 12).padding(.bottom, compact ? 2 : 4)
