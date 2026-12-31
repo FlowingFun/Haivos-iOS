@@ -360,38 +360,41 @@ private struct RecentStack: View {
     @State private var expanded = false
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .subheadline) private var textSize: CGFloat = 15
     private var stacked: Bool { items.count > 1 && !expanded }
     private var canFold: Bool { expanded && !typeSize.isAccessibilitySize }
     var body: some View {
         #if DEBUG
         let _ = SidebarProbe.stack()
         #endif
-        VStack(spacing: expanded ? 20 : 0) {
-            ForEach(items.prefix(stacked ? 1 : items.count)) { item in
+        // The home index is capped at four rows. Keep their labels, plates and
+        // menus mounted so the first expansion doesn't construct them mid-spring.
+        VStack(spacing: 0) {
+            ForEach(items) { item in
+                let first = item.id == items.first?.id
+                let hidden = !first && stacked
                 Button {
-                    if stacked { setExpanded(true) } else { open(item) }
+                    if first && stacked { setExpanded(true) } else { open(item) }
                 } label: {
-                    card(item)
-                        .background { RecentPlate() }
-                        .contentShape(Rectangle())
+                    RecentCard(item: item, name: project(item)).equatable()
                 }
                 .buttonStyle(RecentPress())
-                .contextMenu { if !stacked { PinRoomButton(id: item.id) } }
-                .accessibilityIdentifier(stacked ? "recent-expand" : "recent-room-\(item.id)")
-                .accessibilityHint(stacked ? "展开最近会话" : "打开会话")
-                .accessibilityValue(stacked ? "共 \(items.count) 条" : "")
-                .zIndex(item.id == items.first?.id ? 1 : 0)
-                .transition(reduced ? .opacity : .offset(y: -52).combined(with: .scale(scale: 0.95, anchor: .top)).combined(with: .opacity))
+                .contextMenu { if !first || !stacked { PinRoomButton(id: item.id) } }
+                .accessibilityIdentifier(first && stacked ? "recent-expand" : "recent-room-\(item.id)")
+                .accessibilityHint(first && stacked ? "展开最近会话" : "打开会话")
+                .accessibilityValue(first && stacked ? "共 \(items.count) 条" : "")
+                .padding(.top, first ? 0 : 20)
+                .modifier(RecentVisibility(hidden: hidden))
+                .zIndex(first ? 1 : 0)
             }
-            if expanded && items.count > 1 {
+            if items.count > 1 {
                 Button { setExpanded(false) } label: {
                     Image(systemName: "chevron.up").font(.subheadline.weight(.medium))
                         .frame(width: 44, height: 44).contentShape(Circle())
                 }.buttonStyle(FloatingGlass())
                     .accessibilityLabel("收起最近会话")
                     .accessibilityIdentifier("recent-collapse")
-                    .transition(.opacity)
+                    .padding(.top, 20)
+                    .modifier(RecentVisibility(hidden: stacked))
             }
         }
         .onChange(of: items.count) { if items.count < 2 { expanded = false } }
@@ -413,11 +416,35 @@ private struct RecentStack: View {
         }
     }
 
-    private func card(_ item: JSON) -> some View {
+}
+
+private struct RecentVisibility: ViewModifier {
+    let hidden: Bool
+    func body(content: Content) -> some View {
+        content.fixedSize(horizontal: false, vertical: true)
+            .frame(height: hidden ? 0 : nil, alignment: .bottom)
+            .opacity(hidden ? 0 : 1)
+            .allowsHitTesting(!hidden).accessibilityHidden(hidden)
+    }
+}
+
+private struct RecentCard: View, Equatable {
+    let item: JSON
+    let name: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var textSize: CGFloat = 15
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.name == rhs.name && lhs.item.title.string == rhs.item.title.string
+            && lhs.item.run_active.flag == rhs.item.run_active.flag
+            && lhs.item.updated_at.string == rhs.item.updated_at.string
+            && lhs.item.created_at.string == rhs.item.created_at.string
+    }
+
+    var body: some View {
         #if DEBUG
-        SidebarProbe.card()
+        let _ = SidebarProbe.card()
         #endif
-        let name = project(item)
         let tint = name.isEmpty ? Color.slate : Color.adaptive(0x2479c9, 0x69bbff)
         let running = item.run_active.flag
         return HStack(spacing: 11) {
@@ -443,10 +470,10 @@ private struct RecentStack: View {
                 }.font(.system(size: textSize)).foregroundStyle(Color.quiet)
             }.font(.system(size: textSize)).lineSpacing(3).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
-
         }
         .padding(.horizontal, 12).padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+        .background { RecentPlate() }
         .contentShape(Rectangle())
     }
 }
