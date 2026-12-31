@@ -193,6 +193,31 @@ final class NavigationTests: XCTestCase {
         capture("navModelPicker")
     }
 
+    func testRemoveImmediatelyAfterPin() {
+        let app = launch()
+        find(app, "tool-7").press(forDuration: 1.2)
+        choose(find(app, "添加到底部导航"), in: app)
+        _ = find(app, "workspace-tab-7")
+        find(app, "tool-7").press(forDuration: 1.2)
+        choose(find(app, "从底部导航移除"), in: app)
+        XCTAssertTrue(app.buttons["workspace-tab-7"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(find(app, "workspace-tab-2").isSelected)
+    }
+
+    func testSidebarSwipeAndReverse() {
+        let app = launch("home")
+        _ = find(app, "recent-expand")
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.52))
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.55))
+        edge.press(forDuration: 0.08, thenDragTo: edge.withOffset(CGVector(dx: 150, dy: 1)))
+        let home = find(app, "sidebar-tab-0")
+        capture("navSidebarDrag")
+        start.press(forDuration: 0.08, thenDragTo: start.withOffset(CGVector(dx: -155, dy: 3)))
+        XCTAssertTrue(home.waitForNonExistence(timeout: 5))
+        _ = find(app, "recent-expand")
+        XCTAssertTrue(find(app, "workspace-tab-0").isSelected)
+    }
+
     func testRemovePinnedCard() {
         let app = launch("toolsPinnedStart")
         _ = find(app, "workspace-tab-7")

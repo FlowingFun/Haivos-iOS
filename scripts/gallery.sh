@@ -194,6 +194,9 @@ fi
 if [[ "${1:-}" = --gestures ]]; then
     scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove \
         -only-testing:NavigationTests/NavigationTests/testUnpinSelectedTab \
+        -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
+        -only-testing:NavigationTests/NavigationTests/testOpenThreadFromTools \
+        -only-testing:NavigationTests/NavigationTests/testRemoveImmediatelyAfterPin \
         -only-testing:NavigationTests/NavigationTests/testRemovePinnedCard \
         -only-testing:NavigationTests/NavigationTests/testHomeStackSwipes \
         -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening

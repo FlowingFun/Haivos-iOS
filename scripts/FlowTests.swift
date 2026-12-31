@@ -689,6 +689,14 @@ import Foundation
         precondition(Set(actions) == Set(SettingsEntry.allCases).subtracting([.profile]))
         precondition(actions.count == Set(actions).count)
         precondition(SettingsSection.apps.matches("扩展") && SettingsSection.about.matches("版本"))
+        for distance in stride(from: CGFloat(0), through: 150, by: 2) {
+            let up = RecentStackGesture.pull(expanded: false, x: 0, y: -distance)
+            precondition(up == -min(1, distance / 60))
+            precondition(RecentStackGesture.pull(expanded: true, x: 0, y: distance) == -up)
+            precondition(RecentStackGesture.pull(expanded: false, x: 0, y: distance) == 0)
+            precondition(RecentStackGesture.pull(expanded: true, x: distance, y: distance) == 0)
+        }
+        precondition(!RecentStackGesture.commits(expanded: false, x: 0, y: -55, velocity: 320))
         precondition(RecentStackGesture.commits(expanded: false, x: 2, y: -14, velocity: -220))
         precondition(!RecentStackGesture.commits(expanded: false, x: 0, y: -10, velocity: 0))
         precondition(RecentStackGesture.commits(expanded: true, x: 0, y: 60, velocity: 0))
@@ -828,6 +836,21 @@ import Foundation
         pins.toggle("14")
         pins.toggle("18")
         pins.toggle("deleted")
+        var catalogAPI = Service(origin)
+        catalogAPI.sample = { path in
+            if path == "/haivos/projects" { throw Failure("项目暂不可用") }
+            return JSON([["id": "1"], ["id": "14"]])
+        }
+        let partial = try await HomeIndex.fetch(api: catalogAPI, pins: pins, previousNames: ["p": "移动端"])
+        precondition(partial.index.history.map(\.id) == ["14", "1"] && partial.warning == "项目暂不可用")
+        precondition(partial.index.nameByProject == ["p": "移动端"])
+        catalogAPI.sample = { path in
+            if path == "/haivos/projects" { return JSON([["id": "p", "name": "新项目"]]) }
+            return JSON([["id": "1", "project_id": "p", "run_active": true] as Fields])
+        }
+        let refreshed = try await HomeIndex.fetch(api: catalogAPI, pins: pins, previousNames: partial.index.nameByProject)
+        precondition(refreshed.index.nameByProject == ["p": "新项目"] && refreshed.warning.isEmpty)
+        precondition(refreshed.index.running.first?.id == "1")
         var home = HomeIndex(rooms: rooms, pins: pins)
         let pinned = home.history
         precondition(pinned.count == rooms.count && pinned.prefix(3).map(\.id) == ["18", "14", "1"])

@@ -21,7 +21,6 @@ struct MainTabs: View {
     @Environment(Session.self) var session
     @State private var index = HomeIndex()
     @State private var fetching = false
-    @State private var projects = [JSON]()
     @State private var error = ""
     @State private var loading = true
     @ScaledMetric(relativeTo: .body) private var greetingSize: CGFloat = 20
@@ -356,20 +355,12 @@ struct MainTabs: View {
         fetching = true
         defer { loading = false; fetching = false }
         do {
-            let api = session.api
-            async let catalog = api.call("/haivos/projects")
-            let result = try await api.call("/haivos/conversations").rows()
+            let pins = session.pins
+            var result = try await HomeIndex.fetch(api: session.api, pins: pins, previousNames: index.nameByProject)
             try Task.checkCancellation()
-            let items: [JSON]
-            do { items = try await catalog.rows() } catch {
-                try Task.checkCancellation()
-                index = HomeIndex(rooms: result, projects: projects, pins: session.pins)
-                throw error
-            }
-            try Task.checkCancellation()
-            index = HomeIndex(rooms: result, projects: items, pins: session.pins)
-            projects = items
-            error = ""
+            if pins != session.pins { result.index.orderHistory(session.pins) }
+            index = result.index
+            error = result.warning
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }
@@ -383,19 +374,9 @@ private struct RecentStack: View {
     @State private var expanded = false
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .subheadline) private var textSize: CGFloat = 15
-    @GestureState private var gesturePull: CGFloat = 0
-    #if DEBUG
-    @State private var sample: CGFloat?
-    private var pull: CGFloat { sample ?? gesturePull }
-    #else
-    private var pull: CGFloat { gesturePull }
-    #endif
     private var stacked: Bool { items.count > 1 && !expanded }
     private var canFold: Bool { expanded && !typeSize.isAccessibilitySize }
-    private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-
     var body: some View {
         #if DEBUG
         let _ = SidebarProbe.stack()
@@ -406,15 +387,14 @@ private struct RecentStack: View {
                     if stacked { setExpanded(true) } else { open(item) }
                 } label: {
                     card(item)
-                    .background { backing }
-                    .contentShape(Rectangle())
+                        .background { RecentPlate() }
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(RecentPress())
                 .contextMenu { if !stacked { PinRoomButton(id: item.id) } }
                 .accessibilityIdentifier(stacked ? "recent-expand" : "recent-room-\(item.id)")
                 .accessibilityHint(stacked ? "展开最近会话" : "打开会话")
                 .accessibilityValue(stacked ? "共 \(items.count) 条" : "")
-                .padding(.bottom, stacked ? 13 : 0)
                 .zIndex(item.id == items.first?.id ? 1 : 0)
                 .transition(reduced ? .opacity : .offset(y: -52).combined(with: .scale(scale: 0.95, anchor: .top)).combined(with: .opacity))
             }
@@ -429,33 +409,8 @@ private struct RecentStack: View {
             }
         }
         .onChange(of: items.count) { if items.count < 2 { expanded = false } }
-        .offset(y: reduced ? 0 : pull * 8)
-        .animation(reduced ? nil : .spring(response: 0.25, dampingFraction: 0.85), value: pull == 0)
-        // Claim a drag that starts on the stack before the surrounding
-        // scroll view begins bouncing. Leave short taps and long presses alone.
-        .highPriorityGesture(
-            DragGesture(minimumDistance: 6, coordinateSpace: .global)
-                .updating($gesturePull) { value, state, _ in
-                    let d = value.translation
-                    guard !reduced, abs(d.height) > abs(d.width) * 1.5,
-                          (stacked && d.height < 0) || (canFold && d.height > 0) else { return }
-                    state = max(-1, min(1, d.height / 60))
-                }
-                .onEnded { value in
-                    let d = value.translation
-                    guard items.count > 1, RecentStackGesture.commits(expanded: expanded,
-                        x: d.width, y: d.height, velocity: value.velocity.height) else { return }
-                    if stacked && d.height < 0 { setExpanded(true) }
-                    else if canFold && d.height > 0 { setExpanded(false) }
-                },
-            including: stacked || canFold ? .all : .subviews
-        )
+        .modifier(RecentStackMotion(stacked: stacked, canFold: canFold, change: setExpanded))
         #if DEBUG
-        .task {
-            guard ProcessInfo.processInfo.environment["GALLERY"] == "stackProbe" else { return }
-            try? await Task.sleep(for: .seconds(3))
-            try? await SidebarProbe.shared.runStack(pull: { sample = $0 }, change: setExpanded)
-        }
         .onAppear {
             let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
             if ["homeOpen", "homeOpenDark"].contains(scene) { expanded = true }
@@ -470,23 +425,6 @@ private struct RecentStack: View {
         withAnimation(reduced ? .easeOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.85)) {
             expanded = value
         }
-    }
-
-    private var backing: some View {
-        let depth = 13 + max(0, -pull) * 9
-        return ZStack {
-            if stacked {
-                plate.scaleEffect(0.96, anchor: .bottom).offset(y: depth)
-            }
-            plate
-        }
-        .shadow(color: .black.opacity(scheme == .dark ? 0.14 : 0.05), radius: 8, y: 2)
-        .allowsHitTesting(false)
-    }
-
-    private var plate: some View {
-        shape.fill(Color.sheetSurface)
-            .overlay { shape.strokeBorder(Color.primary.opacity(scheme == .dark ? 0.15 : 0.085), lineWidth: 0.5) }
     }
 
     private func card(_ item: JSON) -> some View {
@@ -524,6 +462,73 @@ private struct RecentStack: View {
         .padding(.horizontal, 12).padding(.vertical, 12)
         .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
         .contentShape(Rectangle())
+    }
+}
+
+private struct RecentPlate: View {
+    @Environment(\.colorScheme) private var scheme
+    private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+
+    var body: some View {
+        shape.fill(Color.sheetSurface)
+            .overlay { shape.strokeBorder(Color.primary.opacity(scheme == .dark ? 0.15 : 0.085), lineWidth: 0.5) }
+            .shadow(color: .black.opacity(scheme == .dark ? 0.14 : 0.05), radius: 8, y: 2)
+            .allowsHitTesting(false)
+    }
+}
+
+// Only the offset and rear plate follow samples. The card list, labels,
+// relative dates and menus retain their identity throughout a drag.
+private struct RecentStackMotion: ViewModifier {
+    let stacked: Bool
+    let canFold: Bool
+    let change: (Bool) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.3, dampingFraction: 0.9)))
+    private var gesturePull: CGFloat = 0
+    #if DEBUG
+    @State private var sample: CGFloat?
+    private var pull: CGFloat { sample ?? gesturePull }
+    #else
+    private var pull: CGFloat { gesturePull }
+    #endif
+
+    func body(content: Content) -> some View {
+        let distance = reduced ? 0 : pull
+        content
+            .background {
+                if stacked {
+                    RecentPlate().scaleEffect(0.96, anchor: .bottom)
+                        .offset(y: 13 + max(0, -distance) * 9)
+                        .transition(.identity)
+                }
+            }
+            .padding(.bottom, stacked ? 13 : 0)
+            .offset(y: distance * 8)
+            // Only reset uses a spring. Starting and reversing track the finger.
+            .highPriorityGesture(
+                DragGesture(minimumDistance: 6, coordinateSpace: .global)
+                    .updating($gesturePull) { value, state, transaction in
+                        guard !reduced else { return }
+                        transaction.animation = nil
+                        let d = value.translation
+                        state = RecentStackGesture.pull(expanded: !stacked, x: d.width, y: d.height)
+                    }
+                    .onEnded { value in
+                        let d = value.translation
+                        guard stacked || canFold, RecentStackGesture.commits(expanded: !stacked,
+                            x: d.width, y: d.height, velocity: value.velocity.height) else { return }
+                        change(stacked)
+                    },
+                including: stacked || canFold ? .all : .subviews
+            )
+            #if DEBUG
+            .task {
+                guard ProcessInfo.processInfo.environment["GALLERY"] == "stackProbe" else { return }
+                try? await Task.sleep(for: .seconds(3))
+                try? await SidebarProbe.shared.runStack(pull: { sample = $0 }, change: change)
+            }
+            #endif
     }
 }
 

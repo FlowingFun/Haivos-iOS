@@ -348,6 +348,11 @@ extension JSON {
 /// Project the end of a vertical drag on the recent conversations stack.
 /// The projected distance and release velocity are both measured in points.
 enum RecentStackGesture {
+    static func pull(expanded: Bool, x: CGFloat, y: CGFloat) -> CGFloat {
+        guard (expanded ? y : -y) > abs(x) * 1.5 else { return 0 }
+        return min(1, max(-1, y / 60))
+    }
+
     static func commits(expanded: Bool, x: CGFloat, y: CGFloat, velocity: CGFloat) -> Bool {
         let direction: CGFloat = expanded ? 1 : -1
         guard direction * y > max(8, abs(x) * 1.5) else { return false }

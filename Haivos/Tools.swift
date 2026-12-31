@@ -8,6 +8,7 @@ struct Tools: View {
     var selectPinned: ((Shortcut) -> Void)?
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var replacing: Shortcut?
+    @State private var destination: Shortcut?
     @Environment(\.accessibilityReduceMotion) private var reduced
     private let features: [Shortcut] = [.projects, .library, .schedule, .computers, .extensions, .models]
 
@@ -23,12 +24,16 @@ struct Tools: View {
             } else {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
                     ForEach(matches, id: \.self) { item in
-                        Group {
+                        // Keep the context menu attached to one control, including
+                        // when changing the tab list while the menu dismisses.
+                        Button {
                             if let selectPinned, session.shortcuts.items.contains(item) {
-                                Button { selectPinned(item) } label: { card(item, search: search) }
+                                selectPinned(item)
                             } else {
-                                NavigationLink { item.screen } label: { card(item, search: search) }
+                                destination = item
                             }
+                        } label: {
+                            card(item, search: search)
                         }.buttonStyle(GlassTile(radius: 22.8))
                             .transition(reduced ? .identity : .opacity)
                             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22.8, style: .continuous))
@@ -46,6 +51,7 @@ struct Tools: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             GlassSearchField(text: $query, prompt: "搜索").padding(.bottom, 4)
         }
+        .navigationDestination(item: $destination) { $0.screen }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {

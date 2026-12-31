@@ -33,8 +33,45 @@ private enum SidebarMotion {
 
 // Keep the axis lock and raw samples out of the SwiftUI dependency graph.
 // The only state the drawing code needs is the clamped absolute position.
-private final class SidebarTracking {
-    var swipe = SidebarDrag()
+@Observable private final class SidebarTracking {
+    @ObservationIgnored var swipe = SidebarDrag()
+    private(set) var position: CGFloat?
+    private(set) var cover: Double?
+
+    func set(_ progress: CGFloat?) {
+        guard position != progress else { return }
+        position = progress
+        let next = progress.map { SidebarPhases(progress: $0).backdrop }
+        if cover != next { cover = next }
+    }
+}
+
+// Keep raw progress out of GeometryReader and the gesture definitions.
+// Once the first 18% is covered the material no longer observes drag ticks.
+private struct SidebarCover: ViewModifier {
+    let input: SidebarTracking
+    let open: Bool
+    let reduced: Bool
+
+    func body(content: Content) -> some View {
+        content.opacity(input.cover ?? (open ? 1 : 0))
+            .animation(reduced ? nil : (open ? SidebarMotion.cover : SidebarMotion.uncover), value: open)
+    }
+}
+
+private struct SidebarSlide: ViewModifier {
+    let input: SidebarTracking
+    let open: Bool
+    let reduced: Bool
+    let travel: CGFloat
+
+    func body(content: Content) -> some View {
+        let progress = input.position ?? (open ? 1 : 0)
+        content.opacity(SidebarPhases(progress: progress).content)
+            .animation(reduced ? nil : (open ? SidebarMotion.enter : SidebarMotion.exit), value: open)
+            .offset(x: reduced ? 0 : (progress - 1) * travel)
+            .animation(reduced ? nil : SidebarMotion.settle, value: open)
+    }
 }
 
 // Only the middle of the screen can use the wider swipe area. At the
@@ -59,7 +96,6 @@ struct SidebarLayer<Panel: View>: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @GestureState private var tracking = false
     @State private var input = SidebarTracking()
-    @State private var position: CGFloat?
 
     var body: some View {
         GeometryReader { geometry in
@@ -68,14 +104,11 @@ struct SidebarLayer<Panel: View>: View {
             #endif
             let width = max(1, min(560, geometry.size.width))
             let open = presentation.open
-            let progress = position ?? (open ? CGFloat(1) : 0)
-            let phase = SidebarPhases(progress: progress)
             let direction: CGFloat = layoutDirection == .leftToRight ? 1 : -1
             ZStack(alignment: .leading) {
                 SidebarBackdrop()
                     .ignoresSafeArea(.container)
-                    .opacity(phase.backdrop)
-                    .animation(reduced ? nil : (open ? SidebarMotion.cover : SidebarMotion.uncover), value: open)
+                    .modifier(SidebarCover(input: input, open: open, reduced: reduced))
                     .contentShape(Rectangle()).onTapGesture { reveal(false) }
                     .accessibilityHidden(true).allowsHitTesting(open)
                 sidebarPanel
@@ -83,10 +116,8 @@ struct SidebarLayer<Panel: View>: View {
                     .contentShape(Rectangle())
                     .accessibilityHidden(!open)
                     .accessibilityAction(.escape) { reveal(false) }
-                    .opacity(phase.content)
-                    .animation(reduced ? nil : (open ? SidebarMotion.enter : SidebarMotion.exit), value: open)
-                    .offset(x: reduced ? 0 : direction * (progress - 1) * SidebarDrag.travel(width: width))
-                    .animation(reduced ? nil : SidebarMotion.settle, value: open)
+                    .modifier(SidebarSlide(input: input, open: open, reduced: reduced,
+                                           travel: direction * SidebarDrag.travel(width: width)))
                     .simultaneousGesture(sidebarGesture(opening: false, width: width))
                     .allowsHitTesting(open)
                 Color.clear.frame(width: 28).contentShape(SidebarEdge())
@@ -130,12 +161,12 @@ struct SidebarLayer<Panel: View>: View {
 
     private func move(_ opening: Bool, horizontal: CGFloat, vertical: CGFloat, width: CGFloat) {
         input.swipe.update(horizontal: horizontal, vertical: vertical)
-        guard !reduced, input.swipe.distance > 0 || position != nil else { return }
+        guard !reduced, input.swipe.distance > 0 || input.position != nil else { return }
         let next = input.swipe.progress(open: !opening, width: width, reduced: false)
-        guard position != next else { return }
+        guard input.position != next else { return }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
-        withTransaction(transaction) { position = next }
+        withTransaction(transaction) { input.set(next) }
     }
 
     private func finish(_ opening: Bool, horizontal: CGFloat, vertical: CGFloat, projected: CGFloat, width: CGFloat) {
@@ -145,11 +176,11 @@ struct SidebarLayer<Panel: View>: View {
 
     private func reset(destination: Bool? = nil) {
         input.swipe = SidebarDrag()
-        guard position != nil || destination != nil else { return }
+        guard input.position != nil || destination != nil else { return }
         // Change the destination and discard the absolute override atomically.
         // Subtracting the last drag from the new endpoint produces a one-frame jump.
         withAnimation(reduced ? nil : SidebarMotion.settle) {
-            position = nil
+            input.set(nil)
             if let destination { reveal(destination) }
         }
     }
