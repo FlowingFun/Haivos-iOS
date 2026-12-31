@@ -18,7 +18,7 @@
             switch page {
             case "answerCalc", "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
                 DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"]))
-            case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed": Tools()
+            case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft", "computerLongDraft", "computerDraftDark", "computerFocus", "computerDismissed": Tools()
             case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
             case "usage", "usageDark", "usageLarge", "usageEmpty", "reading", "memories", "memoriesDark", "haviMemories": Preferences()
             case "haviChat": HaviHub()
@@ -55,7 +55,7 @@
                             quote: .constant(""))
                     case "usage", "usageDark", "usageLarge", "usageEmpty": PushedPreview(page: page) { UsagePage() }
                     case "reading": PushedPreview(page: page) { ReadingSettings() }
-                    case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed":
+                    case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft", "computerLongDraft", "computerDraftDark", "computerFocus", "computerDismissed":
                         PushedPreview(page: page) { Devices() }
                     case "answerCalc", "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
                         PushedPreview(page: page) {
@@ -72,7 +72,7 @@
                     case "models", "modelsOpen": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
-                    case "answerCompare", "answerFlow", "answerProgram", "questions", "questionsDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
+                    case "answerCompare", "answerFlow", "answerProgram", "questions", "questionsDark", "questionsLarge", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
@@ -125,12 +125,16 @@
                         switch operation {
                         case "projects", "conversations", "models":
                             if page == "computerEmpty" && operation != "models" { return JSON([Fields]()) }
+                            if page == "computerLongDraft" && operation == "projects" {
+                                return JSON([["id": "p", "name": "移动端与跨平台体验设计评审"]])
+                            }
                             if page == "computerLarge" && operation == "projects" {
                                 return JSON([["id": "p", "name": "移动端"], ["id": "q", "name": "产品研究与跨平台体验设计评审"]])
                             }
                             return try Self.sample("/haivos/" + operation)
                         case "project-branches":
-                            return JSON(["is_git": true, "current_branch": "main", "branches": ["main", "feature/drafts"]] as Fields)
+                            let feature = page == "computerLongDraft" ? "feature/sync-offline-drafts-on-ios" : "feature/drafts"
+                            return JSON(["is_git": true, "current_branch": "main", "branches": ["main", feature]] as Fields)
                         case "snapshot":
                             if page == "activityEmpty" { return JSON(["messages": [Fields](), "run": ["active": false]] as Fields) }
                             return try Self.sample("/bootstrap?preview")
@@ -162,8 +166,8 @@
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.
                     if ["cardColors", "typedHome", "inputRefold", "home", "homeLarge", "homeOpen", "dark", "homeOpenDark"].contains(page)
-                        || ["computer", "computerDark", "computerOpen", "computerOpenDark", "computerLarge", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed", "computerLoading"].contains(page)
-                        || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "questions", "questionsDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
+                        || ["computer", "computerDark", "computerOpen", "computerOpenDark", "computerLarge", "computerDraft", "computerLongDraft", "computerDraftDark", "computerFocus", "computerDismissed", "computerLoading"].contains(page)
+                        || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "questions", "questionsDark", "questionsLarge", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {
                         for _ in 0..<160 {

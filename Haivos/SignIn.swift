@@ -145,7 +145,7 @@ struct SignIn: View {
         return HStack(spacing: 13) {
             Image(systemName: icon).font(.body.weight(.medium)).frame(width: 22)
                 .foregroundStyle(selected ? Color.graphite : Color.subtext).accessibilityHidden(true)
-            content()
+            content().textFieldStyle(.plain).interfaceText(.input)
         }.foregroundStyle(Color.ink).padding(.leading, 17).padding(.trailing, key == .password ? 7 : 17)
             .frame(minHeight: 58)
             .background(selected ? Color.graphite.opacity(0.05) : .clear, in: shape)

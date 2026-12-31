@@ -201,6 +201,7 @@ struct ComposerGlass: ViewModifier {
             }
         } else if #available(iOS 26.0, *) {
             content.glassEffect(.regular.interactive(!reduced), in: shape)
+                .overlay { LensRim(shape: shape, focused: focused, subtle: true) }
         } else {
             content.background {
                 shape.fill(.thinMaterial)

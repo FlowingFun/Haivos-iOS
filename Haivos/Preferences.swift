@@ -226,6 +226,7 @@ private struct SettingsControls: View {
     let query: String
     @Environment(Session.self) var session
     @AppStorage("appearance") var appearance = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
     private enum PasswordStep: Hashable { case current, new, confirmation }
     @FocusState private var passwordStep: PasswordStep?
@@ -278,12 +279,18 @@ private struct SettingsControls: View {
                     Text("深色").tag(2)
                 }
             } label: {
-                HStack(spacing: 6) {
+                let stacked = typeSize.isAccessibilitySize
+                let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                    : AnyLayout(HStackLayout(spacing: 6))
+                layout {
                     SettingLabel("外观", icon: scheme == .dark ? "moon" : "sun.max", query: query)
-                    Text(appearance == 2 ? "深色" : appearance == 1 ? "浅色" : "跟随系统")
-                        .foregroundStyle(.secondary)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Text(appearance == 2 ? "深色" : appearance == 1 ? "浅色" : "跟随系统")
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 13, weight: .semibold)).accessibilityHidden(true)
+                    }
+                    .foregroundStyle(Color.subtext).padding(.leading, stacked ? 37 : 0)
+                    .padding(.bottom, stacked ? 12 : 0)
                 }.frame(minHeight: 52).contentShape(Rectangle())
             }.tint(Color.ink).accessibilityIdentifier("settings-appearance")
         }

@@ -279,7 +279,7 @@ private struct WorkspaceTabStrip: View {
         let position = CGFloat(tabs.firstIndex(where: { $0.id == selected }) ?? 0) - (count - 1) / 2
         ZStack {
             selection
-                .frame(width: min(62, step - 8), height: 38)
+                .frame(width: min(62, max(40, step - 8)), height: 38)
                 .offset(x: position * step * (direction == .rightToLeft ? -1 : 1))
                 .animation(reduced ? nil : .snappy(duration: 0.24), value: position)
                 .allowsHitTesting(false).accessibilityHidden(true)
@@ -289,7 +289,7 @@ private struct WorkspaceTabStrip: View {
                 }
             }
         }
-        .animation(reduced ? nil : .snappy(duration: 0.22), value: tabs)
+        .animation(reduced ? nil : .snappy(duration: 0.24), value: tabs)
         .accessibilityElement(children: .contain)
     }
 
@@ -297,8 +297,9 @@ private struct WorkspaceTabStrip: View {
         let shade = Color.ink.opacity(scheme == .dark ? 0.14 : 0.085)
         if solid || contrast == .increased {
             Capsule().fill(Color.inset)
+                .overlay { Capsule().strokeBorder(Color.ink.opacity(contrast == .increased ? 0.55 : 0.15), lineWidth: 1) }
         } else if #available(iOS 26.0, *) {
-            Color.clear.glassEffect(.regular.tint(shade), in: Capsule()).clipShape(Capsule())
+            Color.clear.glassEffect(.regular.tint(shade), in: Capsule())
         } else {
             Capsule().fill(.thinMaterial).overlay { Capsule().fill(shade) }
         }

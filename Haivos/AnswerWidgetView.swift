@@ -109,6 +109,7 @@ private struct AnswerPlot: View {
 
 private struct AnswerDiagram: View {
     let graph: AnswerWidget.Diagram
+    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var expanded = Set<String>()
     private func symbol(_ node: AnswerWidget.Diagram.Node) -> String {
         switch node.kind {
@@ -136,12 +137,17 @@ private struct AnswerDiagram: View {
                         HStack {
                             header
                             Spacer()
-                            Image(systemName: expanded.contains(node.id) ? "chevron.up" : "chevron.down").font(.caption)
-                        }.frame(minHeight: 40).contentShape(Rectangle())
+                            Image(systemName: "chevron.down").font(.caption.weight(.medium))
+                                .rotationEffect(.degrees(expanded.contains(node.id) ? 180 : 0))
+                                .animation(reduced ? nil : .easeInOut(duration: 0.18), value: expanded.contains(node.id))
+                                .accessibilityHidden(true)
+                        }.frame(minHeight: 44).contentShape(Rectangle())
                     }.buttonStyle(.plain)
+                    .accessibilityValue(expanded.contains(node.id) ? "已展开" : "已收起")
                     if expanded.contains(node.id) { Text(verbatim: detail).foregroundStyle(.secondary) }
                 } else { header }
-                ForEach(graph.edges.filter { $0.from == node.id }, id: \.to) { edge in
+                ForEach(graph.edges.indices.filter { graph.edges[$0].from == node.id }, id: \.self) { i in
+                    let edge = graph.edges[i]
                     if let target = graph.nodes.first(where: { $0.id == edge.to }) {
                         HStack(spacing: 7) {
                             Image(systemName: edge.dashed == true ? "arrow.right.dotted" : "arrow.turn.down.right")
@@ -200,7 +206,7 @@ private struct AnswerCalculator: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: field.label + (field.unit.map { "（" + $0 + "）" } ?? "")).foregroundStyle(.secondary)
                 TextField(field.label, text: Binding(get: { edits[key] ?? field.value.formatted(.number.grouping(.never).precision(.fractionLength(0...12))) }, set: { edits[key] = $0 }))
-                    .textFieldStyle(.roundedBorder).keyboardType(.numbersAndPunctuation)
+                    .glassInput().keyboardType(.numbersAndPunctuation)
                     .accessibilityIdentifier("answer-field-" + key)
                 if value(field) == nil { Text("请检查数值和取值范围").font(.caption).foregroundStyle(.secondary) }
             }
@@ -240,6 +246,7 @@ private struct AnswerReset: View {
 
 private struct AnswerComparison: View {
     let model: AnswerWidget.Comparison
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var query = ""
     @State private var order = 0
     @State private var limit: Double?
@@ -254,12 +261,15 @@ private struct AnswerComparison: View {
             AnswerRange(field: budget, value: limit ?? budget.value) { limit = $0 }
         }
         if model.search == true {
-            TextField("筛选方案", text: $query).textFieldStyle(.roundedBorder).autocorrectionDisabled()
+            TextField("筛选方案", text: $query).glassInput().autocorrectionDisabled().submitLabel(.search)
         }
         if model.search == true || model.select == true || model.sort != nil || model.budget != nil {
-            HStack {
-                Text("\(rows.count) / \(model.rows.count) 项").font(.caption).foregroundStyle(.secondary)
-                Spacer(minLength: 4)
+            let stacked = typeSize.isAccessibilitySize
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                : AnyLayout(HStackLayout(spacing: 6))
+            layout {
+                Text("\(rows.count) / \(model.rows.count) 项").font(.caption).foregroundStyle(Color.subtext)
+                if !stacked { Spacer(minLength: 4) }
                 if let active {
                     Menu {
                         Picker("排序方式", selection: $order) {
@@ -267,7 +277,7 @@ private struct AnswerComparison: View {
                         }
                     } label: {
                         HStack(spacing: 5) {
-                            Text(verbatim: active.label).lineLimit(1)
+                            Text(verbatim: active.label).lineLimit(stacked ? nil : 1)
                             Image(systemName: "chevron.down").font(.caption)
                         }.font(.footnote.weight(.medium)).frame(minHeight: 44)
                     }.accessibilityLabel("排序方式").accessibilityValue(active.label)
@@ -293,7 +303,12 @@ private struct AnswerComparison: View {
                 } else { row(i, selected: false) }
             }
         }
-        if rows.count > 6 { Button(expanded ? "收起" : "查看全部 \(rows.count) 项") { expanded.toggle() } }
+        if rows.count > 6 {
+            Button { expanded.toggle() } label: {
+                Text(expanded ? "收起" : "查看全部 \(rows.count) 项")
+                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+        }
     }
 
     private func row(_ index: Int, selected: Bool) -> some View {

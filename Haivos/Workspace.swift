@@ -297,8 +297,10 @@ struct MainTabs: View {
                 WorkspaceGlyph(tab: tab, sidebar: true).symbolVariant(.none)
                     .frame(width: 28).accessibilityHidden(true)
                 Text(tab.title).font(.system(size: linkSize, weight: .medium)).lineSpacing(2)
-            }.contentShape(Rectangle())
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            }.frame(minHeight: 48).contentShape(Rectangle())
         }
+        .accessibilityAddTraits(tab.id == selected ? .isSelected : [])
         .accessibilityIdentifier("sidebar-tab-\(tab.id)")
         .frame(maxWidth: .infinity, minHeight: 55.5, alignment: .leading)
     }
@@ -315,6 +317,7 @@ struct MainTabs: View {
                 HStack(spacing: 8) {
                     Image(systemName: "square.and.pencil").font(.system(size: 18, weight: .medium))
                     Text("新建").font(.body.weight(.medium)).lineLimit(1)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 }.padding(.horizontal, 16).frame(minWidth: 100, minHeight: 45)
                     .contentShape(Capsule())
             }.buttonStyle(FloatingGlass(prominent: true))
@@ -468,12 +471,13 @@ private struct RecentCard: View, Equatable {
         let _ = SidebarProbe.card()
         #endif
         let running = item.run_active.flag
-        return HStack(spacing: 11) {
+        return HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 11) {
             RecentBadge(running: running, project: !name.isEmpty || !item.project_id.string.isEmpty)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title.string.or("新会话")).fontWeight(.medium)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                let metadata = typeSize.isAccessibilitySize
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : (typeSize >= .xxLarge ? 2 : 1))
+                    .fixedSize(horizontal: false, vertical: true)
+                let metadata = typeSize.isAccessibilitySize || (running && typeSize >= .xxLarge)
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                     : AnyLayout(HStackLayout(spacing: 6))
                 metadata {
@@ -493,6 +497,7 @@ private struct RecentCard: View, Equatable {
         .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
         .background { RecentPlate() }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 

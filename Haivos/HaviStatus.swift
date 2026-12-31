@@ -45,8 +45,15 @@ struct HaviStatus: View {
         .onDisappear { visible = false }
         .onChange(of: model.haviProgress, initial: true) { old, next in
             if next == .idle && displayed.transient { return }
-            if old == next && next.transient { return }
+            if next == .sending || (old == next && next.transient) { return }
             displayed = next
+        }
+        .task(id: model.haviProgress == .sending) {
+            // A fast POST can return a queued or completed turn in a single
+            // frame. Do not expand twice for such a short-lived send phase.
+            guard model.haviProgress == .sending else { return }
+            do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
+            if model.haviProgress == .sending { displayed = .sending }
         }
         .task(id: displayed) {
             guard displayed.transient else { return }
@@ -76,7 +83,7 @@ struct HaviStatus: View {
         .padding(.horizontal, active ? 15 : 13)
         .frame(minHeight: active ? 38 : 34)
         .background { lens }
-        .animation(motion ? .spring(response: 0.38, dampingFraction: 0.83) : nil, value: displayed)
+        .animation(animate ? .spring(response: 0.38, dampingFraction: 0.83) : nil, value: displayed)
     }
 
     @ViewBuilder private var lens: some View {
@@ -107,7 +114,7 @@ private struct HaviSignal: View {
             case .sending: Image(systemName: "arrow.up.circle.fill").foregroundStyle(.cyan)
             case .waiting: Image(systemName: "hand.tap.fill").foregroundStyle(.orange)
             case .finished: Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.mint)
-            case .stopping, .stopped: Image(systemName: "stop.circle.fill").foregroundStyle(.secondary)
+            case .stopping, .stopped: Image(systemName: "stop.circle.fill").foregroundStyle(.white.opacity(0.85))
             case .failed: Image(systemName: "exclamationmark.circle").foregroundStyle(.orange)
             case .idle: EmptyView()
             }

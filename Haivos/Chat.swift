@@ -287,7 +287,7 @@ struct Chat: View {
                 .task(id: model.loading) {
                     guard !model.loading else { return }
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
-                    case "questions", "questionsDark": model.requests = Gallery.questionSamples
+                    case "questions", "questionsDark", "questionsLarge": model.requests = Gallery.questionSamples
                     case "search": searching = true
                     case "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "agentOpen", "agent", "agentDark", "keyboard", "long": Gallery.settled = true
                     case "stopping", "stopExpanded":
@@ -1141,14 +1141,14 @@ struct Composer: View {
         let empty = model.submission != nil || model.draft.text.isEmpty
         let centered = compact && model.room.channel == .havi && empty
         return HStack(spacing: 0) {
-            // Keep one editor across keyboard transitions. In the resting row
-            // the hint uses the same centre as the two adjacent 44 pt buttons,
-            // independent of the vertical editor's scrolling text container.
+            // The vertical field can retain a scroll offset after a multiline
+            // edit. Keep it mounted for focus and VoiceOver, and draw both
+            // resting strings in the same 44 pt row as the attachment button.
             TextField("消息", text: model.submission == nil ? $model.draft.text : .constant(""),
                       prompt: compact ? Text("") : Text(prompt).foregroundColor(.quiet), axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.body).lineSpacing(compact ? 0 : 3)
-                .foregroundStyle(Color.ink)
+                .foregroundStyle(compact ? Color.clear : Color.ink)
                 .lineLimit(1...inputLines)
                 .accessibilityLabel(prompt)
                 .accessibilityIdentifier("composer-input")
@@ -1157,9 +1157,10 @@ struct Composer: View {
                 .frame(maxWidth: .infinity, minHeight: compact ? 44 : 32, maxHeight: compact ? 44 : nil)
                 .clipped()
                 .overlay(alignment: centered ? .center : .leading) {
-                    if compact && empty {
-                        Text(verbatim: prompt).interfaceText(.input).foregroundStyle(Color.quiet)
-                            .lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
+                    if compact {
+                        Text(verbatim: empty ? prompt : model.draft.text).interfaceText(.input)
+                            .foregroundStyle(empty ? Color.quiet : Color.ink)
+                            .lineLimit(1).truncationMode(.tail).allowsHitTesting(false).accessibilityHidden(true)
                             .transition(.identity)
                     }
                 }

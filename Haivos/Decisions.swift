@@ -69,6 +69,7 @@ private struct DecisionSheet: View {
     @State private var questionHeight: CGFloat = 294
     @ScaledMetric(relativeTo: .body) private var controlsHeight: CGFloat = 142
     @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
     @FocusState private var writing: Bool
     @AppStorage("accent") private var accent = "默认"
 
@@ -86,7 +87,9 @@ private struct DecisionSheet: View {
                     Text("等待处理")
                 }
                 Spacer(minLength: 0)
-                if remaining > 0 { Text("另有 \(remaining)\u{00a0}项").font(.footnote) }
+                if remaining > 0 && !typeSize.isAccessibilitySize {
+                    Text("另有 \(remaining)\u{00a0}项").font(.footnote).fixedSize()
+                }
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.subheadline.weight(.semibold))
                         .frame(width: 32, height: 32).background(.quaternary, in: Circle())
@@ -95,6 +98,10 @@ private struct DecisionSheet: View {
             }
             .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             .padding(.leading, 22).padding(.trailing, 14).padding(.top, 12)
+            if typeSize.isAccessibilitySize && remaining > 0 {
+                Text("另有 \(remaining) 项").font(.footnote).foregroundStyle(Color.quiet)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 22)
+            }
             ScrollView {
                 if asking {
                     question(prompts[draft.page]).padding(.horizontal, 20).padding(.vertical, 12)
@@ -109,7 +116,7 @@ private struct DecisionSheet: View {
             if asking { footer(prompts) }
         }
         .disabled(busy)
-        .presentationBackground(Color.sheetSurface.opacity(solid ? 1 : 0.96))
+        .presentationBackground(Color.sheetSurface.opacity(solid || contrast == .increased ? 1 : 0.98))
         .presentationDetents(detents(asking: asking))
         .confirmationDialog("跳过本次询问？", isPresented: $skip, titleVisibility: .visible) {
             Button("跳过本次询问", role: .destructive) { submit(["answers": Fields(), "cancelled": true]) }
@@ -151,8 +158,15 @@ private struct DecisionSheet: View {
             }
             TextField(prompt.options.items.isEmpty ? "输入回答" : "其他回答", text: Binding(
                 get: { draft.notes[key] ?? "" }, set: { draft.write($0, for: prompt) }), axis: .vertical)
-                .textFieldStyle(.plain).font(.body).lineSpacing(3).lineLimit(1...5).focused($writing).padding(.horizontal, 14).padding(.vertical, 12)
+                .textFieldStyle(.plain).font(.body).lineSpacing(3).lineLimit(1...5).focused($writing)
+                .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 48)
                 .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 16))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16)
+                        .strokeBorder(writing ? Palette.color(accent) : Color.ink.opacity(contrast == .increased ? 0.45 : 0.1),
+                                      lineWidth: writing ? 1.5 : 0.75)
+                        .allowsHitTesting(false)
+                }
                 .accessibilityIdentifier("decision-note")
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -170,7 +184,8 @@ private struct DecisionSheet: View {
             Spacer(minLength: 0)
             Image(systemName: multi ? (selected ? "checkmark.square.fill" : "square")
                                     : (selected ? "checkmark.circle.fill" : "circle"))
-                .font(.title3).foregroundStyle(selected ? tint : Color.secondary.opacity(0.55))
+                .font(.title3).dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .foregroundStyle(selected ? tint : Color.quiet.opacity(contrast == .increased ? 1 : 0.65))
                 .accessibilityHidden(true)
         }
         .padding(14).frame(minHeight: 52)
@@ -184,13 +199,19 @@ private struct DecisionSheet: View {
         let last = draft.page == prompts.count - 1
         let answers = draft.answers(for: prompts)
         let ready = last ? answers.count == prompts.count : answers[prompts[draft.page].question.string] != nil
-        return HStack(spacing: 14) {
+        let stacked = typeSize >= .accessibility2
+        let layout = stacked ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
             if draft.page > 0 {
-                Button("上一步") { move(-1) }.accessibilityIdentifier("decision-back")
+                Button { move(-1) } label: {
+                    Text("上一步").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }.accessibilityIdentifier("decision-back")
             } else {
-                Button("跳过") { skip = true }.foregroundStyle(.secondary)
+                Button { skip = true } label: {
+                    Text("跳过").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }.foregroundStyle(Color.quiet)
             }
-            Spacer(minLength: 4)
+            if !stacked { Spacer(minLength: 4) }
             Button {
                 if last { writing = false; submit(["answers": answers, "cancelled": false]) }
                 else { move(1) }

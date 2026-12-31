@@ -206,8 +206,11 @@ struct MessageRow: View {
                                 Text(verbatim: line.text + output).reading().textSelection(.enabled)
                                     .lineLimit(longQuestion && !unfolded ? 8 : nil)
                                 if longQuestion {
-                                    Button(unfolded ? "收起" : "展开全文") {
+                                    Button {
                                         withAnimation(reduced ? nil : .snappy(duration: 0.2)) { unfolded.toggle() }
+                                    } label: {
+                                        Text(unfolded ? "收起" : "展开全文")
+                                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                                     }.font(.subheadline.weight(.medium)).buttonStyle(.plain).foregroundStyle(.secondary)
                                 }
                             }.foregroundStyle(.primary)
@@ -327,7 +330,7 @@ struct MessageRow: View {
                 !model.room.id.isEmpty && model.run.isEmpty {
                 Button { model.fork(line.id) } label: {
                     Image("ConversationFork").resizable().scaledToFit().frame(width: 16, height: 16)
-                        .frame(width: 32, height: 44).contentShape(Rectangle())
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityLabel("从此处创建新会话")
                 .accessibilityIdentifier("fork-answer")
@@ -336,7 +339,7 @@ struct MessageRow: View {
             if !line.mine { messageTime }
         }
         .foregroundStyle(Color.quiet)
-        .padding(line.mine ? .trailing : .leading, -8)
+        .padding(line.mine ? .trailing : .leading, -14)
         .padding(.vertical, -8)
     }
 
@@ -644,7 +647,7 @@ struct CopyControl: View {
                 }
             }
             .foregroundStyle(inline ? Color.quiet : (copied ? Color.positive : Color.subtext))
-            .frame(width: inline ? 32 : 44, height: 44).contentShape(Rectangle())
+            .frame(width: 44, height: 44).contentShape(Rectangle())
             .animation(reduced ? nil : .easeOut(duration: 0.15), value: copied)
         }.buttonStyle(.plain).accessibilityLabel(copied ? "已复制" : label)
             .onDisappear { copied = false }

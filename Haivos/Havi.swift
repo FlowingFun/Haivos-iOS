@@ -5,6 +5,7 @@ struct HaviHeaderButton: ButtonStyle {
         configuration.label.font(.body.weight(.medium)).foregroundStyle(Color.ink)
             .frame(width: 42, height: 42).contentShape(Circle())
             .floatingLens().opacity(configuration.isPressed ? 0.75 : 1)
+            .frame(width: 44, height: 44).contentShape(Rectangle())
     }
 }
 
@@ -344,20 +345,21 @@ private struct HaviActivityRow: View {
         let fallback = [status, date].filter { !$0.isEmpty }.joined(separator: " · ")
         if item.state == .attention {
             let tail = item.detail.or(date)
-            let label = Text("需要关注").foregroundColor(Color.adaptive(0xc8540b, 0xff9d52))
+            let label = Text("需要关注").foregroundColor(Color.adaptive(0xad4604, 0xffac69))
             return Text("\(label)\(tail.isEmpty ? "" : " · " + tail)")
         }
         return Text(verbatim: item.detail.or(fallback))
     }
 
     var body: some View {
-        HStack(spacing: 15) {
+        HStack(alignment: type.isAccessibilitySize ? .top : .center, spacing: 15) {
             VStack(alignment: .leading, spacing: 8) {
                 SearchMatchText(text: item.title, query: query)
                     .font(.body.weight(.medium)).foregroundStyle(Color.ink)
                     .lineLimit(type.isAccessibilitySize ? nil : 1)
-                summary.font(.body).lineSpacing(4).foregroundStyle(.secondary)
+                summary.font(.body).lineSpacing(4).foregroundStyle(Color.quiet)
                     .lineLimit(type.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
             }.frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
             Text(verbatim: badge.0).font(.system(size: 23))
                 .frame(width: 43, height: 43)
@@ -382,9 +384,10 @@ private struct HaviActivitySection: View {
             } label: {
                 HStack(spacing: 9) {
                     Text(section.rawValue).font(.body.weight(.medium))
-                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .medium))
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .semibold))
+                        .accessibilityHidden(true)
                         .rotationEffect(.degrees(expanded ? 0 : -90))
-                }.foregroundStyle(.secondary).frame(minHeight: 44)
+                }.foregroundStyle(Color.quiet).frame(minHeight: 44)
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.accessibilityAddTraits(.isHeader)
                 .accessibilityValue(expanded ? "已展开" : "已折叠")

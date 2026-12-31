@@ -131,7 +131,7 @@ struct AccentSetting: View {
                     Text(name).foregroundStyle(Color.subtext).interfaceText(.row)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                         .foregroundStyle(Color.subtext).rotationEffect(.degrees(expanded ? 90 : 0))
-                }.padding(.leading, stacked ? 36 : 0)
+                }.padding(.leading, stacked ? 37 : 0).padding(.bottom, stacked ? 12 : 0)
             }.foregroundStyle(Color.ink).contentShape(Rectangle())
         }.accessibilityLabel("强调色").accessibilityValue(name + (expanded ? "，已展开" : "，已收起"))
         #if DEBUG
@@ -149,7 +149,7 @@ struct AccentSetting: View {
                         Circle().fill(Palette.fill(color)).frame(width: 32, height: 32)
                             .overlay {
                                 if color == accent {
-                                    Image(systemName: "checkmark").font(.callout.bold())
+                                    Image(systemName: "checkmark").font(.system(size: 16, weight: .bold))
                                         .foregroundStyle(Palette.foreground(color))
                                         .transition(reduced ? .identity : .opacity.combined(with: .scale(scale: 0.84)))
                                 }

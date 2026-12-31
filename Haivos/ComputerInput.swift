@@ -107,15 +107,26 @@ struct ComputerInput: View {
         if !validProject && loadingProjects {
             ProgressView("正在读取项目").controlSize(.small).frame(minHeight: 44)
         } else {
-            destinations.buttonStyle(.plain)
+            destinations.frame(maxWidth: .infinity, alignment: .leading).buttonStyle(.plain)
                 .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 6)))
         }
     }
 
-    private var destinations: some View {
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
-            : AnyLayout(HStackLayout(spacing: 12))
-        return layout {
+    @ViewBuilder private var destinations: some View {
+        // Keep both destination pickers readable when a long repository
+        // and a feature branch cannot share the compact composer width.
+        if size >= .xxLarge {
+            VStack(alignment: .leading, spacing: 0) { destinationControls }
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { destinationControls }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 0) { destinationControls }
+            }
+        }
+    }
+
+    @ViewBuilder private var destinationControls: some View {
+        Group {
             Button { present(.project) } label: {
                 chip(Shortcut.projects.symbol, names[project]?.or("未命名项目") ?? "选择项目")
             }.accessibilityLabel("选择项目").accessibilityValue(names[project] ?? "不关联项目")
@@ -124,14 +135,14 @@ struct ComputerInput: View {
                     if values.git || model.draft.computerBranch != nil {
                         Button { present(.branch) } label: {
                             chip("arrow.triangle.branch", target.or("当前分支"))
-                        }.accessibilityLabel("选择分支").accessibilityValue(target)
+                        }.accessibilityLabel("选择分支").accessibilityValue(target.or("当前分支"))
                     }
                 } else if error.isEmpty && !checking {
                     ProgressView().controlSize(.small).accessibilityLabel("读取分支")
                 }
             }
             if checking { ProgressView().controlSize(.small).accessibilityLabel("核对分支") }
-        }.frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private func present(_ kind: PickerKind) {
@@ -209,9 +220,10 @@ struct ComputerInput: View {
 
     private func chip(_ symbol: String, _ title: String) -> some View {
         HStack(spacing: 6) {
-            Image(systemName: symbol).font(.system(size: 16))
-            Text(verbatim: title).interfaceText(.detail).fontWeight(.medium).lineLimit(size.isAccessibilitySize ? 2 : 1).truncationMode(.middle)
-            Image(systemName: "chevron.down").font(.caption2.weight(.medium))
+            Image(systemName: symbol).font(.system(size: 16)).accessibilityHidden(true)
+            Text(verbatim: title).interfaceText(.detail).fontWeight(.medium)
+                .lineLimit(size.isAccessibilitySize ? 2 : 1).truncationMode(.middle).multilineTextAlignment(.leading)
+            Image(systemName: "chevron.down").font(.caption2.weight(.medium)).fixedSize().accessibilityHidden(true)
         }.foregroundStyle(Color.subtext).padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
     }
 

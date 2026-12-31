@@ -62,7 +62,7 @@ struct ActivitySummary: View {
                             ExecutionGlyph(name: "ChevronRight", size: 14)
                                 .rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
                         }.executionText().foregroundStyle(Color.quiet)
-                            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).accessibilityIdentifier("execution-summary")
@@ -123,7 +123,7 @@ private struct ToolSequence: View {
                     ExecutionGlyph(name: "ChevronRight", size: 14)
                         .rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
                 }.executionText().foregroundStyle(Color.quiet)
-                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityValue(open ? "已展开" : "已收起")
                 .accessibilityIdentifier("tool-summary")
             if open {

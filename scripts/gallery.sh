@@ -16,7 +16,14 @@ xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimu
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
-if [[ "${1:-}" = --island ]]; then
+if [[ "${1:-}" = --sweep ]]; then
+    pages=(cardColors homeOpen sidebar tools toolsFull typedHome inputRefold login registerKeyboard
+           computerOpen computerDraft computerLongDraft computerDismissed agentOpen activityOpen
+           answerHavi answerCalc answerCompare answerFlow richReply questions haviWorking haviWaiting haviActivity
+           preferences preferencesGeneral preferencesSearch profile usage reading memories projects library
+           homeLarge toolsLarge computerLarge preferencesLarge questionsLarge haviWorkingLarge
+           homeOpenDark sidebarDark toolsDark computerDraftDark preferencesColorsDark haviReplyDark questionsDark)
+elif [[ "${1:-}" = --island ]]; then
     pages=(cardColors homeOpen typedHome homeKeyboard computer computerDraft haviThread haviWorking haviWaiting haviWorkingLarge haviStatusMotion homeOpenDark haviReplyDark)
 elif [[ "${1:-}" = --answers ]]; then
     pages=(answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc answerFlow answerProgram richReply sidebarProbe)
@@ -239,7 +246,17 @@ run_checks() {
     fi
 }
 
-if [[ "${1:-}" = --island ]]; then
+if [[ "${1:-}" = --sweep ]]; then
+    run_checks -only-testing:NavigationTests/NavigationTests/testFocusAndDismiss \
+        -only-testing:NavigationTests/NavigationTests/testQuestionQueue \
+        -only-testing:NavigationTests/NavigationTests/testStableTurn \
+        -only-testing:NavigationTests/NavigationTests/testAnswerSelect \
+        -only-testing:NavigationTests/NavigationTests/testExecutionSummary \
+        -only-testing:NavigationTests/NavigationTests/testSettingsSections \
+        -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
+        -only-testing:NavigationTests/NavigationTests/testHaviStatusOpensActivity \
+        -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening
+elif [[ "${1:-}" = --island ]]; then
     run_checks -only-testing:NavigationTests/NavigationTests/testHaviStatusOpensActivity \
         -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
         -only-testing:NavigationTests/NavigationTests/testStableTurn \

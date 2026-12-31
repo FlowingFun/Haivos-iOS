@@ -15,7 +15,7 @@ struct Tools: View {
     var body: some View {
         let search = ListSearch(query)
         let matches = features.filter { search.matches($0.rawValue) || search.matches($0.detail) }
-        let columns = typeSize.isAccessibilitySize
+        let columns = typeSize >= .xxxLarge || (!search.term.isEmpty && typeSize >= .xxLarge)
             ? [GridItem(.flexible())]
             : [GridItem(.flexible(), spacing: 20), GridItem(.flexible(), spacing: 20)]
         return ScrollView {
@@ -120,8 +120,8 @@ struct Tools: View {
             }
             Spacer(minLength: 6)
             Image(systemName: item.cardIcon)
-                .font(.system(size: 23, weight: .semibold)).symbolRenderingMode(.hierarchical)
-                .foregroundStyle(item.cardColor.gradient).frame(width: 26, height: 26)
+                .font(.system(size: 24, weight: .semibold)).symbolRenderingMode(.hierarchical)
+                .foregroundStyle(item.cardColor.gradient).frame(width: 28, height: 28)
                 .accessibilityHidden(true)
         }.padding(16).frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
             .foregroundStyle(.primary).multilineTextAlignment(.leading)
@@ -587,7 +587,8 @@ struct DeviceSpace: View {
         } label: {
             HStack(spacing: 8) {
                 ComputerIcon(online: true)
-                Text(device.name.string.or("电脑")).interfaceText(.emphasizedRow).lineLimit(1)
+                Text(device.name.string.or("电脑")).interfaceText(.emphasizedRow)
+                    .lineLimit(typeSize.isAccessibilitySize ? 2 : 1).truncationMode(.middle)
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.subtext)
             }.foregroundStyle(Color.ink).frame(minHeight: 44).contentShape(Rectangle())
         }.accessibilityLabel(device.name.string + "，更多操作")
@@ -674,7 +675,8 @@ struct DeviceSpace: View {
                     .accessibilityHidden(true)
                 HStack(spacing: 6) {
                     Text(project.name.string.or("未命名项目")).interfaceText(.emphasizedRow).foregroundStyle(Color.ink)
-                        .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2).multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true).frame(minHeight: lineHeight)
                     Image(systemName: "chevron.forward").font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary).fixedSize()
                         .rotationEffect(.degrees(open ? (layoutDirection == .rightToLeft ? -90 : 90) : 0))
@@ -727,9 +729,11 @@ struct DeviceSpace: View {
             }.accessibilityIdentifier("computer-thread-\(item.id)")
         }
         if items.count > limit {
-            Button("显示更多") { limits[project] = limit + 24 }
-                .font(.subheadline).foregroundStyle(Color.subtext)
-                .padding(.leading, project.isEmpty ? 0 : 36).frame(minHeight: 44)
+            Button { limits[project] = limit + 24 } label: {
+                Text("显示更多").font(.subheadline).foregroundStyle(Color.subtext)
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .padding(.leading, project.isEmpty ? 0 : 36)
         }
     }
 
@@ -747,7 +751,7 @@ struct DeviceSpace: View {
         #if DEBUG
             let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
             if ["computerOpen", "computerOpenDark", "computerLarge"].contains(scene) { expanded.insert("p") }
-            if ["computerFocus", "computerDraft", "computerDraftDark", "computerDismissed"].contains(scene) {
+            if ["computerFocus", "computerDraft", "computerLongDraft", "computerDraftDark", "computerDismissed"].contains(scene) {
                 do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
                 typing = true
                 for _ in 0..<40 {
@@ -795,12 +799,12 @@ struct DeviceSpace: View {
         model.writable = true
         #if DEBUG
         let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
-        if ["computerOpen", "computerLarge", "computerOpenDark", "computerDraft", "computerDraftDark", "computerDismissed"].contains(scene) {
+        if ["computerOpen", "computerLarge", "computerOpenDark", "computerDraft", "computerLongDraft", "computerDraftDark", "computerDismissed"].contains(scene) {
             model.draft.computerProject = "p"
         }
-        if ["computerDraft", "computerDraftDark", "computerDismissed"].contains(scene) {
+        if ["computerDraft", "computerLongDraft", "computerDraftDark", "computerDismissed"].contains(scene) {
             model.draft.text = "检查离线草稿的恢复逻辑"
-            model.draft.computerBranch = "feature/drafts"
+            model.draft.computerBranch = scene == "computerLongDraft" ? "feature/sync-offline-drafts-on-ios" : "feature/drafts"
         }
         #endif
         return model
