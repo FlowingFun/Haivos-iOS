@@ -844,6 +844,7 @@ private struct RemoteThreadTitle: View {
         }.padding(.horizontal, 12).frame(minHeight: 40)
             .floatingLens(interactive: false)
             .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: title))
+            .accessibilityIdentifier("computer-thread-title")
             .accessibilityValue(Text(verbatim: [detail, status].filter { !$0.isEmpty }.joined(separator: "，")))
     }
 }

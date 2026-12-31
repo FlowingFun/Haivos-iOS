@@ -391,19 +391,6 @@ private struct RecentStack: View {
 
     var body: some View {
         VStack(spacing: expanded ? 20 : 0) {
-            if expanded && items.count > 1 {
-                HStack {
-                    Text("最近会话").font(.headline)
-                    Spacer()
-                    Button { setExpanded(false) } label: {
-                        Label("收起", systemImage: "chevron.up")
-                            .font(.subheadline.weight(.medium)).padding(.horizontal, 14)
-                            .frame(minHeight: 32).background(.quaternary, in: Capsule())
-                            .frame(minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel("收起最近会话")
-                        .accessibilityIdentifier("recent-collapse")
-                }.padding(.horizontal, 4).transition(.opacity)
-            }
             ForEach(items.prefix(stacked ? 1 : items.count)) { item in
                 Button {
                     if stacked { setExpanded(true) } else { open(item) }
@@ -420,6 +407,15 @@ private struct RecentStack: View {
                 .padding(.bottom, stacked ? 13 : 0)
                 .zIndex(item.id == items.first?.id ? 1 : 0)
                 .transition(reduced ? .opacity : .offset(y: -52).combined(with: .scale(scale: 0.95, anchor: .top)).combined(with: .opacity))
+            }
+            if expanded && items.count > 1 {
+                Button { setExpanded(false) } label: {
+                    Image(systemName: "chevron.up").font(.subheadline.weight(.medium))
+                        .frame(width: 44, height: 44).contentShape(Circle())
+                }.buttonStyle(FloatingGlass())
+                    .accessibilityLabel("收起最近会话")
+                    .accessibilityIdentifier("recent-collapse")
+                    .transition(.opacity)
             }
         }
         .onChange(of: items.count) { if items.count < 2 { expanded = false } }
@@ -502,7 +498,7 @@ private struct RecentStack: View {
                             Text("执行中").lineLimit(1)
                         }.layoutPriority(1)
                     }
-                }.font(.footnote).foregroundStyle(Color.quiet)
+                }.font(.system(size: textSize)).foregroundStyle(Color.quiet)
             }.font(.system(size: textSize)).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
 

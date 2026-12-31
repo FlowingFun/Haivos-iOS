@@ -22,7 +22,10 @@ final class NavigationTests: XCTestCase {
 
     private func find(_ app: XCUIApplication, _ name: String) -> XCUIElement {
         let item = app.descendants(matching: .any).matching(identifier: name).firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 20), "Missing \(name)")
+        if !item.waitForExistence(timeout: 30) {
+            capture("navMissing")
+            XCTFail("Missing \(name) in \(app.debugDescription)")
+        }
         return item
     }
 
@@ -224,6 +227,9 @@ final class NavigationTests: XCTestCase {
         find(app, "tool-7").tap()
         find(app, "computer-project-p").tap()
         find(app, "computer-thread-1").tap()
+        // Both the task launcher and thread expose a composer. Wait for
+        // the thread heading before measuring the new screen.
+        _ = find(app, "computer-thread-title")
         let input = find(app, "composer-input")
         let more = find(app, "workspace-tab-2")
         XCTAssertTrue(more.isSelected)

@@ -23,11 +23,21 @@ elif [[ "${1:-}" = --sessions ]]; then
 elif [[ "${1:-}" = --home ]]; then
     pages=(home homeOpen homeLarge tools toolsFull loginKeyboard homeKeyboard stopping agent questions dark homeOpenDark composeDark toolsDark agentDark questionsDark)
 elif [[ "${1:-}" = --navigation ]]; then
-    pages=(home homeOpen sidebar tools preferences preferencesSearch preferencesColors haviThread haviTopics haviActivity
+    # The UI tests capture interactive states again. In a follow-up
+    # review keep one static pass through the main destinations.
+    if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
+        pages=(home homeOpen sidebar tools preferences haviThread haviTopics haviActivity
+               loginKeyboard homeKeyboard preferencesSearch computerOpen computerFocus computerDraft
+               flowStart flowDone agentOpen activityOpen questions dark homeOpenDark sidebarDark
+               toolsDark computerDraftDark preferencesDark haviThreadDark haviActivityDark)
+    else
+    # Present the simulator's first-use keyboard tip before the settings search.
+    pages=(home homeOpen sidebar tools preferences preferencesColors haviThread haviTopics haviActivity
            toolsPin toolsFull toolsReplace toolsUnpin pinnedComputer sidebarPin sidebarFull sidebarUnpin sidebarReplace
-           login loginKeyboard homeKeyboard stopping computerOpen computerFocus computerDraft computerDismissed
+           login loginKeyboard homeKeyboard preferencesSearch stopping computerOpen computerFocus computerDraft computerDismissed
            flowStart flowDone agentOpen activityOpen questions dark composeDark sidebarDark sidebarFullDark toolsDark loginDark computerDraftDark
            preferencesDark haviThreadDark haviActivityDark)
+    fi
 elif [[ "${1:-}" = --review ]]; then
     # Keep related states on the same simulator and switch appearance only once.
     # Let the simulator present any first-use keyboard tips before editing a draft.

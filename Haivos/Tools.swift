@@ -476,7 +476,7 @@ struct DeviceSpace: View {
                 NavigationLink { Directory(title: device.name.string, device: device.id, focusSearch: true,
                                    seed: rooms, remoteProjects: directory.projectNames) } label: {
                     Label("搜索电脑会话", systemImage: "magnifyingglass")
-                }
+                }.disabled(composing)
             }
         }
         .scrollDismissesKeyboard(.interactively)
@@ -521,8 +521,7 @@ struct DeviceSpace: View {
     private var composerBackdrop: some View {
         ZStack {
             if composing {
-                Rectangle().fill(.regularMaterial)
-                    .overlay(Color.ink.opacity(0.075).allowsHitTesting(false))
+                Rectangle().fill(Color.black.opacity(0.24))
                     .contentShape(Rectangle())
                     .onTapGesture { dismissComposer() }
                     .gesture(DragGesture(minimumDistance: 16).onEnded { value in
@@ -617,12 +616,18 @@ struct DeviceSpace: View {
                 writeError = ""
             }
         }
-        .padding(.bottom, typing ? 0 : 8).frame(maxWidth: .infinity)
+        .padding(.bottom, composing ? 10 : 8).frame(maxWidth: .infinity)
         .background {
-            let base = Color.paper
-            let clearTop = pending == nil && writeError.isEmpty && session.deviceWrites.storageError.isEmpty
-            LinearGradient(colors: [clearTop ? .clear : base, base],
-                           startPoint: .top, endPoint: .center).padding(.top, -20).allowsHitTesting(false)
+            if composing {
+                // The scroll view draws under the safe-area inset. Continue the
+                // scrim on an opaque backing so a half row cannot peek through.
+                Color.paper.overlay(Color.black.opacity(0.24)).allowsHitTesting(false)
+            } else {
+                let base = Color.paper
+                let clearTop = pending == nil && writeError.isEmpty && session.deviceWrites.storageError.isEmpty
+                LinearGradient(colors: [clearTop ? .clear : base, base],
+                               startPoint: .top, endPoint: .center).padding(.top, -20).allowsHitTesting(false)
+            }
         }
     }
 
