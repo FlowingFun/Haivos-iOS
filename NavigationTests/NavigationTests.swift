@@ -101,6 +101,49 @@ final class NavigationTests: XCTestCase {
         capture("navSettingsProfile")
     }
 
+    func testUsagePeriods() {
+        let app = launch("preferences")
+        find(app, "settings-usage").tap()
+        let month = find(app, "usage-period-30")
+        func amount(_ element: XCUIElement) -> String {
+            (element.value as? String ?? "").filter { $0.isNumber }
+        }
+        XCTAssertEqual(amount(month), "238700")
+        let cumulative = find(app, "usage-lifetime")
+        let initial = cumulative.label
+        XCTAssertFalse(app.textFields["profile-name"].exists)
+        capture("navUsageMonth")
+        find(app, "7 天").tap()
+        XCTAssertEqual(amount(find(app, "usage-period-7")), "233300")
+        capture("navUsageWeek")
+        find(app, "一年").tap()
+        XCTAssertEqual(amount(find(app, "usage-period-365")), "1150000")
+        XCTAssertEqual(cumulative.label, initial)
+        capture("navUsageYear")
+    }
+
+    func testProfileDraft() {
+        let app = launch("preferences")
+        let profile = find(app, "settings-profile")
+        let original = profile.label
+        profile.tap()
+        let name = find(app, "profile-name")
+        XCTAssertFalse(app.segmentedControls.firstMatch.exists)
+        name.tap()
+        name.typeText("Test")
+        capture("navProfileEditing")
+        find(app, "取消编辑").tap()
+        XCTAssertTrue(name.waitForNonExistence(timeout: 8))
+        XCTAssertEqual(profile.label, original)
+        profile.tap()
+        let field = find(app, "profile-name")
+        field.tap()
+        field.typeText("New")
+        find(app, "保存个人资料").tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 8))
+        XCTAssertTrue(profile.label.contains("New"))
+    }
+
     private func assertComposerClearance(_ app: XCUIApplication) {
         let tab = find(app, "workspace-tab-0")
         let input = find(app, "composer-input")

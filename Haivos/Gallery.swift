@@ -20,7 +20,7 @@
                 DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"]))
             case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed": Tools()
             case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
-            case "profile", "reading", "memories", "memoriesDark", "haviMemories": Preferences()
+            case "usage", "usageDark", "usageLarge", "usageEmpty", "reading", "memories", "memoriesDark", "haviMemories": Preferences()
             case "haviChat": HaviHub()
             default: Color.clear.navigationTitle("首页")
             }
@@ -53,7 +53,7 @@
                         TextSelectionSheet(
                             source: "这周有两项优先任务。\n\n周三前，确认离线状态下的草稿恢复。\n\n周五前，完成文件预览验收。", canQuote: true,
                             quote: .constant(""))
-                    case "profile": PushedPreview(page: page) { ProfilePage() }
+                    case "usage", "usageDark", "usageLarge", "usageEmpty": PushedPreview(page: page) { UsagePage() }
                     case "reading": PushedPreview(page: page) { ReadingSettings() }
                     case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed":
                         PushedPreview(page: page) { Devices() }
@@ -81,7 +81,7 @@
                     case "haviTopics": MainTabs(selected: 1)
                     case "haviChat": PushedPreview(page: page) { Chat(room: Room(channel: .havi, id: "day", title: "周末徒步计划")) }
                     case "office", "officeDark": PushedPreview(page: page) { OfficeHub() }
-                    case "preferences", "preferencesDark", "preferencesLarge", "preferencesSearch", "preferencesGeneral", "preferencesAbout",
+                    case "profile", "profileDark", "profileLarge", "preferences", "preferencesDark", "preferencesLarge", "preferencesSearch", "preferencesGeneral", "preferencesAbout",
                          "preferencesColors", "preferencesColorsDark":
                         PushedPreview(page: page) { Preferences() }
                     case "projects": PushedPreview(page: page) { Projects() }
@@ -95,6 +95,20 @@
                 .task {
                     var api = Service(URL(string: "https://example.invalid")!)
                     api.sample = Self.sample
+                    if page == "usageEmpty" {
+                        api.sample = { path in
+                            if path.hasPrefix("/haivos/profile/token-usage") {
+                                return JSON(["range_start": "2026-01-01", "range_end": "2026-12-31", "days": [Fields]()] as Fields)
+                            }
+                            return try Self.sample(path)
+                        }
+                    }
+                    if page.hasPrefix("preferences") || page.hasPrefix("profile") {
+                        api.sampleWrite = { path, body in
+                            guard path == "/haivos/profile" else { throw Failure("未配置的预览请求") }
+                            return JSON(body)
+                        }
+                    }
                     if page.hasPrefix("sidebar") {
                         api.sample = { route in
                             guard route == "/haivos/conversations" else { return try Self.sample(route) }
@@ -130,6 +144,7 @@
                         if !page.hasPrefix("preferences") { session.profile.uploaded(sample, url: "/sample?v=1") }
                         session.profile.rename("林一")
                     }
+                    if page.hasPrefix("profile") { session.profile.rename("林一") }
                     if page == "directory" { session.togglePin("2") }
                     #if targetEnvironment(simulator)
                     // Each gallery launch has its own fixture, independent of the previous pin test.
@@ -227,13 +242,14 @@
                     ["id": "paper", "kind": "skill", "name": "核对产品发布说明和测试清单", "enabled": false],
                     ["id": "chart", "kind": "skill", "name": "分析表格", "enabled": true],
                 ]])
-            case "/haivos/profile": return JSON(["display_name": "小林"])
-            case "/haivos/profile/token-usage?days=30":
-                return JSON(["total_tokens": 3600, "prompt_tokens": 2400, "completion_tokens": 1200,
-                             "active_days": 3, "range_start": "05-01", "range_end": "05-30",
-                             "days": [["date": "05-03", "total_tokens": 900] as Fields,
-                                      ["date": "05-15", "total_tokens": 1500],
-                                      ["date": "05-21", "total_tokens": 1200]]] as Fields)
+            case "/haivos/profile": return JSON(["display_name": "林一"])
+            case "/haivos/profile/token-usage?days=365":
+                let activity = ["01-01": 220000, "03-21": 132100, "05-15": 125000, "06-03": 254200,
+                                "09-14": 180000, "12-03": 5400, "12-28": 78840, "12-30": 149540, "12-31": 4920]
+                let rows: [Fields] = activity.map { ["date": "2026-" + $0.key, "total_tokens": $0.value] }
+                return JSON(["total_tokens": 1150000, "prompt_tokens": 1123000, "completion_tokens": 27000,
+                             "cache_read_tokens": 750000, "active_days": 9,
+                             "range_start": "2026-01-01", "range_end": "2026-12-31", "days": rows] as Fields)
             case "/havi/preferences": return JSON(["auto_memory": true, "version": 1] as Fields)
             case "/havi/memory-blocks": return JSON([])
             case "/havi/memories":

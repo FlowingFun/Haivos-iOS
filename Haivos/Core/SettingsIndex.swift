@@ -1,7 +1,8 @@
 import Foundation
 
 enum SettingsEntry: String, CaseIterable {
-    case profile = "账号 个人资料与用量 头像 显示名称 昵称 模型用量 Token"
+    case profile = "账号 个人资料 头像 显示名称 昵称"
+    case usage = "模型用量 Token 用量统计 活跃天数 缓存读取"
     case appearance = "通用 外观与布局 浅色模式 深色模式 跟随系统 主题 黑夜 白天 夜间 暗色"
     case accent = "通用 外观与布局 强调色 颜色 配色"
     case reading = "通用 阅读与排版 字体 字号 正文 代码 行距 宽屏 工具执行过程"
@@ -96,7 +97,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     case personal = "个性化", apps = "应用", data = "数据控制", security = "安全"
     case general = "通用", about = "关于"
     var id: String { rawValue }
-    static let inlineEntries: [SettingsEntry] = [.profile, .appearance, .accent, .logout]
+    static let inlineEntries: [SettingsEntry] = [.profile, .usage, .appearance, .accent, .logout]
     var entries: [SettingsEntry] {
         switch self {
         case .personal: [.memories, .havi]

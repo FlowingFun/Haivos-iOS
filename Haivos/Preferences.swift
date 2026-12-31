@@ -1,6 +1,6 @@
 import SwiftUI
 
-private struct PreferenceGroup<Rows: View>: View {
+struct PreferenceGroup<Rows: View>: View {
     let title: String
     @ViewBuilder let rows: () -> Rows
 
@@ -28,6 +28,7 @@ struct Preferences: View {
     @State private var searching = false
     @State private var section: SettingsSection?
     @State private var profile = false
+    @State private var usage = false
 
     private var header: some View {
         Button { profile = true } label: {
@@ -60,13 +61,16 @@ struct Preferences: View {
         }.accessibilityIdentifier("settings-\(item.id)")
     }
 
-    private var accountLink: some View {
-        Button { profile = true } label: {
+    private func accountLink(_ entry: SettingsEntry) -> some View {
+        let stats = entry == .usage
+        return Button {
+            if stats { usage = true } else { profile = true }
+        } label: {
             HStack(spacing: 8) {
-                SettingLabel("个人资料与用量", icon: "chart.xyaxis.line", query: query.trimmed)
+                SettingLabel(stats ? "模型用量" : "个人资料", icon: stats ? "chart.bar" : "person.crop.circle", query: query.trimmed)
                 arrow
             }.frame(minHeight: 52).contentShape(Rectangle())
-        }
+        }.accessibilityIdentifier(stats ? "settings-usage" : "settings-edit-profile")
     }
 
     private var separator: some View {
@@ -97,7 +101,7 @@ struct Preferences: View {
                 }.frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).accessibilityElement(children: .combine)
                 separator
             }
-            accountLink
+            accountLink(.usage)
             separator
             link(.security)
         }
@@ -136,7 +140,9 @@ struct Preferences: View {
             }
             if !hits.isEmpty {
                 PreferenceGroup(title: "") {
-                    if hits.contains(.profile) { accountLink }
+                    if hits.contains(.profile) { accountLink(.profile) }
+                    if hits.contains(.profile) && hits.contains(.usage) { separator }
+                    if hits.contains(.usage) { accountLink(.usage) }
                     SettingsControls(entries: hits, query: term)
                 }
             }
@@ -175,7 +181,8 @@ struct Preferences: View {
             if searching { GlassSearchField(text: $query, prompt: "搜索设置内容", autofocus: true) }
         }
         .preference(key: HideWorkspaceTabs.self, value: true)
-        .navigationDestination(isPresented: $profile) { ProfilePage() }
+        .sheet(isPresented: $profile) { ProfileEditor() }
+        .navigationDestination(isPresented: $usage) { UsagePage() }
         .navigationDestination(item: $section) { page in
             switch page {
             case .apps: ExtensionCatalog()
@@ -191,6 +198,7 @@ struct Preferences: View {
             if scene == "preferencesSearch" { searching = true; query = "记忆" }
             if scene == "preferencesGeneral" { section = .general }
             if scene == "preferencesAbout" { section = .about }
+            if scene.hasPrefix("profile") { profile = true }
         }
         #endif
     }

@@ -268,7 +268,7 @@ import Foundation
         precondition(ListSearch("Havi").matches("Ｈａｖｉ"))
         precondition(ListSearch(" \n ").matches(""))
         precondition(!ListSearch("活动").matches("项目"))
-        precondition(SettingsEntry.results(for: "ＴＯＫＥＮ", name: "测试") == [.profile])
+        precondition(SettingsEntry.results(for: "ＴＯＫＥＮ", name: "测试") == [.usage])
         for step in -1...101 {
             let phase = SidebarPhases(progress: CGFloat(step) / 100)
             precondition((0...1).contains(phase.content) && (0...1).contains(phase.backdrop))
@@ -666,6 +666,32 @@ import Foundation
         }
     }
 
+    static func testTokenUsage() throws {
+        let data: Fields = [
+            "range_start": "2025-03-05", "range_end": "2026-03-04",
+            "total_tokens": 1150162, "active_days": 9, "cache_read_tokens": 751407,
+            "days": [
+                ["date": "2026-03-04", "total_tokens": 130] as Fields,
+                ["date": "2026-02-26", "total_tokens": 20],
+                ["date": "2026-02-25", "total_tokens": 300],
+                ["date": "2026-02-03", "total_tokens": 5],
+                ["date": "2026-02-02", "total_tokens": 80],
+                ["date": "2025-03-05", "total_tokens": 6],
+            ],
+        ]
+        let stats = try TokenUsage(JSON(data))
+        precondition(stats.total == 1150162 && stats.activeDays == 9 && stats.cached == 751407)
+        precondition(stats.week.total == 150 && stats.week.bars.count == 7)
+        precondition(stats.week.bars[1].tokens == 0 && stats.week.bars.last?.label == "03/04")
+        precondition(stats.month.total == 455 && stats.month.bars.count == 30)
+        precondition(stats.year.total == 541 && stats.year.bars.count == 13)
+        precondition(stats.year.bars.last?.tokens == 130 && stats.year.bars.first?.tokens == 6)
+        let empty = try TokenUsage(JSON(["days": [Fields](), "range_start": "2024-02-29", "range_end": "2024-03-06"] as Fields))
+        precondition(empty.week.total == 0 && empty.cached == nil && empty.week.bars.first?.id == "2024-02-29")
+        do { _ = try TokenUsage(JSON()); preconditionFailure() } catch is Failure {}
+        print("Separate cumulative and recent totals, sparse days, leap year and calendar months passed")
+    }
+
     @MainActor static func main() async throws {
         testQuestions()
         testPageDetails()
@@ -678,11 +704,13 @@ import Foundation
         func settings(_ query: String) -> [SettingsEntry] {
             SettingsEntry.results(for: query, name: "小林")
         }
+        precondition(settings("头像") == [.profile] && settings("用量") == [.usage])
+        try testTokenUsage()
         precondition(settings(" ") == SettingsEntry.allCases)
         precondition(settings(" 个性化 ") == [.memories, .havi])
         precondition(settings("自动记忆") == [.havi])
         precondition(settings("项目记忆") == [.memories])
-        precondition(settings("小林") == [.profile] && settings("token") == [.profile])
+        precondition(settings("小林") == [.profile] && settings("token") == [.usage])
         precondition(settings("密码") == [.password] && settings("登出") == [.logout])
         precondition(settings("云端网页") == [.browser] && settings("可用模型").isEmpty)
         precondition(settings("强调色") == [.accent] && settings("固定") == [.pinned])

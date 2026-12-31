@@ -16,7 +16,9 @@ xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimu
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
-if [[ "${1:-}" = --havi ]]; then
+if [[ "${1:-}" = --profile ]]; then
+    pages=(preferences profile usage usageLarge usageEmpty profileDark usageDark)
+elif [[ "${1:-}" = --havi ]]; then
     pages=(haviThread haviActivity haviThreadDark haviActivityDark haviHelloDark haviThreadLarge haviActivityLarge haviTopics haviReduced)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
         pages+=(home homeKeyboard agentOpen preferences tools computerDraft dark agentDark preferencesDark toolsDark)
@@ -226,7 +228,11 @@ run_checks() {
     fi
 }
 
-if [[ "${1:-}" = --havi ]]; then
+if [[ "${1:-}" = --profile ]]; then
+    run_checks -only-testing:NavigationTests/NavigationTests/testSettingsSearchAndProfile \
+        -only-testing:NavigationTests/NavigationTests/testProfileDraft \
+        -only-testing:NavigationTests/NavigationTests/testUsagePeriods
+elif [[ "${1:-}" = --havi ]]; then
     checks=(-only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity
             -only-testing:NavigationTests/NavigationTests/testHaviTopicOpensOutsideSheet)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
