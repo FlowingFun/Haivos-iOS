@@ -70,7 +70,7 @@ struct SettingLabel: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 19))
+            Image(systemName: icon).font(.system(size: 20))
                 .frame(width: 24, height: 24).accessibilityHidden(true)
             SearchMatchText(text: title, query: query).interfaceText(.row)
                 .multilineTextAlignment(.leading)

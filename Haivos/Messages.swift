@@ -184,14 +184,14 @@ struct MessageRow: View {
                                     }.font(.subheadline.weight(.medium)).buttonStyle(.plain).foregroundStyle(.secondary)
                                 }
                             }.foregroundStyle(.primary)
-                                .padding(.horizontal, model.room.channel == .havi ? 14 : 18)
-                                .padding(.vertical, 10)
-                                .frame(minHeight: model.room.channel == .havi ? 42 : 48)
+                                .padding(.horizontal, model.room.channel == .havi ? 14 : 16)
+                                .padding(.vertical, 11)
+                                .frame(minHeight: 44)
                                 .background(
                                     accent == "默认"
-                                        ? Color.adaptive(0xf3f3f3, 0x414141)
-                                        : Palette.color(accent).opacity(scheme == .dark ? 0.20 : 0.10),
-                                    in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                        ? Color.mist
+                                        : Palette.color(accent).opacity(scheme == .dark ? 0.20 : 0.08),
+                                    in: RoundedRectangle(cornerRadius: 22, style: .continuous)
                                 )
                         }
                     } else {

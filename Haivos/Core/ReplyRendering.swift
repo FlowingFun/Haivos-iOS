@@ -3,6 +3,8 @@ import Foundation
 // Shared measurements for native Markdown, streaming text and formula pages.
 // The OS scale and the app's reading preference are independent.
 struct ReplyTypography: Equatable {
+    static let defaultBody = 17.0
+    static let defaultCode = 14.0
     var bodySize: CGFloat
     var scale: CGFloat
     var spacing: CGFloat
@@ -10,19 +12,20 @@ struct ReplyTypography: Equatable {
     static let inlineRatio: CGFloat = 0.92
     var body: CGFloat { bodySize * scale }
     var secondary: CGFloat { max(14, bodySize - 1) * scale }
-    var spaceScale: CGFloat { min(1.55, max(0.9, body / 16)) }
+    var spaceScale: CGFloat { min(1.55, max(0.9, body / Self.defaultBody)) }
     var column: CGFloat { min(740, max(560, body * 41)) }
 
     func size(level: Int, cell: Bool = false) -> CGFloat {
         if cell { return secondary }
-        return (level == 1 ? 24 : level == 2 ? 22 : 16) * body / 16
+        guard level > 0 else { return body }
+        return (level == 1 ? 22 : level == 2 ? 20 : 18) * body / Self.defaultBody
     }
 
     func lineHeight(level: Int, cell: Bool = false, natural: CGFloat) -> CGFloat {
-        let standard = (level == 1 ? 32 : level == 2 ? 28 : 24) * body / 16
+        let standard = level == 0 ? body * 1.5 : size(level: level) * 1.3
         let height = cell ? secondary * 1.4 : (havi && level == 0 ? 1.26 * body : standard)
-        // Five is the existing default. Keep it at 16/24 and do not
-        // squeeze below the natural height for a large fallback font.
+        // Spacing is an adjustment around the default. Fallback fonts
+        // always retain at least their natural line height.
         let adjustment = level > 0 ? 0 : (spacing - 5) * scale
         return max(natural, height + adjustment)
     }

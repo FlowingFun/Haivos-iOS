@@ -1166,7 +1166,14 @@ import Foundation
         precondition(streamSpacing.boundary(before: 1).spacing(before: .list([])) == 10)
         let regular = ReplyTypography(bodySize: 16, scale: 1, spacing: 5)
         precondition(regular.lineHeight(level: 0, natural: 19) == 24 && regular.column == 656)
-        precondition(regular.size(level: 1) == 24 && regular.lineHeight(level: 2, natural: 26) == 28)
+        let standard = ReplyTypography(bodySize: ReplyTypography.defaultBody, scale: 1, spacing: 5)
+        precondition(standard.size(level: 0) == 17 && standard.size(level: 1) == 22)
+        precondition(standard.size(level: 2) == 20 && standard.size(level: 3) == 18)
+        precondition(standard.lineHeight(level: 0, natural: 20) == 25.5 && standard.spaceScale == 1)
+        var compact = standard
+        compact.havi = true
+        precondition(compact.lineHeight(level: 0, natural: 20) < standard.lineHeight(level: 0, natural: 20))
+        precondition(compact.lineHeight(level: 0, natural: 26) == 26)
         for points: CGFloat in [14,16,22,25] {
             for scale: CGFloat in [0.9,1,1.65,2.8] {
                 var last: CGFloat = 0

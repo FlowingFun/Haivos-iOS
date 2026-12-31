@@ -15,7 +15,7 @@ private struct ReplyContent: View {
     var preferences = ReadingPreferences()
 
     private func gap(_ previous: ReplyBlock.Boundary, _ next: ReplyBlock, type: ReplyTypography) -> CGFloat {
-        if type.havi, case .paragraph = previous, case .body = next { return 20 * type.spaceScale }
+        if case .paragraph = previous, case .body = next { return (type.havi ? 20 : 22) * type.spaceScale }
         return previous.spacing(before: next) * type.spaceScale
     }
 
@@ -26,7 +26,7 @@ private struct ReplyContent: View {
         let preceding = reply.preceding
         if reply.plain {
             Text(verbatim: source).modifier(type.textStyle()).textSelection(.enabled)
-                .padding(.top, preceding.spacing(before: .body(source)) * type.spaceScale)
+                .padding(.top, gap(preceding, .body(source), type: type))
         } else {
             let blocks = ReplyBlock.split(source)
             VStack(alignment: .leading, spacing: 0) {
@@ -82,7 +82,7 @@ private struct ReplyBlockView: View, Equatable {
         case .heading(let value, let level):
             inline(value, level: level).accessibilityAddTraits(.isHeader)
         case .list(let items):
-            VStack(alignment: .leading, spacing: 4 * type.spaceScale) {
+            VStack(alignment: .leading, spacing: (type.havi ? 4 : 8) * type.spaceScale) {
                 ForEach(items.indices, id: \.self) { index in
                     let item = items[index]
                     HStack(alignment: .firstTextBaseline, spacing: 8) {

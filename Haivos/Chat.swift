@@ -575,7 +575,7 @@ struct Chat: View {
         }
         .frame(maxWidth: wide ? .infinity : readingPreferences.typography.column)
         .environment(\.haviTypography, isHavi)
-        .padding(.horizontal, isHavi ? 22 : 16)
+        .padding(.horizontal, 22)
         .padding(.top, isHavi && model.error.isEmpty ? 100 : 8).padding(.bottom, 4)
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: TranscriptViewport?.self) { proxy in
@@ -1247,7 +1247,7 @@ struct Composer: View {
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.files.count)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.documents.count)
             .sensoryFeedback(.selection, trigger: model.submission?.id) { _, next in next != nil }
-            .frame(maxWidth: 760).padding(.horizontal, model.room.channel == .havi ? 22 : 16).padding(.vertical, 6)
+            .frame(maxWidth: 760).padding(.horizontal, compact ? 22 : 12).padding(.vertical, 6)
             .task(id: typing.wrappedValue && !options) {
                 // Fetch only when composing in the cloud. Opening the picker
                 // still refreshes the catalog and reports any network errors.

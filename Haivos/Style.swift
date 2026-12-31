@@ -8,8 +8,8 @@ enum InterfaceText {
     var font: Font {
         switch self {
         case .section: .callout.weight(.semibold)
-        case .row: .callout
-        case .emphasizedRow: .callout.weight(.medium)
+        case .row: .body
+        case .emphasizedRow: .body.weight(.medium)
         case .detail: .subheadline
         case .metadata: .footnote
         case .time: .footnote.monospacedDigit()
@@ -364,9 +364,10 @@ struct SettingsList<Rows: View>: View {
         List {
             rows().listRowBackground(Color.clear)
                 .listRowSeparator(.hidden).listSectionSeparator(.hidden)
-                .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
+                .listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 4, trailing: 18))
         }
         .listStyle(.grouped).listSectionSpacing(22)
+        .environment(\.defaultMinListRowHeight, 52)
         .scrollContentBackground(.hidden).background(Color.canvas)
         .navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
         .scrollDismissesKeyboard(.interactively)
@@ -376,8 +377,8 @@ struct SettingsList<Rows: View>: View {
 }
 
 struct ReadingSettings: View {
-    @AppStorage("textSize") var size = 16.0
-    @AppStorage("codeSize") var codeSize = 13.0
+    @AppStorage("textSize") var size = ReplyTypography.defaultBody
+    @AppStorage("codeSize") var codeSize = ReplyTypography.defaultCode
     @AppStorage("spacing") var spacing = 5.0
     @AppStorage("showTools") var showTools = true
     @AppStorage("wideChat") var wide = false
@@ -395,8 +396,8 @@ struct ReadingSettings: View {
                 Toggle("显示工具执行过程", isOn: $showTools)
             }
             Button("恢复默认值") {
-                size = 16
-                codeSize = 13
+                size = ReplyTypography.defaultBody
+                codeSize = ReplyTypography.defaultCode
                 spacing = 5
                 showTools = true
                 wide = false
@@ -412,18 +413,18 @@ extension EnvironmentValues {
 struct ReadingPreferences: DynamicProperty {
     @Environment(\.haviTypography) private var havi
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
-    @AppStorage("textSize") private var size = 16.0
+    @AppStorage("textSize") private var size = ReplyTypography.defaultBody
     @AppStorage("spacing") private var spacing = 5.0
 
     var typography: ReplyTypography {
-        ReplyTypography(bodySize: havi && size == 16 ? 17 : size, scale: scale, spacing: spacing, havi: havi)
+        ReplyTypography(bodySize: size, scale: scale, spacing: spacing, havi: havi)
     }
 }
 
 extension ReplyTypography {
     func nativeFont(level: Int, cell: Bool = false, bold: Bool = false) -> UIFont {
         UIFont.systemFont(ofSize: size(level: level, cell: cell),
-                          weight: bold ? .semibold : (level > 0 ? .medium : .regular))
+                          weight: bold || level > 0 ? .semibold : .regular)
     }
 
     func textStyle(level: Int = 0, cell: Bool = false, bold: Bool = false) -> ReadingLine {
@@ -448,7 +449,7 @@ struct ReadingLine: ViewModifier {
 struct ReadingStyle: ViewModifier {
     let code: Bool
     var preferences = ReadingPreferences()
-    @AppStorage("codeSize") private var codeSize = 13.0
+    @AppStorage("codeSize") private var codeSize = ReplyTypography.defaultCode
 
     func body(content: Content) -> some View {
         let type = preferences.typography

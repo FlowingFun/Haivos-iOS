@@ -18,6 +18,9 @@ pages=(launch login register loginKeyboard registerKeyboard home avatar picker h
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
 if [[ "${1:-}" = --havi ]]; then
     pages=(haviThread haviActivity haviThreadDark haviActivityDark haviHelloDark haviThreadLarge haviActivityLarge haviTopics haviReduced)
+    if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
+        pages+=(home homeKeyboard agentOpen preferences tools computerDraft dark agentDark preferencesDark toolsDark)
+    fi
 elif [[ "${1:-}" = --turns ]]; then
     pages=(home homeKeyboard flowStart flowStream flowDone flowMotion agentOpen activityOpen haviThread historyAdded)
 elif [[ "${1:-}" = --gestures ]]; then
@@ -196,8 +199,15 @@ if [[ "${1:-}" = --sidebar ]]; then
     swift scripts/CheckHome.swift build/screens/{home,homeKeyboard,homeLoadingDark,dark,composeDark,sidebar,sidebarDark,sidebarAccent,sidebarAccentDark,login,loginDark,profile,sendAccent,haviChat,computer}.png
 fi
 if [[ "${1:-}" = --havi ]]; then
-    scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
-        -only-testing:NavigationTests/NavigationTests/testHaviTopicOpensOutsideSheet
+    checks=(-only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity
+            -only-testing:NavigationTests/NavigationTests/testHaviTopicOpensOutsideSheet)
+    if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
+        checks+=(-only-testing:NavigationTests/NavigationTests/testStableTurn
+                 -only-testing:NavigationTests/NavigationTests/testHomeInputClearance
+                 -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove
+                 -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening)
+    fi
+    scripts/navigation-tests.sh "$device" "${checks[@]}"
 elif [[ "${1:-}" = --turns ]]; then
     scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testStableTurn \
         -only-testing:NavigationTests/NavigationTests/testHomeInputClearance \

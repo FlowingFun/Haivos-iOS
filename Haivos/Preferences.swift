@@ -45,7 +45,7 @@ struct Preferences: View {
                                 Image(systemName: "chevron.forward").font(.caption.weight(.medium))
                                     .foregroundStyle(Color.quiet).accessibilityHidden(true)
                             }
-                        }.padding(.vertical, 5).frame(minHeight: 58).contentShape(Rectangle())
+                        }.frame(minHeight: 52).contentShape(Rectangle())
                     }
                     .buttonStyle(GlassPress(radius: 14))
                     .accessibilityIdentifier("settings-\(item.id)")
@@ -57,7 +57,7 @@ struct Preferences: View {
                 }
             }
             .foregroundStyle(Color.ink)
-            .listRowInsets(EdgeInsets(top: 0, leading: 22, bottom: 0, trailing: 22))
+            .listRowInsets(EdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 18))
             .listRowSeparator(.hidden).listRowBackground(Color.clear)
         }
         .listStyle(.plain).scrollContentBackground(.hidden).background(Color.canvas)

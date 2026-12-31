@@ -11,7 +11,7 @@ extension Color {
             })
     }
     // Keep surfaces neutral so the backdrop and semantic icons supply the color.
-    static let ink = adaptive(0x121212, 0xf3f3f3)
+    static let ink = adaptive(0x101010, 0xf7f7f7)
     static let subtext = adaptive(0x525252, 0xbdbdbd)
     static let quiet = adaptive(0x666666, 0xa3a3a3)
     static let graphite = adaptive(0x212121, 0xededed)
@@ -19,13 +19,13 @@ extension Color {
     static let positive = adaptive(0x206853, 0x91d7bb)
     static let caution = adaptive(0x864c1b, 0xeec294)
     static let issue = adaptive(0xad3046, 0xffa2af)
-    static let paper = adaptive(0xffffff, 0x0a0a0a)
-    static let panel = adaptive(0xf7f7f7, 0x212121)
-    static let mist = adaptive(0xf1f1f1, 0x262626)
+    static let paper = adaptive(0xffffff, 0x000000)
+    static let panel = adaptive(0xf2f2f2, 0x1f1f1f)
+    static let mist = adaptive(0xe8e8e8, 0x242424)
     static let inset = adaptive(0xebebeb, 0x303030)
     static let line = adaptive(0xe0e0e0, 0x424242)
-    static let canvas = adaptive(0xffffff, 0x101010)
-    static let sheetSurface = adaptive(0xffffff, 0x202020)
+    static let canvas = paper
+    static let sheetSurface = adaptive(0xffffff, 0x1f1f1f)
 }
 
 struct GlassCanvas: View {
@@ -107,8 +107,10 @@ private struct GlassPanel: ViewModifier {
                     shape.fill(dye ?? Color.sheetSurface)
                         .overlay { shape.strokeBorder(Color.ink.opacity(0.38), lineWidth: 1) }
                         .padding(.vertical, inset)
+                } else if #available(iOS 26.0, *) {
+                    material(shape).padding(.vertical, inset)
                 } else {
-                    // Bound the system shadow to the lens. Nearby tiles in horizontal
+                    // Bound the fallback shadow to the lens. Nearby tiles in horizontal
                     // scroll views otherwise form a rectangular band around the row.
                     material(shape)
                         .overlay {
@@ -152,13 +154,12 @@ private struct GlassPanel: ViewModifier {
             // Use clear glass only over our own background. Floating text controls
             // above scrolling content need the system's adaptive regular material.
             if let dye {
-                shape.fill(dye.opacity(0.63))
+                Color.clear
                     .glassEffect(.regular.tint(dye).interactive(interactive && !reduced), in: shape)
             } else if clear {
-                let veil = Color.sheetSurface.opacity(scheme == .dark ? 0.24 : 0.055)
-                shape.fill(veil).glassEffect(.clear.interactive(interactive && !reduced), in: shape)
+                shape.fill(tint).glassEffect(.clear.interactive(interactive && !reduced), in: shape)
             } else {
-                Color.clear.glassEffect(.regular.interactive(interactive && !reduced), in: shape)
+                shape.fill(tint).glassEffect(.regular.interactive(interactive && !reduced), in: shape)
             }
         } else {
             if let dye {
@@ -182,40 +183,30 @@ private struct GlassInput: ViewModifier {
     }
 }
 
-// One lens behind all controls. Keep the rim and soft contact shadow
-// independent of the send disk, including when focus changes.
+// Put the native lens on the complete field so buttons share its optical
+// boundary. The pre-iOS 26 material and accessibility fallback stay separate.
 struct ComposerGlass: ViewModifier {
     let compact: Bool
     let focused: Bool
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
 
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: compact ? 24 : 26, style: compact ? .circular : .continuous)
-        let dark = scheme == .dark
-        return content.background {
-            if solid || contrast == .increased {
+        if solid || contrast == .increased {
+            content.background {
                 shape.fill(Color.sheetSurface)
                     .overlay { shape.strokeBorder(Color.ink.opacity(0.4), lineWidth: 1) }
-            } else {
-                ZStack {
-                    if #available(iOS 26.0, *) {
-                        Color.clear.glassEffect(.regular, in: shape)
-                    } else {
-                        shape.fill(.thinMaterial)
-                    }
-                    shape.fill(LinearGradient(
-                        colors: [.white.opacity(dark ? 0.075 : 0.22), .clear, .white.opacity(dark ? 0.025 : 0.1)],
-                        startPoint: focused && !reduced ? .topTrailing : .topLeading,
-                        endPoint: .bottom))
-                    LensRim(shape: shape, focused: focused)
-                }
-                .clipShape(shape)
-                .shadow(color: Color.black.opacity(dark ? 0.23 : 0.055), radius: focused ? 8 : 5, y: 2)
-                .allowsHitTesting(false)
-                .animation(reduced ? nil : .easeInOut(duration: 0.2), value: focused)
+            }
+        } else if #available(iOS 26.0, *) {
+            content.glassEffect(.regular.interactive(!reduced), in: shape)
+        } else {
+            content.background {
+                shape.fill(.thinMaterial)
+                    .overlay { LensRim(shape: shape, focused: focused) }
+                    .shadow(color: Color.black.opacity(0.08), radius: focused ? 8 : 5, y: 2)
+                    .allowsHitTesting(false)
             }
         }
     }
@@ -339,7 +330,6 @@ private struct FloatingLens: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *), !solid, contrast != .increased {
             content.glassEffect(.regular.interactive(interactive && !reduced), in: Capsule())
-                .overlay { LensRim(shape: Capsule(), subtle: true) }
         } else {
             content.glassPanel(100, interactive: interactive)
         }
@@ -368,10 +358,8 @@ struct FloatingGlass: ButtonStyle {
         if #available(iOS 26.0, *), !solid, contrast != .increased {
             if prominent {
                 label.glassEffect(.regular.tint(Palette.fill(accent)).interactive(!reduced), in: Capsule())
-                    .overlay { LensRim(shape: Capsule(), pressed: configuration.isPressed, subtle: true) }
             } else {
                 label.glassEffect(.regular.interactive(!reduced), in: Capsule())
-                    .overlay { LensRim(shape: Capsule(), pressed: configuration.isPressed, subtle: true) }
             }
         } else {
             label.glassPanel(100, pressed: configuration.isPressed, dye: prominent ? Palette.fill(accent) : nil)
@@ -425,7 +413,7 @@ struct ComposerAction: View {
             case .send(let send):
                 Button(action: send) {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(enabled ? Palette.foreground(accent) : Color.quiet)
                 }.accessibilityLabel("发送").keyboardShortcut(.return, modifiers: .command)
                     .transition(reduced ? .identity : .opacity)
