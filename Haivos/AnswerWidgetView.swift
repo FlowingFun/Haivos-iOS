@@ -103,7 +103,7 @@ private struct AnswerPlot: View {
             .chartXScale(range: .plotDimension(startPadding: 18, endPadding: 18))
             .chartXSelection(value: $selection)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-            .frame(height: min(height, 260)).padding(.bottom, 26)
+            .frame(height: min(height, 210)).padding(.bottom, 26)
     }
 }
 
@@ -332,14 +332,32 @@ private struct AnswerProgram: View {
             failed = false
             opened = true
         }.buttonStyle(.plain).frame(minHeight: 44).accessibilityIdentifier("answer-preview")
+        .task { OfflinePreview.prepareRules() }
         .sheet(isPresented: $opened) {
             NavigationStack {
                 ZStack {
                     if failed {
-                        Text(verbatim: summary).padding()
+                        ContentUnavailableView {
+                            Label("暂时无法打开交互预览", systemImage: "exclamationmark.circle")
+                        } description: {
+                            Text(verbatim: summary)
+                        } actions: {
+                            Button("重试") { loading = true; failed = false }
+                        }
                     } else {
                         OfflinePreview(kind: .html, source: "", failed: $failed, loading: $loading, program: model)
-                        if loading { ProgressView() }
+                            .task(id: loading) {
+                                guard loading else { return }
+                                do { try await Task.sleep(for: .seconds(45)) } catch { return }
+                                if loading { failed = true }
+                            }
+                        if loading {
+                            VStack(spacing: 12) {
+                                ProgressView("正在打开离线预览")
+                                Text(verbatim: summary).font(.subheadline).foregroundStyle(.secondary)
+                            }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .background(Color(uiColor: .systemBackground))
+                        }
                     }
                 }.navigationTitle(model.title).navigationBarTitleDisplayMode(.inline)
                     .toolbar { Button("完成") { opened = false } }

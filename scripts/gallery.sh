@@ -17,7 +17,7 @@ container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
 if [[ "${1:-}" = --answers ]]; then
-    pages=(answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc answerFlow answerProgram richReply)
+    pages=(answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc answerFlow answerProgram richReply sidebarProbe)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
         pages=(answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc sidebarProbe sidebarMotion)
     fi

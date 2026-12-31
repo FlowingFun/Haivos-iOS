@@ -273,7 +273,7 @@
             case "answerProgram":
                 return """
                 ~~~answer-ui
-                {"v":1,"id":"double","summary":"拖动滑块，查看两倍数值。","widget":{"type":"interactive","title":"倍数演示","html":"<label>原数<input type='range' id='n' min='1' max='10' value='3'></label><output id='out'></output>","script":"return {text:{out:'计算结果 '+values.n*2}}"}}
+                {"v":1,"id":"double","summary":"拖动滑块，查看两倍数值。","widget":{"type":"interactive","title":"倍数演示","html":"<label>原数<input type='range' id='n' min='1' max='10' value='3'></label><output id='out'></output><button id='double'>增加一倍</button>","script":"const factor=changed==='double'?(state.factor||2)*2:2;return {state:{factor},text:{out:'计算结果 '+values.n*factor}}"}}
                 ~~~
                 """
             default: return weather

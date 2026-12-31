@@ -74,11 +74,22 @@ final class NavigationTests: XCTestCase {
     func testAnswerProgram() {
         let app = launch("answerProgram")
         find(app, "answer-preview").tap()
-        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 12))
-        let value = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR value == %@", "计算结果 6", "计算结果 6")).firstMatch
-        let computed = value.waitForExistence(timeout: 12)
+        XCTAssertTrue(app.webViews.firstMatch.waitForExistence(timeout: 30))
+        // WebKit creates the accessibility tree before loading the document.
+        // Check the worker result, then exercise the worker a second time.
+        func output(_ text: String) -> XCUIElement {
+            app.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS %@ OR value == %@", text, text)).firstMatch
+        }
+        let computed = output("计算结果 6").waitForExistence(timeout: 50)
         capture("navAnswerProgram")
         XCTAssertTrue(computed)
+        let button = app.webViews.buttons.matching(NSPredicate(format: "label == %@", "增加一倍")).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10))
+        button.tap()
+        let updated = output("计算结果 12").waitForExistence(timeout: 30)
+        capture("navAnswerUpdated")
+        XCTAssertTrue(updated)
     }
 
     func testHaviProfileShowsActivity() {

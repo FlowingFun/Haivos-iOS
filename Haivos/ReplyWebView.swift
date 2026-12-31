@@ -182,11 +182,22 @@ struct OfflinePreview: UIViewRepresentable {
     // Share only the fixed network policy. Each preview gets its own
     // nonpersistent web view and freshly generated document.
     @MainActor private static var cachedRules: WKContentRuleList?
+    @MainActor private static var waiting: [@MainActor (WKContentRuleList?) -> Void] = []
+
+    // Prepare only the fixed URL policy when an interactive card appears.
+    // No HTML, worker, website data store or content process is started here.
+    @MainActor static func prepareRules() {
+        guard cachedRules == nil, waiting.isEmpty else { return }
+        contentRules { _ in }
+    }
+
     @MainActor private static func contentRules(_ apply: @escaping @MainActor (WKContentRuleList?) -> Void) {
         if let cachedRules {
             Task { @MainActor in apply(cachedRules) }
             return
         }
+        waiting.append(apply)
+        guard waiting.count == 1 else { return }
         let rules = "[" + ["^https?:", "^wss?:", "^ftp:", "^file:"].map {
             #"{"trigger":{"url-filter":"\#($0)"},"action":{"type":"block"}}"#
         }.joined(separator: ",") + "]"
@@ -194,7 +205,9 @@ struct OfflinePreview: UIViewRepresentable {
                                                                encodedContentRuleList: rules) { list, _ in
             Task { @MainActor in
                 if let list { cachedRules = list }
-                apply(list)
+                let callbacks = waiting
+                waiting.removeAll()
+                for callback in callbacks { callback(list) }
             }
         }
     }
