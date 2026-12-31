@@ -272,7 +272,8 @@ import Foundation
         for step in -1...101 {
             let phase = SidebarPhases(progress: CGFloat(step) / 100)
             precondition((0...1).contains(phase.content) && (0...1).contains(phase.backdrop))
-            precondition(phase.content == 0 || phase.backdrop == 1)
+            precondition(phase.content <= phase.backdrop)
+            if (1..<100).contains(step) { precondition(phase.content == Double(step) / 100) }
             if step <= 0 { precondition(phase.backdrop == 0) }
             if step >= 100 { precondition(phase.content == 1) }
         }

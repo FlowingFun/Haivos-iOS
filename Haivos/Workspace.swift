@@ -131,7 +131,13 @@ struct MainTabs: View {
             if typing { typing = false }
             if selected == WorkspaceTab.more.id {
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                Task { await load() }
+                // Refresh after settling. Replacing the row set mid-gesture
+                // forces the scroll view to measure the visible titles again.
+                Task {
+                    if !reduced { try? await Task.sleep(for: .milliseconds(300)) }
+                    guard sidebar.open && selected == WorkspaceTab.more.id else { return }
+                    await load()
+                }
             }
         }
         sidebar.open = open

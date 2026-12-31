@@ -180,6 +180,7 @@ struct Chat: View {
             .preference(key: HideWorkspaceTabs.self, value: typing)
             .fullScreenCover(isPresented: $showingActivity) {
                 NavigationStack { Inventory(mode: .activity) }
+                    .transformPreference(HideWorkspaceTabs.self) { $0 = false }
             }
             .toolbar {
                 if let home {

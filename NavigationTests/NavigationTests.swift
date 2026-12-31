@@ -48,6 +48,9 @@ final class NavigationTests: XCTestCase {
 
     func testHaviProfileShowsActivity() {
         let app = launch("haviThread")
+        let tab = find(app, "workspace-tab-1")
+        let baseline = tab.frame
+        let composer = find(app, "composer-input").frame
         find(app, "havi-activity").tap()
         _ = find(app, "havi-activity-list")
         _ = find(app, "havi-work-a")
@@ -61,6 +64,10 @@ final class NavigationTests: XCTestCase {
         _ = find(app, "havi-work-a")
         find(app, "havi-activity-close").tap()
         _ = find(app, "havi-activity")
+        XCTAssertTrue(tab.isSelected)
+        XCTAssertEqual(tab.frame, baseline)
+        XCTAssertEqual(find(app, "composer-input").frame.minY, composer.minY, accuracy: 1)
+        capture("navHaviClosed")
     }
 
     func testHaviTopicOpensOutsideSheet() {

@@ -30,7 +30,7 @@ elif [[ "${1:-}" = --turns ]]; then
                home homeKeyboard flowMotion agentOpen computerDraft tools preferences dark toolsDark)
     fi
 elif [[ "${1:-}" = --gestures ]]; then
-    pages=(sidebarProbe stackProbe)
+    pages=(sidebarProbe stackProbe haviThread)
 elif [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesLarge preferencesSearch preferencesGeneral preferencesAbout profile reading memories haviMemories
            tools computerOpen haviThread agentOpen preferencesDark preferencesColorsDark memoriesDark toolsDark stackProbe sidebarProbe)
@@ -262,7 +262,8 @@ elif [[ "${1:-}" = --turns ]]; then
     fi
     run_checks "${checks[@]}"
 elif [[ "${1:-}" = --gestures ]]; then
-    run_checks -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove \
+    run_checks -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
+        -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove \
         -only-testing:NavigationTests/NavigationTests/testUnpinSelectedTab \
         -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
         -only-testing:NavigationTests/NavigationTests/testOpenThreadFromTools \

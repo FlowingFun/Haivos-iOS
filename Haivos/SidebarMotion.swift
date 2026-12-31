@@ -22,13 +22,9 @@ private enum SidebarMotion {
     static let scale = 1.0
     #endif
 
-    // Start all three properties together. The cover leads the text on
-    // opening and trails it on closing, without queuing delayed animations.
-    static let settle = Animation.spring(response: 0.29 * scale, dampingFraction: 1, blendDuration: 0)
-    static let cover = Animation.timingCurve(0, 0.86, 0.12, 1, duration: 0.11 * scale)
-    static let enter = Animation.timingCurve(0.22, 0, 0.12, 1, duration: 0.19 * scale)
-    static let exit = Animation.timingCurve(0.12, 0.75, 0.18, 1, duration: 0.12 * scale)
-    static let uncover = Animation.timingCurve(0.55, 0, 0.82, 0.5, duration: 0.19 * scale)
+    // Drive slide, fade and touch cancellation with a single response.
+    static let settle = Animation.spring(response: 0.265 * scale, dampingFraction: 1, blendDuration: 0)
+
 }
 
 // Keep the axis lock and raw samples out of the SwiftUI dependency graph.
@@ -54,8 +50,9 @@ private struct SidebarCover: ViewModifier {
     let reduced: Bool
 
     func body(content: Content) -> some View {
-        content.opacity(input.cover ?? (open ? 1 : 0))
-            .animation(reduced ? nil : (open ? SidebarMotion.cover : SidebarMotion.uncover), value: open)
+        let opacity = input.cover ?? (open ? 1 : 0)
+        content.opacity(opacity)
+            .animation(reduced ? nil : SidebarMotion.settle, value: opacity)
     }
 }
 
@@ -67,10 +64,10 @@ private struct SidebarSlide: ViewModifier {
 
     func body(content: Content) -> some View {
         let progress = input.position ?? (open ? 1 : 0)
-        content.opacity(SidebarPhases(progress: progress).content)
-            .animation(reduced ? nil : (open ? SidebarMotion.enter : SidebarMotion.exit), value: open)
+        content.compositingGroup()
+            .opacity(SidebarPhases(progress: progress).content)
             .offset(x: reduced ? 0 : (progress - 1) * travel)
-            .animation(reduced ? nil : SidebarMotion.settle, value: open)
+            .animation(reduced ? nil : SidebarMotion.settle, value: progress)
     }
 }
 
@@ -98,7 +95,7 @@ private struct SidebarFooter: ViewModifier {
     func body(content: Content) -> some View {
         let progress = input.position ?? (open ? 1 : 0)
         content.opacity(SidebarPhases(progress: progress).content)
-            .animation(reduced ? nil : (open ? SidebarMotion.enter : SidebarMotion.exit), value: open)
+            .animation(reduced ? nil : SidebarMotion.settle, value: progress)
     }
 }
 
@@ -199,10 +196,10 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
         guard input.position != nil || destination != nil else { return }
         // Change the destination and discard the absolute override atomically.
         // Subtracting the last drag from the new endpoint produces a one-frame jump.
-        withAnimation(reduced ? nil : SidebarMotion.settle) {
-            input.set(nil)
-            if let destination { reveal(destination) }
-        }
+        // Animate only the three display properties, never the TabView,
+        // keyboard or accessibility tree when hit testing changes hands.
+        input.set(nil)
+        if let destination { reveal(destination) }
     }
 
     #if DEBUG

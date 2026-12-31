@@ -117,7 +117,12 @@ struct HaviHub: View {
         }.navigationTitle("话题").navigationBarTitleDisplayMode(.inline)
             .searchable(text: $topicQuery, prompt: "搜索话题")
             .contentMargins(.top, 0, for: .scrollContent)
-            .navigationDestination(item: $shortcut) { Inventory(mode: $0) }
+            .navigationDestination(item: $shortcut) { mode in
+                // A full-screen activity cover owns its own navigation. Only a
+                // push directly in the workspace can hide the workspace strip.
+                Inventory(mode: mode)
+                    .preference(key: HideWorkspaceTabs.self, value: mode == .activity && !showingTopics)
+            }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Menu {
@@ -504,7 +509,7 @@ struct Inventory: View {
                 }.buttonStyle(.plain).padding(.horizontal, 22).padding(.bottom, 24)
             }.scrollDismissesKeyboard(.interactively)
         }.background(Color.adaptive(0xefefef, 0x141414).ignoresSafeArea())
-            .toolbar(.hidden, for: .navigationBar).preference(key: HideWorkspaceTabs.self, value: true)
+            .toolbar(.hidden, for: .navigationBar)
     }
 
     private var inventoryList: some View {

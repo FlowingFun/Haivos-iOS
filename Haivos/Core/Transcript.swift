@@ -878,8 +878,8 @@ struct RecentSearches {
     mutating func remove(_ term: String) { terms.removeAll { $0 == term } }
 }
 
-// Finish covering the home transcript before showing the drawer transcript.
-// The same thresholds run backwards while closing or reversing a swipe.
+// The glass reaches full opacity early. Let text track the finger from the
+// first accepted sample instead of waiting for a 24 pt dead zone.
 struct SidebarPhases {
     let backdrop: Double
     let content: Double
@@ -890,7 +890,7 @@ struct SidebarPhases {
         // The remainder tracks the panel, not the full screen width.
         let cover = 0.18
         backdrop = min(1, fraction / cover)
-        content = max(0, (fraction - cover) / (1 - cover))
+        content = fraction
     }
 }
 
