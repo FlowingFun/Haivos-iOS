@@ -58,6 +58,9 @@ elif [[ "${1:-}" = --sessions ]]; then
     pages=(home homeKeyboard flowMotion flowStart flowStream flowDone agent agentOpen activityOpen haviReduced haviThread dark composeDark agentDark activityOpenDark haviThreadDark)
 elif [[ "${1:-}" = --home ]]; then
     pages=(home homeOpen homeLarge tools toolsFull loginKeyboard homeKeyboard stopping agent questions dark homeOpenDark composeDark toolsDark agentDark questionsDark)
+    if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
+        pages=(cardColors typedHome inputRefold computer computerDismissed homeKeyboard stopping sendAccent dark composeDark)
+    fi
 elif [[ "${1:-}" = --navigation ]]; then
     # The UI tests capture interactive states again. In a follow-up
     # review keep one static pass through the main destinations.

@@ -414,7 +414,7 @@ struct ComposerAction: View {
             case .send(let send):
                 Button(action: send) {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 20, weight: .semibold))
+                        .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(enabled ? Palette.foreground(accent) : Color.quiet)
                 }.accessibilityLabel("发送").keyboardShortcut(.return, modifiers: .command)
                     .transition(reduced ? .identity : .opacity)
