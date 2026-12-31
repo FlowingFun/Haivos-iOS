@@ -16,7 +16,9 @@ xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimu
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
-if [[ "${1:-}" = --settings ]]; then
+if [[ "${1:-}" = --gestures ]]; then
+    pages=(sidebarProbe stackProbe)
+elif [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesDark preferencesLarge preferencesSearch preferencesColors preferencesColorsDark profile reading memories memoriesDark haviMemories)
 elif [[ "${1:-}" = --sessions ]]; then
     pages=(home homeKeyboard flowMotion flowStart flowStream flowDone agent agentOpen activityOpen haviReduced haviThread dark composeDark agentDark activityOpenDark haviThreadDark)
@@ -93,6 +95,7 @@ for page in "${pages[@]}"; do
     # simctl can hang while replacing the previous app. Bound both launch
     # and readiness, keeping a diagnostic image even on the last attempt.
     marker="$ready"
+    if [[ "$page" = stackProbe ]]; then marker="$container/Documents/stack-frames.csv"; fi
     if [[ "$page" = sidebarProbe ]]; then marker="$container/Documents/sidebar-frames.csv"; fi
     for attempt in 1 2; do
         rm -f "$marker"
@@ -117,6 +120,11 @@ PYTHON
         xcrun simctl io "$device" screenshot "build/screens/diagnostic-$page-$attempt.png" || true
     done
     test -f "$marker" || exit 1
+    if [[ "$page" = stackProbe ]]; then
+        grep -q '^fold-4,' "$marker" || exit 1
+        cp "$marker" build/screens/
+        continue
+    fi
     if [[ "$page" = sidebarProbe ]]; then
         test -s "$marker" && grep -q '^dragClose-3,' "$marker" || exit 1
         cp "$marker" build/screens/
@@ -183,7 +191,13 @@ done
 if [[ "${1:-}" = --sidebar ]]; then
     swift scripts/CheckHome.swift build/screens/{home,homeKeyboard,homeLoadingDark,dark,composeDark,sidebar,sidebarDark,sidebarAccent,sidebarAccentDark,login,loginDark,profile,sendAccent,haviChat,computer}.png
 fi
-if [[ "${1:-}" = --navigation ]]; then
+if [[ "${1:-}" = --gestures ]]; then
+    scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove \
+        -only-testing:NavigationTests/NavigationTests/testUnpinSelectedTab \
+        -only-testing:NavigationTests/NavigationTests/testRemovePinnedCard \
+        -only-testing:NavigationTests/NavigationTests/testHomeStackSwipes \
+        -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening
+elif [[ "${1:-}" = --navigation ]]; then
     if [[ "${PREVIEW_SPLIT_TESTS:-}" = 1 && -n "${GITHUB_OUTPUT:-}" ]]; then
         echo "device=$device" >>"$GITHUB_OUTPUT"
     else

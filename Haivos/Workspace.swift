@@ -385,12 +385,21 @@ private struct RecentStack: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
     @ScaledMetric(relativeTo: .subheadline) private var textSize: CGFloat = 15
-    @GestureState private var pull: CGFloat = 0
+    @GestureState private var gesturePull: CGFloat = 0
+    #if DEBUG
+    @State private var sample: CGFloat?
+    private var pull: CGFloat { sample ?? gesturePull }
+    #else
+    private var pull: CGFloat { gesturePull }
+    #endif
     private var stacked: Bool { items.count > 1 && !expanded }
     private var canFold: Bool { expanded && !typeSize.isAccessibilitySize }
     private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
     var body: some View {
+        #if DEBUG
+        let _ = SidebarProbe.stack()
+        #endif
         VStack(spacing: expanded ? 20 : 0) {
             ForEach(items.prefix(stacked ? 1 : items.count)) { item in
                 Button {
@@ -426,7 +435,7 @@ private struct RecentStack: View {
         // scroll view begins bouncing. Leave short taps and long presses alone.
         .highPriorityGesture(
             DragGesture(minimumDistance: 6, coordinateSpace: .global)
-                .updating($pull) { value, state, _ in
+                .updating($gesturePull) { value, state, _ in
                     let d = value.translation
                     guard !reduced, abs(d.height) > abs(d.width) * 1.5,
                           (stacked && d.height < 0) || (canFold && d.height > 0) else { return }
@@ -442,6 +451,11 @@ private struct RecentStack: View {
             including: stacked || canFold ? .all : .subviews
         )
         #if DEBUG
+        .task {
+            guard ProcessInfo.processInfo.environment["GALLERY"] == "stackProbe" else { return }
+            try? await Task.sleep(for: .seconds(3))
+            try? await SidebarProbe.shared.runStack(pull: { sample = $0 }, change: setExpanded)
+        }
         .onAppear {
             let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
             if ["homeOpen", "homeOpenDark"].contains(scene) { expanded = true }
@@ -476,6 +490,9 @@ private struct RecentStack: View {
     }
 
     private func card(_ item: JSON) -> some View {
+        #if DEBUG
+        SidebarProbe.card()
+        #endif
         let name = project(item)
         let tint = name.isEmpty ? Color.slate : Color.adaptive(0x2479c9, 0x69bbff)
         let running = item.run_active.flag

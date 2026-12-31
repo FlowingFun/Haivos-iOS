@@ -8,6 +8,7 @@ final class NavigationTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["GALLERY"] = page
+        app.launchEnvironment["PIN_TRACE"] = "1"
         app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN", "-appearance", "0"]
         app.launch()
         return app
@@ -41,8 +42,7 @@ final class NavigationTests: XCTestCase {
         if !item.waitForNonExistence(timeout: 4) {
             capture("navMenuStillOpen")
             print("Menu still visible: \(item.debugDescription)")
-            item.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.16)
-            XCTAssertTrue(item.waitForNonExistence(timeout: 8))
+            XCTFail("Menu ignored the first tap")
         }
     }
 
@@ -191,6 +191,17 @@ final class NavigationTests: XCTestCase {
         model.tap()
         _ = find(app, "使用默认模型")
         capture("navModelPicker")
+    }
+
+    func testRemovePinnedCard() {
+        let app = launch("toolsPinnedStart")
+        _ = find(app, "workspace-tab-7")
+        find(app, "tool-7").press(forDuration: 1.2)
+        let unpin = find(app, "从底部导航移除")
+        capture("navFreshPinnedMenu")
+        choose(unpin, in: app)
+        XCTAssertTrue(app.buttons["workspace-tab-7"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(find(app, "workspace-tab-2").isSelected)
     }
 
     func testLongPressAndRemove() {

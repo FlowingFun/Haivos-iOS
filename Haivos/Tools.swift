@@ -116,6 +116,14 @@ struct Tools: View {
     private func pinAction(_ item: Shortcut) -> some View {
         let added = session.shortcuts.items.contains(item)
         return Button {
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["PIN_TRACE"] == "1" {
+                let page = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
+                let name = "action-\(page)-\(added ? "remove" : "add").txt"
+                let state = "remove=\(added) pinned=\(session.shortcuts.items.contains(item))"
+                try? state.write(to: URL.documentsDirectory.appendingPathComponent(name), atomically: true, encoding: .utf8)
+            }
+            #endif
             guard session.shortcuts.items.contains(item) == added else { return }
             updatePin(item)
         } label: {

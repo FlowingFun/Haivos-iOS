@@ -29,7 +29,12 @@ struct SidebarTitleCheck: ViewModifier {
     private var link: CADisplayLink?
     private var last: CFTimeInterval = 0
     private var phase = ""
-    private var rows = ["phase,gap_ms,budget_ms,root_evaluations,panel_evaluations,layer_evaluations"]
+    private var rows = ["phase,gap_ms,budget_ms,root_evaluations,panel_evaluations,layer_evaluations,stack_evaluations,card_builds"]
+    private var stacks = 0
+    private var cards = 0
+    static func stack() { if shared.link != nil { shared.stacks += 1 } }
+    static func card() { if shared.link != nil { shared.cards += 1 } }
+
     private var roots = 0
     private var panels = 0
     private var layers = 0
@@ -42,12 +47,41 @@ struct SidebarTitleCheck: ViewModifier {
         let now = CACurrentMediaTime()
         if !phase.isEmpty, last > 0 {
             let budget = (sender.targetTimestamp - sender.timestamp) * 1000
-            rows.append("\(phase),\((now - last) * 1000),\(budget),\(roots),\(panels),\(layers)")
+            rows.append("\(phase),\((now - last) * 1000),\(budget),\(roots),\(panels),\(layers),\(stacks),\(cards)")
         }
         last = now
+        stacks = 0
+        cards = 0
         roots = 0
         panels = 0
         layers = 0
+    }
+
+    func runStack(pull: (CGFloat) -> Void, change: (Bool) -> Void) async throws {
+        let clock = CADisplayLink(target: self, selector: #selector(tick(_:)))
+        link = clock
+        clock.add(to: .main, forMode: .common)
+        defer { clock.invalidate(); link = nil; phase = "" }
+        try await Task.sleep(for: .milliseconds(350))
+        for i in 1...4 {
+            for expand in [true, false] {
+                if i > 1 {
+                    phase = expand ? "pullUp-\(i)" : "pullDown-\(i)"
+                    for step in 1...24 {
+                        pull(CGFloat(step) / 24 * (expand ? -1 : 1))
+                        try await Task.sleep(for: .milliseconds(16))
+                    }
+                }
+                phase = expand ? "expand-\(i)" : "fold-\(i)"
+                pull(0)
+                change(expand)
+                try await Task.sleep(for: .milliseconds(500))
+                phase = ""
+                try await Task.sleep(for: .milliseconds(250))
+            }
+        }
+        try rows.joined(separator: "\n").write(to: URL.documentsDirectory.appendingPathComponent("stack-frames.csv"),
+                                              atomically: true, encoding: .utf8)
     }
 
     func run(reveal: (Bool) -> Void, drag: (Bool, CGFloat) -> Void,

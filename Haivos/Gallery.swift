@@ -85,7 +85,7 @@
                          "preferencesColors", "preferencesColorsDark":
                         PushedPreview(page: page) { Preferences() }
                     case "projects": PushedPreview(page: page) { Projects() }
-                    case "tools", "toolsSearch", "toolsLarge", "toolsDark", "toolsPin", "toolsFull", "toolsReplace", "toolsUnpin":
+                    case "toolsPinnedStart", "tools", "toolsSearch", "toolsLarge", "toolsDark", "toolsPin", "toolsFull", "toolsReplace", "toolsUnpin":
                         MainTabs(selected: 2)
                     case "pinnedComputer": MainTabs(selected: Shortcut.computers.tabID)
                     default: MainTabs()
@@ -134,7 +134,7 @@
                     #if targetEnvironment(simulator)
                     // Each gallery launch has its own fixture, independent of the previous pin test.
                     let initialPins = switch page {
-                    case "toolsFull", "pinnedComputer", "sidebarPin": Shortcut.computers.rawValue
+                    case "toolsPinnedStart", "toolsFull", "pinnedComputer", "sidebarPin": Shortcut.computers.rawValue
                     case "toolsUnpin", "toolsReplace", "sidebarFull", "sidebarFullDark": "电脑会话|项目"
                     case "sidebarReplace": "知识库|项目"
                     case "sidebarUnpin": "项目"

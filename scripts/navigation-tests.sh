@@ -26,4 +26,10 @@ for case in json.loads((folder / "manifest.json").read_text()):
             shutil.copyfile(path, pathlib.Path("build/screens") / (name + path.suffix))
 PY
 fi
+container=$(xcrun simctl get_app_container "$device" app.haivos.ios data || true)
+if [[ -n "$container" ]]; then
+    for log in "$container"/Documents/action-*.txt; do
+        if test -f "$log"; then cp "$log" build/screens/; echo "GESTURE $(basename "$log") $(cat "$log")"; rm -f "$log"; fi
+    done
+fi
 exit "$status"
