@@ -25,8 +25,8 @@ struct SheetClose: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         Button { dismiss() } label: {
-            Image(systemName: "xmark").font(.body.weight(.semibold))
-                .frame(width: 44, height: 44).contentShape(Circle())
+            // The toolbar or the floating button style owns the hit area.
+            Image(systemName: "xmark").font(.body.weight(.medium))
         }.accessibilityLabel("关闭")
     }
 }

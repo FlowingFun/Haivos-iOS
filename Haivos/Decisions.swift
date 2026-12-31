@@ -25,11 +25,11 @@ struct DecisionInbox: View {
                     Text(item.needsPermission ? "等待确认" : item.kind.string == "browser" ? "网页登录" : "等待回答")
                         .font(.subheadline.weight(.medium))
                     Spacer()
-                    if items.count > 1 { Text("共 \(items.count)\u{00a0}项").font(.footnote).foregroundStyle(.secondary) }
+                    if items.count > 1 { Text("共 \(items.count)\u{00a0}项").font(.footnote).foregroundStyle(Color.quiet) }
                     Image(systemName: "chevron.up").font(.caption.weight(.semibold))
                 }.padding(.horizontal, 16).frame(minHeight: 44).contentShape(Capsule())
             }
-            .buttonStyle(.plain).glassPanel(22, interactive: true)
+            .buttonStyle(RowPress()).glassPanel(22, interactive: true)
             .accessibilityIdentifier("decision-open")
             .onChange(of: item.decisionID, initial: true) { _, key in
                 guard key != current else { return }
@@ -91,12 +91,10 @@ private struct DecisionSheet: View {
                     Text("另有 \(remaining)\u{00a0}项").font(.footnote).fixedSize()
                 }
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").font(.subheadline.weight(.semibold))
-                        .frame(width: 32, height: 32).background(.quaternary, in: Circle())
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
-                }.accessibilityLabel("稍后处理").accessibilityIdentifier("decision-close")
+                    Image(systemName: "xmark")
+                }.buttonStyle(WorkspaceHeaderButton()).accessibilityLabel("稍后处理").accessibilityIdentifier("decision-close")
             }
-            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            .font(.subheadline.weight(.medium)).foregroundStyle(Color.quiet)
             .padding(.leading, 22).padding(.trailing, 14).padding(.top, 12)
             if typeSize.isAccessibilitySize && remaining > 0 {
                 Text("另有 \(remaining) 项").font(.footnote).foregroundStyle(Color.quiet)
@@ -111,7 +109,7 @@ private struct DecisionSheet: View {
                 }
             }.scrollDismissesKeyboard(.interactively).id(draft.page)
             if !warning.isEmpty {
-                Text(warning).font(.footnote).foregroundStyle(.secondary).lineLimit(3).padding(.horizontal, 20)
+                Text(warning).font(.footnote).foregroundStyle(Color.quiet).lineLimit(3).padding(.horizontal, 20)
             }
             if asking { footer(prompts) }
         }
@@ -142,7 +140,7 @@ private struct DecisionSheet: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text(verbatim: key).interfaceText(.question).fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader).padding(.bottom, 6)
-            if multi { Text("可多选").font(.footnote).foregroundStyle(.secondary) }
+            if multi { Text("可多选").font(.footnote).foregroundStyle(Color.quiet) }
             ForEach(prompt.options.items, id: \.label.string) { option in
                 let label = option.label.string
                 let selected = draft.choices[key]?.contains(label) == true
@@ -152,7 +150,7 @@ private struct DecisionSheet: View {
                 } label: {
                     optionRow(option, multi: multi, selected: selected)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RowPress())
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("choice-" + label)
             }
@@ -205,21 +203,25 @@ private struct DecisionSheet: View {
             if draft.page > 0 {
                 Button { move(-1) } label: {
                     Text("上一步").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                }.accessibilityIdentifier("decision-back")
+                }.buttonStyle(RowPress()).foregroundStyle(Color.subtext).accessibilityIdentifier("decision-back")
             } else {
                 Button { skip = true } label: {
                     Text("跳过").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                }.foregroundStyle(Color.quiet)
+                }.buttonStyle(RowPress()).foregroundStyle(Color.quiet)
             }
             if !stacked { Spacer(minLength: 4) }
             Button {
                 if last { writing = false; submit(["answers": answers, "cancelled": false]) }
                 else { move(1) }
             } label: {
-                if busy { ProgressView() }
-                else { Text(last ? "提交回答" : "下一步").fontWeight(.semibold) }
+                Text(last ? "提交回答" : "下一步").fontWeight(.semibold)
+                    .opacity(busy ? 0 : 1)
+                    .overlay {
+                        if busy { ProgressView().tint(Palette.foreground(accent)) }
+                    }
             }
             .glassButton(primary: true).disabled(!ready)
+            .accessibilityLabel(busy ? "正在提交" : (last ? "提交回答" : "下一步"))
             .accessibilityIdentifier(last ? "decision-submit" : "decision-next")
         }.padding(.horizontal, 22).padding(.vertical, 12)
     }

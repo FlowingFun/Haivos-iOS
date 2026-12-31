@@ -4,7 +4,7 @@ struct WorkspaceHeaderButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.body.weight(.medium)).foregroundStyle(Color.ink)
             .frame(width: 42, height: 42).contentShape(Circle())
-            .floatingLens().opacity(configuration.isPressed ? 0.75 : 1)
+            .floatingLens().modifier(PressFeedback(surface: .glass, pressed: configuration.isPressed))
             .frame(width: 44, height: 44).contentShape(Rectangle())
     }
 }

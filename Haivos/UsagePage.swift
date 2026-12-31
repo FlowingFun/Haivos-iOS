@@ -73,7 +73,7 @@ struct UsagePage: View {
         return layout {
             Text(title).fixedSize(horizontal: false, vertical: true)
             if !stacked { Spacer(minLength: 0) }
-            Text(verbatim: value).monospacedDigit().foregroundStyle(.secondary)
+            Text(verbatim: value).monospacedDigit().foregroundStyle(Color.quiet)
                 .multilineTextAlignment(stacked ? .leading : .trailing)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -101,11 +101,11 @@ private struct UsageTrend: View {
                 .accessibilityValue(period.total.formatted() + " Token")
                 .accessibilityIdentifier("usage-period-\(days)")
                 Text(verbatim: period.dates)
-                    .font(.subheadline).foregroundStyle(.secondary).padding(.top, 4)
+                    .font(.subheadline).foregroundStyle(Color.quiet).padding(.top, 4)
                 if period.total > 0 {
                     chart.padding(.top, 22)
                 } else {
-                    Text("这段时间暂无用量").font(.subheadline).foregroundStyle(.secondary)
+                    Text("这段时间暂无用量").font(.subheadline).foregroundStyle(Color.quiet)
                         .frame(maxWidth: .infinity, minHeight: 136)
                 }
             }
@@ -117,7 +117,7 @@ private struct UsageTrend: View {
     @ViewBuilder private var amount: some View {
         Text(verbatim: period.total.formatted()).font(.largeTitle.bold()).monospacedDigit()
             .lineLimit(1).minimumScaleFactor(0.6)
-        Text("Token").font(.headline).foregroundStyle(.secondary)
+        Text("Token").font(.headline).foregroundStyle(Color.quiet)
     }
 
     // Swift Charts limits a categorical edge label to one column's width.
@@ -131,7 +131,7 @@ private struct UsageTrend: View {
             if let position = proxy.position(forX: bar.id) {
                 let x = min(plot.width - width / 2, max(width / 2, position))
                 Text(verbatim: bar.label)
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .font(.caption.monospacedDigit()).foregroundStyle(Color.quiet)
                     .fixedSize().position(x: plot.minX + x, y: plot.maxY + 16)
             }
         }

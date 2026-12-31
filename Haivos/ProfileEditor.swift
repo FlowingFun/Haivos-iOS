@@ -37,7 +37,7 @@ struct ProfileEditor: View {
                             Text("更换头像").font(.subheadline.weight(.medium)).foregroundStyle(.tint)
                         }
                     }
-                    .buttonStyle(.plain).accessibilityLabel("更换头像")
+                    .buttonStyle(IconPress()).accessibilityLabel("更换头像")
                     nameField
                     if !error.isEmpty { Notice(error) }
                 }

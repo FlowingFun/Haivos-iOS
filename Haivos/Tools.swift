@@ -105,7 +105,7 @@ struct Tools: View {
                     .interfaceText(.emphasizedRow).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if session.shortcuts.items.contains(item) {
-                    Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("已固定")
+                    Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.quiet).accessibilityLabel("已固定")
                 }
             }
             if !search.term.isEmpty {
@@ -228,9 +228,9 @@ struct Devices: View {
             if !busy && loaded && rows.isEmpty && !waiting && error.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "laptopcomputer.and.iphone").font(.system(size: 38, weight: .light))
-                        .foregroundStyle(.secondary).padding(.bottom, 8).accessibilityHidden(true)
+                        .foregroundStyle(Color.quiet).padding(.bottom, 8).accessibilityHidden(true)
                     Text("连接你的电脑").font(.title3.weight(.medium))
-                    Text("在这里继续电脑上的项目和会话。").font(.callout).foregroundStyle(.secondary)
+                    Text("在这里继续电脑上的项目和会话。").font(.callout).foregroundStyle(Color.quiet)
                     Button { pairing = true } label: {
                         Text("连接电脑").font(.callout.weight(.medium))
                             .padding(.horizontal, 20).frame(minHeight: 46)
@@ -297,7 +297,7 @@ struct Devices: View {
             if selectedHost {
                 Image(systemName: "checkmark").font(.callout.weight(.semibold))
             } else if device.online.flag {
-                Image(systemName: "chevron.forward").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Image(systemName: "chevron.forward").font(.caption2.weight(.semibold)).foregroundStyle(Color.quiet)
             }
         }.frame(minHeight: 44).foregroundStyle(device.online.flag ? Color.ink : Color.subtext)
             .accessibilityElement(children: .combine).accessibilityValue(device.online.flag ? "在线" : "离线")
@@ -376,7 +376,6 @@ private struct PairComputer: View {
                         .frame(maxWidth: .infinity, minHeight: 46)
                 }.buttonStyle(FloatingGlass(prominent: true))
                     .disabled(normalized.count != 8 || busy)
-                    .opacity(normalized.count == 8 || busy ? 1 : 0.45)
             }.navigationTitle("连接电脑")
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose().disabled(busy) } }
                 .onAppear { focused = true }
@@ -460,7 +459,7 @@ struct DeviceSpace: View {
                     sectionTitle("项目").padding(.bottom, 2)
                     if projects.isEmpty && error.isEmpty && !loadingProjects {
                         Text("还没有项目").font(.subheadline)
-                            .foregroundStyle(.secondary).frame(minHeight: 40)
+                            .foregroundStyle(Color.quiet).frame(minHeight: 40)
                     }
                     ForEach(projects) { project in
                         projectRows(project, items: groups.byProject[project.id] ?? [])
@@ -468,7 +467,7 @@ struct DeviceSpace: View {
                     if !groups.recent.isEmpty || (!loadingRooms && roomError.isEmpty && rooms.isEmpty) {
                         sectionTitle("最近会话").padding(.top, 22).padding(.bottom, 2)
                         if groups.recent.isEmpty {
-                            Text("还没有会话").font(.subheadline).foregroundStyle(.secondary).frame(minHeight: 40)
+                            Text("还没有会话").font(.subheadline).foregroundStyle(Color.quiet).frame(minHeight: 40)
                         }
                         conversationRows(groups.recent, project: "")
                     }
@@ -672,7 +671,7 @@ struct DeviceSpace: View {
                         .lineLimit(typeSize.isAccessibilitySize ? nil : 2).multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true).frame(minHeight: lineHeight)
                     Image(systemName: "chevron.forward").font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.secondary).fixedSize()
+                        .foregroundStyle(Color.quiet).fixedSize()
                         .rotationEffect(.degrees(open ? (layoutDirection == .rightToLeft ? -90 : 90) : 0))
                         .frame(minWidth: 14, minHeight: 24).accessibilityHidden(true)
                 }

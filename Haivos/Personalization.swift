@@ -27,14 +27,7 @@ extension Shortcut {
     }
 }
 
-struct Palette {
-    static let choices: [(String, UInt32)] = [
-        ("默认", 0x30313c), ("天空蓝", 0x0082c5), ("湖水蓝", 0x177c9f), ("海洋蓝", 0x346daa), ("宝石蓝", 0x344ed0),
-        ("松石青", 0x007c71), ("森林绿", 0x267d43), ("抹茶绿", 0x4f7b38), ("牛油果绿", 0x677800),
-        ("丁香紫", 0x9663b8), ("薰衣草紫", 0x7264bd), ("鸢尾花紫", 0x8346d5), ("桑葚紫", 0xab448d),
-        ("樱花粉", 0xb64e86), ("玫瑰粉", 0xc23e63), ("莓果红", 0xb42b4c), ("朱红", 0xd03629),
-        ("向日葵黄", 0xa36d00), ("琥珀橙", 0xbe5e08), ("暖橙", 0xc3502e), ("可可棕", 0x976747),
-    ]
+extension Palette {
     static func foreground(_ name: String) -> Color {
         // Graphite inverts with the system appearance. Colored swatches keep a white glyph.
         name == "默认" ? .paper : .white
@@ -100,7 +93,7 @@ struct PinnedSetting: View {
         } label: {
             LabeledContent {
                 Text(session.shortcuts.items.isEmpty ? Shortcut.none.rawValue : session.shortcuts.items.map(\.rawValue).joined(separator: "、"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.quiet)
             } label: {
                 SettingLabel("底栏快捷入口", icon: "pin", query: query)
             }

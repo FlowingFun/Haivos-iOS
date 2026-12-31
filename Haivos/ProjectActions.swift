@@ -191,7 +191,7 @@ struct BranchPicker: View {
                             .lineLimit(1).truncationMode(.middle)
                         if busy { ProgressView().controlSize(.mini) }
                         else { Image(systemName: "chevron.down").font(.caption2) }
-                    }.foregroundStyle(.secondary).frame(minHeight: 44)
+                    }.foregroundStyle(Color.quiet).frame(minHeight: 44)
                 }.accessibilityLabel("切换项目分支").accessibilityValue(data.current_branch.string)
             }
             if !error.isEmpty {

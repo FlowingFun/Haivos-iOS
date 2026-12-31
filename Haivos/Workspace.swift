@@ -213,7 +213,7 @@ struct MainTabs: View {
                 if loading {
                     ProgressView().accessibilityLabel("正在加载聊天")
                 } else if index.history.isEmpty && error.isEmpty {
-                    Text("暂无会话").font(.callout).foregroundStyle(.secondary)
+                    Text("暂无会话").font(.callout).foregroundStyle(Color.quiet)
                 }
                 // Lay out one phone viewport while the drawer is at rest. Avoid
                 // instantiating rows as the leading edge crosses the screen.
@@ -222,7 +222,7 @@ struct MainTabs: View {
                     ForEach(index.history.dropFirst(12)) { historyRow($0) }
                 }
             }.padding(.horizontal, 25.5).padding(.top, 17).padding(.bottom, 108)
-                .buttonStyle(.plain)
+                .buttonStyle(RowPress())
         }
         .refreshable { await load() }
         .scrollIndicators(.hidden)
@@ -254,7 +254,7 @@ struct MainTabs: View {
                     .multilineTextAlignment(.leading)
                     .contentShape(.interaction, Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RowPress())
             #if DEBUG
             .modifier(SidebarTitleCheck(id: item.id))
             #endif
@@ -268,7 +268,7 @@ struct MainTabs: View {
             }
             Spacer(minLength: 0)
             if pinned {
-                Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "pin.fill").font(.caption).foregroundStyle(Color.quiet).accessibilityHidden(true)
             }
             if running {
                 // Hidden sidebar rows stay mounted. A status dot needs no ongoing animation.
@@ -392,7 +392,7 @@ private struct RecentStack: View {
                 } label: {
                     RecentCard(item: item, name: project(item)).equatable()
                 }
-                .buttonStyle(RecentPress())
+                .buttonStyle(CardPress())
                 .contextMenu { if !first || !stacked { PinRoomButton(id: item.id) } }
                 .accessibilityIdentifier(first && stacked ? "recent-expand" : "recent-room-\(item.id)")
                 .accessibilityHint(first && stacked ? "展开最近会话" : "打开会话")
@@ -600,18 +600,6 @@ private struct RecentStackMotion: ViewModifier {
     }
 }
 
-private struct RecentPress: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduced
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduced ? 0.95 : 1)
-            .opacity(configuration.isPressed && reduced ? 0.72 : 1)
-            .animation(reduced ? nil : .spring(response: 0.25, dampingFraction: 0.85),
-                       value: configuration.isPressed)
-    }
-}
-
 private struct SidebarSettingsIcon: Shape {
     func path(in rect: CGRect) -> Path {
         let center = CGPoint(x: rect.midX, y: rect.midY)
@@ -716,7 +704,7 @@ struct Directory: View {
                         Image(systemName: "xmark").font(.footnote).foregroundStyle(Color.subtext)
                             .frame(width: 44, height: 44).contentShape(Rectangle())
                     }.accessibilityLabel("移除搜索“\(word)”")
-                }.buttonStyle(.plain)
+                }.buttonStyle(RowPress())
             }
         } header: {
             HStack {

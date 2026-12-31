@@ -23,6 +23,11 @@ if [[ "${1:-}" = --sweep ]]; then
            preferences preferencesGeneral preferencesSearch profile usage reading memories projects library
            homeLarge toolsLarge computerLarge preferencesLarge questionsLarge haviWorkingLarge
            homeOpenDark sidebarDark toolsDark computerDraftDark preferencesColorsDark haviReplyDark questionsDark)
+    if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
+        pages=(avatar cardColors toolsAvatar toolsFull haviThread haviWorking typedHome inputRefold computer computerDismissed
+               agentOpen answerCompare questions login profile preferences preferencesLarge sidebarAccent sendAccent
+               composeDark toolsDark preferencesColorsDark questionsDark sidebarAccentDark)
+    fi
 elif [[ "${1:-}" = --island ]]; then
     pages=(cardColors homeOpen typedHome homeKeyboard computer computerDraft haviThread haviWorking haviWaiting haviWorkingLarge haviStatusMotion homeOpenDark haviReplyDark)
 elif [[ "${1:-}" = --answers ]]; then
@@ -249,7 +254,16 @@ run_checks() {
     fi
 }
 
-if [[ "${1:-}" = --sweep ]]; then
+if [[ "${1:-}" = --sweep && "${PREVIEW_FOCUSED:-}" = true ]]; then
+    run_checks -only-testing:NavigationTests/NavigationTests/testRemoveImmediatelyAfterPin \
+        -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove \
+        -only-testing:NavigationTests/NavigationTests/testWorkspaceHeader \
+        -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
+        -only-testing:NavigationTests/NavigationTests/testAnswerSelect \
+        -only-testing:NavigationTests/NavigationTests/testQuestionQueue \
+        -only-testing:NavigationTests/NavigationTests/testStableTurn \
+        -only-testing:NavigationTests/NavigationTests/testFocusAndDismiss
+elif [[ "${1:-}" = --sweep ]]; then
     run_checks -only-testing:NavigationTests/NavigationTests/testFocusAndDismiss \
         -only-testing:NavigationTests/NavigationTests/testQuestionQueue \
         -only-testing:NavigationTests/NavigationTests/testStableTurn \

@@ -107,7 +107,7 @@ private struct ReplyBlockView: View, Equatable {
                 }
             }
         case .quote(let value):
-            inline(value).foregroundStyle(.secondary).padding(.leading, 12).overlay(alignment: .leading) {
+            inline(value).foregroundStyle(Color.quiet).padding(.leading, 12).overlay(alignment: .leading) {
                 Capsule().fill(Color.primary.opacity(0.2)).frame(width: 3)
             }
         case .rule: Rectangle().fill(Color.primary.opacity(0.14)).frame(height: 1)
@@ -185,7 +185,7 @@ private struct ReplyCode: View {
                     Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 44, height: 44)
                 }.accessibilityLabel("全屏查看代码")
                 CopyControl(value: value, label: "复制代码")
-            }.font(.system(size: 16)).foregroundStyle(.secondary).buttonStyle(GlassPress(radius: 22))
+            }.font(.system(size: 16)).foregroundStyle(Color.quiet).buttonStyle(GlassPress(radius: 22))
                 .frame(minHeight: 52).padding(.leading, 16).padding(.trailing, 8)
                 .background(Color.adaptive(0xf7f7f7, 0x212121))
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
@@ -367,7 +367,7 @@ private struct CodeViewer: View {
             if preview {
                 Divider()
                 Label("离线预览 · 已限制外部资源", systemImage: "lock")
-                    .font(.caption).foregroundStyle(.secondary).padding(8)
+                    .font(.caption).foregroundStyle(Color.quiet).padding(8)
             }
         }.background(Color(uiColor: .systemBackground))
             .onChange(of: preview) {

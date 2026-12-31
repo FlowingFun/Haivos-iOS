@@ -195,10 +195,10 @@ struct HaviHub: View {
                         Text(topic.shortDate).interfaceText(.time).foregroundStyle(Color.quiet)
                     }
                 }
-            }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+            }.padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RowPress())
         .accessibilityIdentifier("havi-topic-\(topic.id)")
         .contextMenu {
             Button("修改名称") {
@@ -494,13 +494,13 @@ struct Inventory: View {
                             ContentUnavailableView.search(text: search.term)
                         } else {
                             Text(all.isEmpty ? "暂无活动" : "没有匹配的活动")
-                                .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 48)
+                                .foregroundStyle(Color.quiet).frame(maxWidth: .infinity).padding(.top, 48)
                         }
                     }
                     if !next.isEmpty {
                         Button("查看更多") { Task { await load(next) } }.glassButton().disabled(loading)
                     }
-                }.buttonStyle(.plain).padding(.horizontal, 22).padding(.bottom, 24)
+                }.buttonStyle(RowPress()).padding(.horizontal, 22).padding(.bottom, 24)
             }.scrollDismissesKeyboard(.interactively)
         }.background(Color.adaptive(0xefefef, 0x141414).ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)

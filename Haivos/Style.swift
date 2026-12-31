@@ -216,7 +216,7 @@ struct DetailFold<Content: View>: View {
             } label: {
                 heading
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RowPress())
             .accessibilityValue(expanded ? "已展开" : "已收起")
             .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
             #if DEBUG

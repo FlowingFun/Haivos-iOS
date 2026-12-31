@@ -614,7 +614,7 @@ struct Chat: View {
                     Text("想在电脑上做什么？").font(.title3.weight(.medium))
                     if !model.room.context.isEmpty {
                         Label(model.room.context, systemImage: "desktopcomputer")
-                            .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                            .font(.subheadline).foregroundStyle(Color.quiet).lineLimit(2)
                     }
                 }
             case .workbook:
@@ -846,7 +846,7 @@ struct TranscriptRows: View {
                 if let date = line.created, model.room.channel == .havi,
                    startsTimeGroup(date, at: block.range.lowerBound) {
                     Text(verbatim: timestamp(date)).font(.footnote)
-                        .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 6)
+                        .foregroundStyle(Color.quiet).frame(maxWidth: .infinity).padding(.vertical, 6)
                 }
                 MessageRow(line: line, model: model, streaming: streaming, canFork: !inspection, focus: focus)
                     .background {
@@ -882,7 +882,7 @@ private struct RemoteThreadTitle: View {
             VStack(spacing: 3) {
                 Text(verbatim: title).font(.system(size: min(titleSize, 21), weight: .semibold)).lineLimit(1)
                 if !subtitle.isEmpty && typeSize < .xxLarge {
-                    Text(verbatim: subtitle).font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: subtitle).font(.caption).foregroundStyle(Color.quiet)
                         .lineLimit(1).truncationMode(.middle)
                 }
             }

@@ -107,7 +107,7 @@ struct ComputerInput: View {
         if !validProject && loadingProjects {
             ProgressView("正在读取项目").controlSize(.small).frame(minHeight: 44)
         } else {
-            destinations.frame(maxWidth: .infinity, alignment: .leading).buttonStyle(.plain)
+            destinations.frame(maxWidth: .infinity, alignment: .leading).buttonStyle(RowPress())
                 .transition(reduceMotion ? .identity : .opacity.combined(with: .offset(y: 6)))
         }
     }
@@ -156,7 +156,7 @@ struct ComputerInput: View {
             HStack {
                 Text(kind.rawValue).interfaceText(.question).accessibilityAddTraits(.isHeader)
                 Spacer()
-                SheetClose()
+                SheetClose().buttonStyle(WorkspaceHeaderButton())
             }.padding(.leading, 22).padding(.trailing, 10).padding(.top, 14)
             ScrollView {
                 LazyVStack(spacing: 0) {

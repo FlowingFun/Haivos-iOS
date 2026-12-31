@@ -8,7 +8,7 @@ struct AnswerWidgetView: View {
         case .pending:
             HStack(spacing: 10) {
                 ProgressView().controlSize(.small)
-                Text(card.summary).font(.subheadline).foregroundStyle(.secondary)
+                Text(card.summary).font(.subheadline).foregroundStyle(Color.quiet)
             }.frame(minHeight: 44)
         case .unavailable:
             Text(verbatim: card.summary).reading().textSelection(.enabled)
@@ -57,7 +57,7 @@ private struct AnswerPlot: View {
             if let position = proxy.position(forX: index) {
                 let mid = min(plot.width - width / 2, max(width / 2, position))
                 Text(verbatim: data.points[index].label)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.caption).foregroundStyle(Color.quiet).lineLimit(1)
                     .frame(width: width - 1).position(x: plot.minX + mid, y: plot.maxY + 15)
             }
         }
@@ -85,7 +85,7 @@ private struct AnswerPlot: View {
         let i = min(max(selection ?? (data.points.count - 1), 0), data.points.count - 1)
         let point = data.points[i]
         HStack(alignment: .firstTextBaseline) {
-            Text(verbatim: point.label).foregroundStyle(.secondary)
+            Text(verbatim: point.label).foregroundStyle(Color.quiet)
             Spacer(minLength: 6)
             Text(verbatim: displayNumber(point.value, unit: data.unit)).font(.headline).monospacedDigit()
         }
@@ -142,9 +142,9 @@ private struct AnswerDiagram: View {
                                 .animation(reduced ? nil : .easeInOut(duration: 0.18), value: expanded.contains(node.id))
                                 .accessibilityHidden(true)
                         }.frame(minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                    }.buttonStyle(RowPress())
                     .accessibilityValue(expanded.contains(node.id) ? "已展开" : "已收起")
-                    if expanded.contains(node.id) { Text(verbatim: detail).foregroundStyle(.secondary) }
+                    if expanded.contains(node.id) { Text(verbatim: detail).foregroundStyle(Color.quiet) }
                 } else { header }
                 ForEach(graph.edges.indices.filter { graph.edges[$0].from == node.id }, id: \.self) { i in
                     let edge = graph.edges[i]
@@ -152,7 +152,7 @@ private struct AnswerDiagram: View {
                         HStack(spacing: 7) {
                             Image(systemName: edge.dashed == true ? "arrow.right.dotted" : "arrow.turn.down.right")
                             Text(verbatim: [edge.label, target.label].compactMap { $0 }.joined(separator: " · "))
-                        }.font(.footnote).foregroundStyle(.secondary).padding(.leading, 6)
+                        }.font(.footnote).foregroundStyle(Color.quiet).padding(.leading, 6)
                     }
                 }
             }
@@ -179,7 +179,7 @@ private struct AnswerRange: View {
                     Text(displayNumber(min))
                     Spacer()
                     Text(displayNumber(max))
-                }.font(.caption).foregroundStyle(.secondary)
+                }.font(.caption).foregroundStyle(Color.quiet)
             }
         }
     }
@@ -204,11 +204,11 @@ private struct AnswerCalculator: View {
             AnswerRange(field: field, value: value(field) ?? field.value) { edits[key] = String($0) }
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: field.label + (field.unit.map { "（" + $0 + "）" } ?? "")).foregroundStyle(.secondary)
+                Text(verbatim: field.label + (field.unit.map { "（" + $0 + "）" } ?? "")).foregroundStyle(Color.quiet)
                 TextField(field.label, text: Binding(get: { edits[key] ?? field.value.formatted(.number.grouping(.never).precision(.fractionLength(0...12))) }, set: { edits[key] = $0 }))
                     .glassInput().keyboardType(.numbersAndPunctuation)
                     .accessibilityIdentifier("answer-field-" + key)
-                if value(field) == nil { Text("请检查数值和取值范围").font(.caption).foregroundStyle(.secondary) }
+                if value(field) == nil { Text("请检查数值和取值范围").font(.caption).foregroundStyle(Color.quiet) }
             }
         }
     }
@@ -221,7 +221,7 @@ private struct AnswerCalculator: View {
                 ForEach(model.results.indices, id: \.self) { index in
                     let result = model.results[index]
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(verbatim: result.label).foregroundStyle(.secondary)
+                        Text(verbatim: result.label).foregroundStyle(Color.quiet)
                         if current.count == model.fields.count, let number = AnswerFormula.evaluate(result.formula, values: current) {
                             Text(verbatim: displayNumber(number, unit: result.unit, digits: result.digits ?? 2))
                                 .font(.title3.weight(.semibold)).monospacedDigit()
@@ -240,7 +240,7 @@ private struct AnswerReset: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "arrow.counterclockwise").frame(width: 44, height: 44).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel("恢复初始值").accessibilityIdentifier("answer-reset")
+        }.buttonStyle(IconPress()).accessibilityLabel("恢复初始值").accessibilityIdentifier("answer-reset")
     }
 }
 
@@ -291,14 +291,14 @@ private struct AnswerComparison: View {
                 }.disabled(query.isEmpty && order == 0 && selection == nil && limit == nil && !expanded)
             }
         }
-        if rows.isEmpty { Text("没有符合条件的选项").foregroundStyle(.secondary) }
+        if rows.isEmpty { Text("没有符合条件的选项").foregroundStyle(Color.quiet) }
         VStack(spacing: 0) {
             ForEach(Array(rows.prefix(expanded ? rows.count : 6)), id: \.self) { i in
                 if i != rows.first { Divider() }
                 if model.select == true {
                     Button { selection = i } label: {
                         row(i, selected: (selection ?? model.selected) == i)
-                    }.buttonStyle(.plain).accessibilityIdentifier("answer-option-\(i)")
+                    }.buttonStyle(RowPress()).accessibilityIdentifier("answer-option-\(i)")
                         .accessibilityAddTraits((selection ?? model.selected) == i ? .isSelected : [])
                 } else { row(i, selected: false) }
             }
@@ -323,7 +323,7 @@ private struct AnswerComparison: View {
                 ForEach(1..<cells.count, id: \.self) { i in
                     let column = model.columns[i]
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(verbatim: column.label).foregroundStyle(.secondary)
+                        Text(verbatim: column.label).foregroundStyle(Color.quiet)
                         Spacer(minLength: 4)
                         Text(verbatim: cells[i].text + (column.unit.map { " " + $0 } ?? "")).monospacedDigit()
                     }.font(.footnote)
@@ -341,12 +341,14 @@ private struct AnswerProgram: View {
     @State private var failed = false
     var body: some View {
         Text(verbatim: model.title).font(.body.weight(.semibold))
-        Text(verbatim: summary).foregroundStyle(.secondary)
-        Button("打开交互预览", systemImage: "play.circle") {
+        Text(verbatim: summary).foregroundStyle(Color.quiet)
+        Button {
             loading = true
             failed = false
             opened = true
-        }.buttonStyle(.plain).frame(minHeight: 44).accessibilityIdentifier("answer-preview")
+        } label: {
+            Label("打开交互预览", systemImage: "play.circle").frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(RowPress()).accessibilityIdentifier("answer-preview")
         .task { OfflinePreview.prepareRules() }
         .sheet(isPresented: $opened) {
             NavigationStack {
@@ -369,7 +371,7 @@ private struct AnswerProgram: View {
                         if loading {
                             VStack(spacing: 12) {
                                 ProgressView("正在打开离线预览")
-                                Text(verbatim: summary).font(.subheadline).foregroundStyle(.secondary)
+                                Text(verbatim: summary).font(.subheadline).foregroundStyle(Color.quiet)
                             }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .background(Color(uiColor: .systemBackground))
                         }

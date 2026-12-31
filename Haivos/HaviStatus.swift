@@ -36,7 +36,7 @@ struct HaviStatus: View {
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RowPress())
         .padding(.horizontal, 66)
         .accessibilityLabel(title + "，查看 Havi 活动")
         .accessibilityValue(displayed.rawValue)

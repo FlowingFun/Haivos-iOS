@@ -99,20 +99,20 @@ struct References: View {
             ForEach(Array(sources.links.enumerated()), id: \.element.id) { index, link in
                 Link(destination: link.url) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
+                        Text("\(index + 1).").monospacedDigit().foregroundStyle(Color.quiet)
                         VStack(alignment: .leading, spacing: 3) {
                             let bare = link.bare
                             Text(verbatim: bare ? link.shortened : link.title)
                                 .underline().lineLimit(2).multilineTextAlignment(.leading)
-                            if !bare { Text(verbatim: link.site).font(.caption).foregroundStyle(.secondary) }
+                            if !bare { Text(verbatim: link.site).font(.caption).foregroundStyle(Color.quiet) }
                         }
                     }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                }.buttonStyle(RowPress())
             }
             ForEach(sources.notes.indices, id: \.self) { index in
                 let note = sources.notes[index]
                 Text(verbatim: note.label + (note.incomplete ? " · 未能完整读取" : ""))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(Color.quiet)
             }
         }.font(.subheadline)
     }

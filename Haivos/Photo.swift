@@ -101,7 +101,7 @@ struct SelectedPhoto: View {
                     .white, .black.opacity(0.7)
                 )
                 .font(.title3).frame(width: 44, height: 44).contentShape(Rectangle())
-            }.accessibilityLabel("移除图片 \(index + 1)")
+            }.buttonStyle(IconPress()).accessibilityLabel("移除图片 \(index + 1)")
         }.frame(width: 76, height: 76)
         .animation(reduced ? nil : .easeOut(duration: 0.14), value: image != nil)
         .task {
@@ -136,7 +136,7 @@ struct PhotoPresentation: ViewModifier {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
             FullPhoto(thumbnail: image, bytes: bytes).ignoresSafeArea()
-            SheetClose().buttonStyle(GlassTile(radius: 22)).padding(12)
+            SheetClose().buttonStyle(WorkspaceHeaderButton()).padding(12)
         }
     }
 }

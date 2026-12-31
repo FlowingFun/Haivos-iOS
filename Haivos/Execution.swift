@@ -65,7 +65,7 @@ struct ActivitySummary: View {
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).accessibilityIdentifier("execution-summary")
+                    .buttonStyle(RowPress()).accessibilityIdentifier("execution-summary")
                     .accessibilityValue(open ? "已展开" : "已收起")
                 }
             }
@@ -124,7 +124,7 @@ private struct ToolSequence: View {
                         .rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
                 }.executionText().foregroundStyle(Color.quiet)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityValue(open ? "已展开" : "已收起")
+            }.buttonStyle(RowPress()).accessibilityValue(open ? "已展开" : "已收起")
                 .accessibilityIdentifier("tool-summary")
             if open {
                 let titles = ToolOperation.rowLabels(steps)

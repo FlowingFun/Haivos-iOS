@@ -731,6 +731,18 @@ import Foundation
         }
     }
 
+    private static func testAccentContrast() {
+        func linear(_ channel: UInt32) -> Double {
+            let value = Double(channel & 255) / 255
+            return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        // Only custom accents use a fixed white foreground.
+        for (name, rgb) in Palette.choices where name != "默认" {
+            let luminance = 0.2126 * linear(rgb >> 16) + 0.7152 * linear(rgb >> 8) + 0.0722 * linear(rgb)
+            precondition(1.05 / (luminance + 0.05) >= 4.5, "Low button contrast for \(name)")
+        }
+    }
+
     static func testTokenUsage() throws {
         let data: Fields = [
             "range_start": "2025-03-05", "range_end": "2026-03-04",
@@ -853,6 +865,7 @@ import Foundation
             SettingsEntry.results(for: query, name: "小林")
         }
         precondition(settings("头像") == [.profile] && settings("用量") == [.usage])
+        testAccentContrast()
         try testTokenUsage()
         precondition(settings(" ") == SettingsEntry.allCases)
         precondition(settings(" 个性化 ") == [.memories, .havi])

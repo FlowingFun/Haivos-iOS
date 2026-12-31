@@ -1,10 +1,11 @@
 import SwiftUI
 
 extension Color {
-    static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
+    static func adaptive(_ light: UInt32, _ dark: UInt32, increased: (UInt32, UInt32)? = nil) -> Color {
         Color(
             uiColor: UIColor { traits in
-                let code = traits.userInterfaceStyle == .dark ? dark : light
+                let pair = traits.accessibilityContrast == .high ? (increased ?? (light, dark)) : (light, dark)
+                let code = traits.userInterfaceStyle == .dark ? pair.1 : pair.0
                 return UIColor(
                     red: CGFloat((code >> 16) & 255) / 255, green: CGFloat((code >> 8) & 255) / 255,
                     blue: CGFloat(code & 255) / 255, alpha: 1)
@@ -12,8 +13,8 @@ extension Color {
     }
     // Keep surfaces neutral so the backdrop and semantic icons supply the color.
     static let ink = adaptive(0x101010, 0xf7f7f7)
-    static let subtext = adaptive(0x525252, 0xbdbdbd)
-    static let quiet = adaptive(0x666666, 0xa3a3a3)
+    static let subtext = adaptive(0x525252, 0xbdbdbd, increased: (0x262626, 0xe6e6e6))
+    static let quiet = adaptive(0x636363, 0xababad, increased: (0x393939, 0xd5d5d5))
     static let graphite = adaptive(0x212121, 0xededed)
     static let slate = adaptive(0x585858, 0xb8b8b8)
     static let positive = adaptive(0x206853, 0x91d7bb)
@@ -23,7 +24,7 @@ extension Color {
     static let panel = adaptive(0xf2f2f2, 0x1f1f1f)
     static let mist = adaptive(0xe8e8e8, 0x242424)
     static let inset = adaptive(0xebebeb, 0x303030)
-    static let line = adaptive(0xe0e0e0, 0x424242)
+    static let line = adaptive(0xe0e0e0, 0x424242, increased: (0xa1a1a1, 0x828282))
     static let canvas = paper
     static let sheetSurface = adaptive(0xffffff, 0x1f1f1f)
 }
@@ -238,55 +239,33 @@ extension View {
                 clear: clear, focused: focused, dye: dye, capsule: capsule, inset: inset))
     }
 
-    @ViewBuilder func glassButton(primary: Bool = false) -> some View {
-        // System prominent glass can pick a white label on a pale dynamic tint.
-        // Use the same explicit foreground and surface pair as sign-in and Havi.
-        if primary {
-            self.buttonStyle(GlassTile(radius: 23, padded: true, prominent: true))
-        } else if #available(iOS 26.0, *) {
-            self.buttonStyle(.glass)
-        } else {
-            self.buttonStyle(GlassTile(radius: 100, padded: true))
-        }
+    func glassButton(primary: Bool = false) -> some View {
+        // Primary and secondary actions in a row share one silhouette and
+        // minimum target. GlassTile applies the native material once.
+        buttonStyle(GlassTile(radius: 23, padded: true, prominent: primary, clear: false))
     }
 }
 
-/// Keep the hit target fixed and avoid stacking a second material on an icon.
-struct IconPress: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.isEnabled) private var enabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        let active = enabled && configuration.isPressed
-        return configuration.label
-            .scaleEffect(active && !reduced ? 0.94 : 1)
-            .opacity(enabled ? (active ? 0.62 : 1) : 0.44)
-            .animation(reduced ? nil : (active ? .easeOut(duration: 0.07) : .snappy(duration: 0.18)), value: active)
-            .contentShape(Rectangle())
-    }
-}
-
-/// Row buttons share a transient lens, so a long list has no per-row backdrop filters at rest.
+// Use a light highlight on a list row. Creating a blur view after the
+// finger is already down is expensive and can obscure the row's text.
 struct GlassPress: ButtonStyle {
     var radius: CGFloat = 16
-    @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduced
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed && enabled
-        let color = configuration.role == .destructive ? Color.issue : Color.graphite
+        let color = configuration.role == .destructive ? Color.issue : Color.ink
         return configuration.label
-            .foregroundStyle(configuration.role == .destructive ? Color.issue : Color.ink)
+            .foregroundStyle(color)
             .contentShape(Rectangle())
             .background {
                 if pressed {
-                    Color.clear.glassPanel(radius, interactive: true, tint: color.opacity(0.16), pressed: true)
-                        .padding(.horizontal, -5).padding(.vertical, -4)
-                        .allowsHitTesting(false).transition(.opacity)
+                    RoundedRectangle(cornerRadius: radius, style: .continuous)
+                        .fill(color.opacity(0.08)).allowsHitTesting(false)
+                        .transition(reduced ? .identity : .opacity)
                 }
             }
-            .opacity(enabled ? 1 : 0.44)
-            .scaleEffect(reduced || !pressed ? 1 : 0.964)
-            .animation(reduced ? nil : (pressed ? .easeOut(duration: 0.06) : .bouncy(duration: 0.34)), value: pressed)
+            .modifier(PressFeedback(surface: .row, pressed: pressed))
     }
 }
 
@@ -298,7 +277,6 @@ struct GlassTile: ButtonStyle {
     var clear = true
     var tint: Color = .clear
     @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceMotion) private var reduced
     @AppStorage("accent") private var accent = "默认"
 
     func makeBody(configuration: Configuration) -> some View {
@@ -309,15 +287,13 @@ struct GlassTile: ButtonStyle {
             .foregroundStyle(prominent ? Palette.foreground(accent) : color)
             .padding(.horizontal, padded ? 13 : 0)
             .padding(.vertical, padded ? 8 : 0)
-            .frame(minHeight: padded ? 44 : nil)
+            .frame(minWidth: padded ? 44 : nil, minHeight: padded ? 44 : nil)
             .contentShape(shape)
             .glassPanel(
                 radius, interactive: enabled, tint: pressed ? Color.graphite.opacity(0.12) : tint,
                 pressed: pressed, clear: clear && !prominent, dye: prominent ? Palette.fill(accent) : nil
             )
-            .opacity(enabled ? 1 : 0.48)
-            .scaleEffect(reduced || !pressed ? 1 : 0.966)
-            .animation(reduced ? nil : (pressed ? .easeOut(duration: 0.075) : .bouncy(duration: 0.36)), value: pressed)
+            .modifier(PressFeedback(surface: .glass, pressed: pressed))
     }
 }
 
@@ -347,24 +323,28 @@ extension View {
 // the native lens on the label, with no painted fill or clipped highlights.
 struct FloatingGlass: ButtonStyle {
     var prominent = false
+    @Environment(\.isEnabled) private var enabled
     @AppStorage("accent") private var accent = "默认"
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.colorSchemeContrast) private var contrast
 
     @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let color = configuration.role == .destructive ? Color.issue : Color.ink
         let label = configuration.label
-            .foregroundStyle(prominent ? Palette.foreground(accent) : Color.ink)
+            .foregroundStyle(prominent ? Palette.foreground(accent) : color)
             .contentShape(Capsule())
         if #available(iOS 26.0, *), !solid, contrast != .increased {
             if prominent {
-                label.glassEffect(.regular.tint(Palette.fill(accent)).interactive(!reduced), in: Capsule())
+                label.glassEffect(.regular.tint(Palette.fill(accent)).interactive(enabled && !reduced), in: Capsule())
+                    .modifier(PressFeedback(surface: .glass, pressed: configuration.isPressed))
             } else {
-                label.glassEffect(.regular.interactive(!reduced), in: Capsule())
+                label.glassEffect(.regular.interactive(enabled && !reduced), in: Capsule())
+                    .modifier(PressFeedback(surface: .glass, pressed: configuration.isPressed))
             }
         } else {
             label.glassPanel(100, pressed: configuration.isPressed, dye: prominent ? Palette.fill(accent) : nil)
-                .opacity(configuration.isPressed ? 0.76 : 1)
+                .modifier(PressFeedback(surface: .glass, pressed: configuration.isPressed))
         }
     }
 }
@@ -372,13 +352,9 @@ struct FloatingGlass: ButtonStyle {
 // The composer owns the glass. A single flat disk keeps the trailing
 // action legible without another refractive edge or shadow inside it.
 private struct ComposerActionStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduced
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed && !reduced ? 0.91 : 1)
-            .opacity(configuration.isPressed ? 0.80 : 1)
-            .animation(reduced ? nil : .snappy(duration: 0.18), value: configuration.isPressed)
+            .modifier(PressFeedback(surface: .icon, pressed: configuration.isPressed))
             .frame(width: 44, height: 44).contentShape(Circle())
     }
 }
@@ -415,7 +391,7 @@ struct ComposerAction: View {
                 Button(action: send) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(enabled ? Palette.foreground(accent) : Color.quiet)
+                        .foregroundStyle(enabled ? Palette.foreground(accent) : Color.ink)
                 }.accessibilityLabel("发送").keyboardShortcut(.return, modifiers: .command)
                     .transition(reduced ? .identity : .opacity)
             }

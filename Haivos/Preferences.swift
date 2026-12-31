@@ -7,7 +7,7 @@ struct PreferenceGroup<Rows: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !title.isEmpty {
-                Text(title).font(.body.weight(.semibold)).foregroundStyle(.secondary)
+                Text(title).font(.body.weight(.semibold)).foregroundStyle(Color.quiet)
                     .padding(.horizontal, 16).accessibilityAddTraits(.isHeader)
             }
             VStack(spacing: 0) {
@@ -49,7 +49,7 @@ struct Preferences: View {
 
     private var arrow: some View {
         Image(systemName: "chevron.forward").font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.secondary).accessibilityHidden(true)
+            .foregroundStyle(Color.quiet).accessibilityHidden(true)
     }
 
     private func link(_ item: SettingsSection) -> some View {
@@ -94,7 +94,7 @@ struct Preferences: View {
                                  icon: user.contains("@") ? "envelope" : "person", query: "")
                         .fixedSize(horizontal: !type.isAccessibilitySize, vertical: true)
                     if !type.isAccessibilitySize { Spacer(minLength: 4) }
-                    Text(verbatim: user).foregroundStyle(.secondary)
+                    Text(verbatim: user).foregroundStyle(Color.quiet)
                         .lineLimit(type.isAccessibilitySize ? nil : 1).truncationMode(.middle)
                         .padding(.leading, type.isAccessibilitySize ? 37 : 0)
                         .padding(.bottom, type.isAccessibilitySize ? 12 : 0)
@@ -156,7 +156,7 @@ struct Preferences: View {
             }.padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 24)
                 .frame(maxWidth: 620).frame(maxWidth: .infinity)
         }
-        .buttonStyle(.plain).foregroundStyle(Color.ink)
+        .buttonStyle(RowPress()).foregroundStyle(Color.ink)
         .scrollDismissesKeyboard(.interactively)
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
@@ -214,7 +214,7 @@ private struct AboutHaivos: View {
                     Text("Haivos iOS").font(.body)
                     let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
                     let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
-                    Text(verbatim: version + " (" + build + ")").font(.footnote).foregroundStyle(.secondary)
+                    Text(verbatim: version + " (" + build + ")").font(.footnote).foregroundStyle(Color.quiet)
                 }
             }.padding(.vertical, 10).accessibilityElement(children: .combine)
         }.navigationTitle("关于")

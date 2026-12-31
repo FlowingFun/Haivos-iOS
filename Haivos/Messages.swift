@@ -80,7 +80,7 @@ struct ChannelMark: View {
 // Keep the disclosure next to the title while the whole row remains tappable.
 private struct ToolStepStyle: DisclosureGroupStyle {
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 32
+    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 44
 
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -93,7 +93,7 @@ private struct ToolStepStyle: DisclosureGroupStyle {
                     .frame(maxWidth: .infinity, minHeight: rowHeight, alignment: .leading)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RowPress())
             .accessibilityValue(configuration.isExpanded ? "已展开" : "已收起")
             if configuration.isExpanded {
                 configuration.content.padding(.leading, 20).padding(.bottom, 6).transition(.opacity)
@@ -211,7 +211,7 @@ struct MessageRow: View {
                                     } label: {
                                         Text(unfolded ? "收起" : "展开全文")
                                             .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                                    }.font(.subheadline.weight(.medium)).buttonStyle(.plain).foregroundStyle(.secondary)
+                                    }.font(.subheadline.weight(.medium)).buttonStyle(RowPress()).foregroundStyle(Color.quiet)
                                 }
                             }.foregroundStyle(.primary)
                                 .padding(.horizontal, model.room.channel == .havi ? 14 : 16)
@@ -233,7 +233,7 @@ struct MessageRow: View {
                             }.accessibilityHidden(true)
                         }
                         if line.failed {
-                            Label("未完成", systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(.secondary)
+                            Label("未完成", systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Color.quiet)
                         }
                         if streaming, let reply = line.stream {
                             StreamParagraphs(reply: reply, summary: line.sources)
@@ -332,7 +332,7 @@ struct MessageRow: View {
                     Image("ConversationFork").resizable().scaledToFit().frame(width: 16, height: 16)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel("从此处创建新会话")
+                .buttonStyle(IconPress()).accessibilityLabel("从此处创建新会话")
                 .accessibilityIdentifier("fork-answer")
                 .disabled(!model.writable || model.sending)
             }
@@ -346,7 +346,7 @@ struct MessageRow: View {
     @ViewBuilder private var messageTime: some View {
         if let label = line.messageTime() {
             Text(verbatim: label).interfaceText(.time)
-                .foregroundStyle(.secondary).padding(.horizontal, 4)
+                .foregroundStyle(Color.quiet).padding(.horizontal, 4)
         }
     }
 
@@ -579,14 +579,14 @@ struct ConversationDocument: View {
                         Text(file.label.string.or("查看附件")).font(.subheadline.weight(.medium))
                             .lineLimit(1).truncationMode(.middle)
                         Text((file.label.string as NSString).pathExtension.uppercased().or("文件"))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Color.quiet)
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "arrow.down.circle").foregroundStyle(.secondary)
+                    Image(systemName: "arrow.down.circle").foregroundStyle(Color.quiet)
                 }.padding(10).frame(maxWidth: 280)
                     .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 16))
                     .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary.opacity(0.12)) }
-            }.buttonStyle(.plain).disabled(busy)
+            }.buttonStyle(RowPress()).disabled(busy)
             if busy { ProgressView().frame(maxWidth: .infinity) }
             Notice(error)
         }.quickLookPreview($preview).onChange(of: preview) {
@@ -649,7 +649,7 @@ struct CopyControl: View {
             .foregroundStyle(inline ? Color.quiet : (copied ? Color.positive : Color.subtext))
             .frame(width: 44, height: 44).contentShape(Rectangle())
             .animation(reduced ? nil : .easeOut(duration: 0.15), value: copied)
-        }.buttonStyle(.plain).accessibilityLabel(copied ? "已复制" : label)
+        }.buttonStyle(IconPress()).accessibilityLabel(copied ? "已复制" : label)
             .onDisappear { copied = false }
             .sensoryFeedback(.success, trigger: copies)
             .task(id: copies) {
