@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 // Launch the tools tab with offline fixtures. Gestures, menus, navigation and
 // keyboard focus use the same SwiftUI hierarchy as an ordinary launch.
@@ -290,26 +291,63 @@ final class NavigationTests: XCTestCase {
         capture("navExecutionClosed")
     }
 
-    func testWorkspaceHeader() {
+    // UIKit exposes the toolbar item's host frame to accessibility.
+    // Measure the visible two-line glyph independently inside that target.
+    private func menuCenter(_ control: XCUIElement, in app: XCUIApplication) throws -> CGPoint {
+        let frame = control.frame
+        XCTAssertGreaterThanOrEqual(frame.width, 44)
+        XCTAssertGreaterThanOrEqual(frame.height, 44)
+        let bounds = app.frame
+        let image = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage)
+        let scale = CGFloat(image.width) / bounds.width
+        let crop = CGRect(x: (frame.midX - 16) * scale, y: (frame.midY - 9) * scale,
+                          width: 32 * scale, height: 18 * scale).integral
+        let symbol = try XCTUnwrap(image.cropping(to: crop))
+        let context = try XCTUnwrap(CGContext(data: nil, width: symbol.width, height: symbol.height,
+            bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.draw(symbol, in: CGRect(x: 0, y: 0, width: symbol.width, height: symbol.height))
+        let gray = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        let columns = (0..<symbol.width).filter { x in
+            (0..<symbol.height).contains { y in gray[y * context.bytesPerRow + x] < 128 }
+        }
+        let left = try XCTUnwrap(columns.first)
+        let right = try XCTUnwrap(columns.last)
+        XCTAssertEqual(CGFloat(right - left + 1) / scale, 18, accuracy: 1)
+        let x = (crop.minX + CGFloat(left + right + 1) / 2) / scale
+        let point = CGPoint(x: x, y: frame.midY)
+        XCTAssertTrue(frame.contains(point))
+        print("Workspace menu at \(point) within \(frame)")
+        return point
+    }
+
+    func testWorkspaceHeader() throws {
         let app = launch("avatar")
         let home = find(app, "home-sidebar")
         let account = find(app, "workspace-account")
         XCTAssertGreaterThanOrEqual(account.frame.width, 42)
         XCTAssertEqual(account.frame.midY, home.frame.midY, accuracy: 1)
-        let menuCenter = home.frame.midX
+        let homeFrame = home.frame
+        let center = try menuCenter(home, in: app)
         capture("navHomeAvatar")
         find(app, "workspace-tab-1").tap()
         let topics = find(app, "havi-topics")
-        XCTAssertEqual(topics.frame.midX, menuCenter, accuracy: 1)
+        let haviCenter = try menuCenter(topics, in: app)
+        XCTAssertEqual(haviCenter.x, center.x, accuracy: 1)
+        XCTAssertEqual(haviCenter.y, center.y, accuracy: 1)
         capture("navHaviHeader")
         find(app, "workspace-tab-0").tap()
-        find(app, "home-sidebar").tap()
+        _ = find(app, "home-sidebar")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: center.x, dy: center.y)).tap()
         _ = find(app, "sidebar-tab-0")
         find(app, "sidebar-tab-2").tap()
         let tools = find(app, "tools-sidebar")
         let settings = find(app, "workspace-account")
         XCTAssertEqual(tools.frame.midY, settings.frame.midY, accuracy: 1)
-        XCTAssertEqual(tools.frame.midX, menuCenter, accuracy: 1)
+        XCTAssertEqual(tools.frame.midX, homeFrame.midX, accuracy: 1)
+        let toolsCenter = try menuCenter(tools, in: app)
+        XCTAssertEqual(toolsCenter.x, center.x, accuracy: 1)
+        XCTAssertEqual(toolsCenter.y, center.y, accuracy: 1)
         capture("navToolsAvatar")
         settings.tap()
         _ = find(app, "settings-profile")
