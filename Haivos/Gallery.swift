@@ -191,7 +191,7 @@
             api.sample = { path in
                 if path.contains("/demo/bootstrap?") {
                     let rows: [Fields] = [
-                        ["message_id": "q", "display_type": "user", "data": ["content": question]],
+                        ["message_id": "q", "display_type": "user", "data": ["content": page == "flowStable" ? "Hello" : question]],
                         ["message_id": "a", "display_type": "assistant", "data": ["content": answer]],
                     ]
                     return JSON(["messages": rows, "run": ["active": false]] as Fields)
@@ -199,6 +199,7 @@
                 return try sample(path)
             }
             api.sampleDelay = ["flowStart", "flowTap"].contains(page) ? 15000 : (["flowStream", "flowMotion"].contains(page) ? 70 : 0)
+            if page == "flowStable" { api.sampleDelay = 150 }
             api.sampleRun = { _ in
                 let tokens = Array(answer)
                 let events = (0...tokens.count).map { index -> JSON in

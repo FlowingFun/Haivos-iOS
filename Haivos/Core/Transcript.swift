@@ -479,6 +479,7 @@ struct Timeline {
     private(set) var blocks = [TranscriptBlock]()
     private(set) var revision = 0
     private var latestStart = 0
+    var lastPrompt: Int? { blocks.lastIndex { rows[$0.range.lowerBound].mine } }
 
     mutating func clear() {
         rows = []
@@ -909,14 +910,6 @@ struct TranscriptViewport: Equatable, Sendable {
     let extent: Int
     let height: CGFloat
 
-    // Only interpolate small increases while following a stream. A size change
-    // from a keyboard or rotation already has its own system transaction.
-    func incrementalGrowth(from previous: Self?) -> Bool {
-        guard let previous, height == previous.height else { return false }
-        let delta = extent - previous.extent
-        return delta > 0 && CGFloat(delta) <= min(120, height / 3)
-    }
-
     // ScrollViewProxy aligns the same fraction of the row and the viewport.
     static func anchor(top: CGFloat, row: CGFloat, height: CGFloat) -> CGFloat {
         let span = height - row
@@ -1040,10 +1033,25 @@ struct ComputerRooms {
 
 // Only reserve space under the submitted turn. The space contracts as text,
 // attachments and late formula measurements take up the available height.
-enum TurnLayout {
-    static func reserve(viewport: CGFloat, content: CGFloat, top: CGFloat) -> CGFloat {
-        guard viewport > 0, top >= 0, content > top else { return 0 }
-        return max(0, floor(viewport - (content - top) - 12))
+// Keep an outgoing turn together across the local -> queue -> history handoff.
+// Older servers may omit input IDs. Never reuse the preceding prompt just
+// because the same question was sent twice.
+struct SentTurn {
+    let input: String
+    let previous: String?
+    let text: String
+
+    func historyStart(in timeline: Timeline) -> Int? {
+        guard let index = timeline.lastPrompt else { return nil }
+        let row = timeline.rows[timeline.blocks[index].range.lowerBound]
+        guard row.id != previous else { return nil }
+        if !row.inputID.isEmpty { return row.inputID == input ? index : nil }
+        return row.id == input || (!text.isEmpty && text == row.text) ? index : nil
+    }
+
+    static func minimumHeight(viewport: CGFloat) -> CGFloat {
+        // The transcript adds 8 points above the turn and 4 below it.
+        max(0, viewport - 12)
     }
 }
 

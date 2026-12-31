@@ -1,16 +1,5 @@
 import SwiftUI
 
-struct TurnAnchor: PreferenceKey {
-    struct Entry {
-        let id: String
-        let rect: Anchor<CGRect>
-    }
-    static var defaultValue: Entry? { nil }
-    static func reduce(value: inout Entry?, nextValue: () -> Entry?) {
-        if let next = nextValue() { value = next }
-    }
-}
-
 struct ProgressCaption: View {
     let text: String
     @State private var start = Date()
@@ -55,59 +44,5 @@ struct ProcessWait: View {
             do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
             ready = after
         }
-    }
-}
-
-// Only live content enters here. Historical rows and the final rich-text
-// replacement must not replay the first-token animation.
-struct StreamEntrance: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.colorSchemeContrast) private var contrast
-    @State private var appeared = false
-
-    func body(content: Content) -> some View {
-        content.opacity(appeared || reduced || contrast == .increased ? 1 : 0)
-            .onAppear {
-                guard !appeared else { return }
-                withAnimation(reduced ? nil : .timingCurve(0.4, 0, 0.2, 1, duration: 0.4)) { appeared = true }
-            }
-    }
-}
-
-// Capture the actual pre-dismissal keyboard position without publishing frame
-// changes. A receipt, scroll reuse or history reload must never replay the lift.
-final class MessageDeparture {
-    var composerY: CGFloat = 0
-    private var pending: (id: String, origin: CGFloat, time: TimeInterval)?
-
-    func begin(_ id: String, origin: CGFloat) {
-        pending = (id, origin, ProcessInfo.processInfo.systemUptime)
-    }
-
-    func take(_ id: String) -> CGFloat? {
-        guard let pending, pending.id == id else { return nil }
-        self.pending = nil
-        return ProcessInfo.processInfo.systemUptime - pending.time < 0.45 ? pending.origin : nil
-    }
-}
-
-struct OutgoingMotion: ViewModifier {
-    let id: String
-    let departure: MessageDeparture
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var lift: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        content
-            .offset(y: lift)
-            .opacity(lift > 0 ? 0.35 : 1)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
-                guard !reduced, let origin = departure.take(id), origin > frame.maxY else { return }
-                lift = origin - frame.maxY
-                Task { @MainActor in
-                    await Task.yield()
-                    withAnimation(.timingCurve(0.18, 0.82, 0.25, 1, duration: 0.36)) { lift = 0 }
-                }
-            }
     }
 }

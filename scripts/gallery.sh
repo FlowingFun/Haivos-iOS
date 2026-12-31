@@ -16,7 +16,9 @@ xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimu
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
-if [[ "${1:-}" = --gestures ]]; then
+if [[ "${1:-}" = --turns ]]; then
+    pages=(home homeKeyboard flowStart flowStream flowDone flowMotion agentOpen activityOpen haviThread historyAdded)
+elif [[ "${1:-}" = --gestures ]]; then
     pages=(sidebarProbe stackProbe)
 elif [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesDark preferencesLarge preferencesSearch preferencesColors preferencesColorsDark profile reading memories memoriesDark haviMemories)
@@ -191,7 +193,14 @@ done
 if [[ "${1:-}" = --sidebar ]]; then
     swift scripts/CheckHome.swift build/screens/{home,homeKeyboard,homeLoadingDark,dark,composeDark,sidebar,sidebarDark,sidebarAccent,sidebarAccentDark,login,loginDark,profile,sendAccent,haviChat,computer}.png
 fi
-if [[ "${1:-}" = --gestures ]]; then
+if [[ "${1:-}" = --turns ]]; then
+    scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testStableTurn \
+        -only-testing:NavigationTests/NavigationTests/testHomeInputClearance \
+        -only-testing:NavigationTests/NavigationTests/testInlineSend \
+        -only-testing:NavigationTests/NavigationTests/testExecutionSummary \
+        -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
+        -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening
+elif [[ "${1:-}" = --gestures ]]; then
     scripts/navigation-tests.sh "$device" -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove \
         -only-testing:NavigationTests/NavigationTests/testUnpinSelectedTab \
         -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \

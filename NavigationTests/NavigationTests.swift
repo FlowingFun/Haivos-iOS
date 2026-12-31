@@ -73,6 +73,31 @@ final class NavigationTests: XCTestCase {
         capture("navGeneral")
     }
 
+    func testStableTurn() {
+        let app = launch("flowStable")
+        let input = find(app, "composer-input")
+        input.tap()
+        input.typeText("Hello")
+        find(app, "发送").tap()
+        _ = find(app, "停止执行")
+        // The copy control has a constant size and sits directly below the
+        // prompt. Its Y position must survive the change to stored messages.
+        let prompt = find(app, "copy-prompt")
+        let start = prompt.frame.minY
+        capture("navTurnLive")
+        _ = find(app, "copy-answer")
+        let done = find(app, "copy-prompt").frame.minY
+        capture("navTurnDone")
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.46, dy: 0.58))
+        middle.press(forDuration: 0.08, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -70)))
+        let scrolled = find(app, "copy-prompt").frame.minY
+        capture("navTurnScrolled")
+        print("Turn positions: \(start), \(done), \(scrolled)")
+        XCTAssertEqual(start, done, accuracy: 2)
+        XCTAssertEqual(done, scrolled, accuracy: 2)
+        XCTAssertEqual(app.buttons.matching(identifier: "copy-prompt").count, 1)
+    }
+
     func testInlineSend() {
         let app = launch("flowTap")
         let input = find(app, "composer-input")

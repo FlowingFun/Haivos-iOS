@@ -160,6 +160,7 @@ final class ChatModel {
     private(set) var starting = ""
     // The local echo is never persisted as history. The queue and server transcript
     // remain authoritative, including after a lost receipt or an interrupted POST.
+    private(set) var sentTurn: SentTurn?
     private(set) var submission: Line?
     private(set) var activeInput: Line?
     private var readyInput: JSON?
@@ -384,7 +385,9 @@ final class ChatModel {
         }) { activeInput = nil }
         if run.isEmpty {
             live = nil
-        } else if live?.run != run || live?.finished == true {
+        } else if live?.run != run {
+            // A terminal event can arrive before bootstrap marks this run idle.
+            // Keep the already rendered reply until its history replaces it.
             var incoming = LiveRun(conversation: room.id, run: run)
             let ms = value.run.started_at_ms.number
             if ms > 0 { incoming.started = Date(timeIntervalSince1970: Double(ms) / 1000) }
@@ -414,7 +417,7 @@ final class ChatModel {
             }
             if queue.messages.items.isEmpty { starting = "" }
         }
-        guard let cursor = received, !run.isEmpty else { return }
+        guard let cursor = received, !cursor.finished, !run.isEmpty else { return }
         if let device = room.channel.device {
             let batch = try await api.relay(
                 device, "events", ["conversation_id": room.id, "run_id": run, "after_sequence": cursor.sequence])
@@ -717,6 +720,9 @@ final class ChatModel {
         if room.channel == .cloud || room.channel.device != nil {
             let labels = documents.map(\.name) + (files.isEmpty ? [] : ["图片 × \(files.count)"])
             let preview = ([input] + labels).filter { !$0.isEmpty }.joined(separator: "\n")
+            let preceding = timeline.lastPrompt.map { timeline.blocks[$0].id }
+            sentTurn = run.isEmpty && activeInput == nil
+                ? SentTurn(input: key, previous: preceding, text: input) : nil
             submission = Line(id: key, text: preview, mine: true)
             loading = false
         }

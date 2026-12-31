@@ -12,7 +12,7 @@ struct StreamingText: View {
     let text: String
     @State private var reply = StreamingReply()
     var body: some View {
-        StreamParagraphs(reply: reply).modifier(StreamEntrance()).onChange(of: text, initial: true) { reply.update(text) }
+        StreamParagraphs(reply: reply).onChange(of: text, initial: true) { reply.update(text) }
     }
 }
 
@@ -188,7 +188,7 @@ struct MessageRow: View {
                             Label("未完成", systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(.secondary)
                         }
                         if streaming, let reply = line.stream {
-                            StreamParagraphs(reply: reply).modifier(StreamEntrance())
+                            StreamParagraphs(reply: reply)
                         } else {
                             RichText(line.text + output)
                         }
@@ -200,7 +200,7 @@ struct MessageRow: View {
                 References(summary: line.sources)
                 if !line.report.missing { ReportLink(item: line.report) }
                 ForEach(line.files, id: \.file.id) { item in FileLink(file: item.file) }
-                if !streaming && model.room.channel.agent && !line.commentary && !line.failed && !line.text.isEmpty {
+                if (line.mine || !streaming) && model.room.channel.agent && !line.commentary && !line.failed && !line.text.isEmpty {
                     messageActions
                         .opacity(actionsVisible || reduced ? 1 : 0)
                         .onAppear {
@@ -218,9 +218,6 @@ struct MessageRow: View {
                 }
             }
         }.padding(.vertical, line.tool.isEmpty ? 4 : 0).frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
-            .anchorPreference(key: TurnAnchor.self, value: .bounds) { bounds in
-                line.mine ? TurnAnchor.Entry(id: line.inputID.or(line.id), rect: bounds) : nil
-            }
             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: line.mine ? 24 : 16, style: .continuous))
             .contextMenu {
                 if !line.text.isEmpty {

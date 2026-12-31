@@ -20,10 +20,7 @@ private struct ReplyContent: View {
         let writing = reply.writing
         let preceding = reply.preceding
         if reply.plain {
-            Group {
-                if writing { IncomingText(value: source) }
-                else { Text(verbatim: source) }
-            }.modifier(type.textStyle()).textSelection(.enabled)
+            Text(verbatim: source).modifier(type.textStyle()).textSelection(.enabled)
                 .padding(.top, preceding.spacing(before: .body(source)) * type.spaceScale)
         } else {
             let blocks = ReplyBlock.split(source)
@@ -35,37 +32,6 @@ private struct ReplyContent: View {
                 }
             }.textSelection(.enabled)
         }
-    }
-}
-
-// Keep the existing line in place and lighten only the newly appended suffix.
-// A replacement snapshot, selection, or completed block always uses full contrast.
-private struct IncomingText: View {
-    let value: String
-    @State private var suffix = ""
-    @State private var opacity = 1.0
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.conservePower) private var lowPower
-    private var animateSuffix: Bool { !reduced && !lowPower && contrast == .standard }
-
-    var body: some View {
-        let length = animateSuffix && !suffix.isEmpty && value.hasSuffix(suffix) ? suffix.count : 0
-        (Text(verbatim: String(value.dropLast(length))) +
-            Text(verbatim: String(value.suffix(length))).foregroundColor(.primary.opacity(opacity)))
-            .onChange(of: value) { old, new in
-                guard animateSuffix, new.utf8.count <= 8192, new.hasPrefix(old) else {
-                    suffix = ""
-                    return
-                }
-                suffix = String(new.dropFirst(old.count).suffix(40))
-                opacity = 0.48
-            }
-            .task(id: value) {
-                guard !suffix.isEmpty else { return }
-                do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
-                withAnimation(.easeOut(duration: 0.14)) { opacity = 1 }
-            }
     }
 }
 

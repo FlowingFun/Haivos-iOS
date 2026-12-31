@@ -63,7 +63,7 @@ struct MainTabs: View {
     private var home: some View {
         Chat(continuing: compose, tabRoot: true, home: HomeChat(
             active: inlineActive, focus: $typing, welcome: { AnyView(homeContent) },
-            begin: { inlineActive = true }, sidebar: { reveal(true) }
+            begin: { inlineActive = true }, sidebar: { reveal(true) }, preferences: { visit(.preferences) }
         ), newChat: returnToComposer)
             .id(ObjectIdentifier(compose))
             .navigationDestination(item: $place) { destination($0) }
@@ -92,7 +92,7 @@ struct MainTabs: View {
                     if ["sidebar", "sidebarDark", "sidebarLarge", "sidebarAccent", "sidebarAccentDark", "sidebarPin", "sidebarFull", "sidebarFullDark", "sidebarUnpin", "sidebarReplace"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         sidebar.open = true
                     } else if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("flow") {
-                        if ["flowMotion", "flowTap"].contains(page) { Gallery.settled = true; return }
+                        if ["flowMotion", "flowTap", "flowStable"].contains(page) { Gallery.settled = true; return }
                         do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
                         compose.draft.text = Gallery.question
                         inlineActive = true
@@ -151,7 +151,6 @@ struct MainTabs: View {
 
     private var homeContent: some View {
         VStack(spacing: 0) {
-            topBar
             GeometryReader { proxy in
                 ScrollView {
                     VStack(spacing: 14) {
@@ -191,17 +190,6 @@ struct MainTabs: View {
                 }
             }
         }.foregroundStyle(.primary)
-    }
-
-    private var topBar: some View {
-        HStack {
-            Button { reveal(true) } label: { MenuGlyph() }
-                .accessibilityLabel("打开侧栏")
-            Spacer()
-            Button { visit(.preferences) } label: {
-                AccountAvatar(size: 26).frame(width: 44, height: 44).contentShape(Circle())
-            }.accessibilityLabel("设置")
-        }.buttonStyle(FloatingGlass()).padding(.horizontal, 16).padding(.vertical, 6)
     }
 
     private func sidebarPanel(_ tabs: [WorkspaceTab]) -> some View {
