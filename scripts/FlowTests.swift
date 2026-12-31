@@ -728,6 +728,13 @@ import Foundation
         stream.update("普通消息")
         precondition(stream.context.ids.isEmpty && stream.context.sources.isEmpty && stream.prepared.isEmpty)
         var links = AnswerSources()
+        precondition(links.extract("来源： https://example.com/abc 、 https://news.test/2").isEmpty)
+        precondition(links.extract("看 https://github.com/org/repo?version=1 后继续。") ==
+                     "看 [GitHub / org / repo](https://github.com/org/repo?version=1) 后继续。")
+        precondition(links.extract("结论。 [文档](https://support.apple.com/zh-cn/123)") ==
+                     "结论。 [Apple 支持](https://support.apple.com/zh-cn/123)")
+        let longText = String(repeating: "文", count: 50_001)
+        precondition(ReplyBlock.project(longText + "\n" + card, context: &context) == [.body(longText + "\n三天气温")])
         precondition(links.extract("详情见\(a)。 \(b) \(b)") == "详情见\(a)。")
         precondition(links.extract("正文 \(a) \(b)") == "正文 \(a) \(b)")
         precondition(links.extract("正文 \(a) \(b) \(a)") == "正文")

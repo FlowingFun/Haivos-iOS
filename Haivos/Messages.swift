@@ -321,7 +321,7 @@ struct MessageRow: View {
     private var messageActions: some View {
         HStack(spacing: 0) {
             if line.mine { messageTime }
-            CopyControl(value: readable, label: "复制", inline: true)
+            CopyControl(value: line.text + output, label: "复制", inline: true, assistant: !line.mine)
                 .accessibilityIdentifier(line.mine ? "copy-prompt" : "copy-answer")
             if !line.mine && canFork && !line.id.isEmpty && model.room.channel == .cloud &&
                 !model.room.id.isEmpty && model.run.isEmpty {
@@ -622,12 +622,13 @@ struct CopyControl: View {
     let value: String
     var label = "复制回复"
     var inline = false
+    var assistant = false
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var copies = 0
     @State private var copied = false
     var body: some View {
         Button {
-            UIPasteboard.general.string = value
+            UIPasteboard.general.string = assistant ? AnswerContext.readable(value) : value
             copied = true
             copies += 1
             UIAccessibility.post(notification: .announcement, argument: "已复制")

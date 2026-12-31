@@ -18,6 +18,9 @@ pages=(launch login register loginKeyboard registerKeyboard home avatar picker h
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
 if [[ "${1:-}" = --answers ]]; then
     pages=(answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc answerFlow answerProgram richReply)
+    if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
+        pages=(answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc sidebarProbe sidebarMotion)
+    fi
 elif [[ "${1:-}" = --profile ]]; then
     pages=(preferences profile usage usageLarge usageEmpty profileDark usageDark)
 elif [[ "${1:-}" = --havi ]]; then
@@ -231,7 +234,10 @@ run_checks() {
 }
 
 if [[ "${1:-}" = --answers ]]; then
-    run_checks -only-testing:NavigationTests/NavigationTests/testAnswerSelect \
+    run_checks -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
+        -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
+        -only-testing:NavigationTests/NavigationTests/testOpenThreadFromTools \
+        -only-testing:NavigationTests/NavigationTests/testAnswerSelect \
         -only-testing:NavigationTests/NavigationTests/testAnswerSources \
         -only-testing:NavigationTests/NavigationTests/testAnswerProgram \
         -only-testing:NavigationTests/NavigationTests/testStableTurn

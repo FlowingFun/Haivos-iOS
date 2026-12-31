@@ -51,6 +51,18 @@ private struct AnswerPlot: View {
         return palette[data.tone == "categorical" ? i % 6 : index ?? 0]
     }
 
+    private func labels(_ proxy: ChartProxy, plot: CGRect) -> some View {
+        let width = max(1, plot.width / CGFloat(ticks.count))
+        return ForEach(ticks, id: \.self) { index in
+            if let position = proxy.position(forX: index) {
+                let mid = min(plot.width - width / 2, max(width / 2, position))
+                Text(verbatim: data.points[index].label)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .frame(width: width - 1).position(x: plot.minX + mid, y: plot.maxY + 15)
+            }
+        }
+    }
+
     @ChartContentBuilder private func mark(_ i: Int) -> some ChartContent {
         let point = data.points[i]
         if data.mode == "bar" {
@@ -82,16 +94,16 @@ private struct AnswerPlot: View {
             if selection != nil && data.mode == "line" {
                 RuleMark(x: .value("序号", i)).foregroundStyle(Color.secondary.opacity(0.4))
             }
-        }.chartXAxis {
-            AxisMarks(values: ticks) { value in
-                if let i = value.as(Int.self), data.points.indices.contains(i) {
-                    AxisValueLabel { Text(verbatim: data.points[i].label).lineLimit(2) }
-                }
-            }
+        }.chartXAxis(.hidden)
+        .chartOverlay { proxy in
+            GeometryReader { geometry in
+                if let anchor = proxy.plotFrame { labels(proxy, plot: geometry[anchor]) }
+            }.allowsHitTesting(false)
         }.chartYAxis { AxisMarks(position: .leading, values: .automatic(desiredCount: 4)) }
             .chartXScale(range: .plotDimension(startPadding: 18, endPadding: 18))
             .chartXSelection(value: $selection)
-            .frame(height: min(height, 260))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(height: min(height, 260)).padding(.bottom, 26)
     }
 }
 
@@ -187,7 +199,7 @@ private struct AnswerCalculator: View {
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: field.label + (field.unit.map { "（" + $0 + "）" } ?? "")).foregroundStyle(.secondary)
-                TextField(field.label, text: Binding(get: { edits[key] ?? String(field.value) }, set: { edits[key] = $0 }))
+                TextField(field.label, text: Binding(get: { edits[key] ?? field.value.formatted(.number.grouping(.never).precision(.fractionLength(0...12))) }, set: { edits[key] = $0 }))
                     .textFieldStyle(.roundedBorder).keyboardType(.numbersAndPunctuation)
                     .accessibilityIdentifier("answer-field-" + key)
                 if value(field) == nil { Text("请检查数值和取值范围").font(.caption).foregroundStyle(.secondary) }
@@ -235,7 +247,9 @@ private struct AnswerComparison: View {
     @State private var expanded = false
 
     var body: some View {
-        let rows = model.indices(query: query.trimmed, budget: limit ?? model.budget?.value, order: model.sort?[order])
+        let sorting = model.sort ?? []
+        let active = sorting.indices.contains(order) ? sorting[order] : sorting.first
+        let rows = model.indices(query: query.trimmed, budget: limit ?? model.budget?.value, order: active)
         if let budget = model.budget {
             AnswerRange(field: budget, value: limit ?? budget.value) { limit = $0 }
         }
@@ -246,10 +260,17 @@ private struct AnswerComparison: View {
             HStack {
                 Text("\(rows.count) / \(model.rows.count) 项").font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 4)
-                if let sort = model.sort {
-                    Picker("排序方式", selection: $order) {
-                        ForEach(sort.indices, id: \.self) { index in Text(sort[index].label).tag(index) }
-                    }.pickerStyle(.menu).labelsHidden()
+                if let active {
+                    Menu {
+                        Picker("排序方式", selection: $order) {
+                            ForEach(sorting.indices, id: \.self) { index in Text(sorting[index].label).tag(index) }
+                        }
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(verbatim: active.label).lineLimit(1)
+                            Image(systemName: "chevron.down").font(.caption)
+                        }.font(.footnote.weight(.medium)).frame(minHeight: 44)
+                    }.accessibilityLabel("排序方式").accessibilityValue(active.label)
                 }
                 AnswerReset {
                     query = ""

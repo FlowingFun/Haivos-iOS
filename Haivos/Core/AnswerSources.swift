@@ -9,6 +9,20 @@ struct AnswerLink: Equatable, Identifiable {
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
+    var siteLabel: String {
+        switch site {
+        case "github.com": "GitHub"
+        case "support.apple.com": "Apple 支持"
+        case "raw.githubusercontent.com": "GitHub 源码"
+        default: site
+        }
+    }
+    var bare: Bool {
+        title.isEmpty || title == id || title == id.components(separatedBy: "://").last || title.lowercased() == site
+    }
+    var shortened: String {
+        ([siteLabel] + url.pathComponents.filter { $0 != "/" }.suffix(2)).joined(separator: " / ")
+    }
     static func webURL(_ url: URL) -> Bool {
         ["http", "https"].contains(url.scheme?.lowercased() ?? "") &&
             url.host?.isEmpty == false && url.user == nil && url.password == nil
@@ -24,7 +38,12 @@ struct AnswerSources: Equatable {
     private(set) var links: [AnswerLink] = []
     private var seen = Set<String>()
     private(set) var notes = [Note]()
-    struct Note: Equatable { let label: String; let incomplete: Bool }
+    struct Note: Equatable {
+        let label: String
+        let incomplete: Bool
+        let hasLink: Bool
+    }
+    var count: Int { links.count + notes.filter { !$0.hasLink }.count }
 
     private mutating func insert(_ link: AnswerLink) {
         if seen.insert(link.id).inserted { links.append(link) }
@@ -46,9 +65,10 @@ struct AnswerSources: Equatable {
                     insert(link)
                 }
             }
-            let incomplete = !item.status.string.isEmpty && item.status.string != "success"
+            let incomplete = (!item.status.string.isEmpty && item.status.string != "success")
+                || (item.kind.string == "webpage" && (!item.read_complete.flag || item.error_code.string == "partial_read"))
             if !hasLink || incomplete {
-                notes.append(Note(label: item.scope.string.or(item.label.string.or("参考来源")), incomplete: incomplete))
+                notes.append(Note(label: item.scope.string.or(item.label.string.or("参考来源")), incomplete: incomplete, hasLink: hasLink))
             }
         }
     }
@@ -91,9 +111,13 @@ struct AnswerSources: Equatable {
             let isolated = (left.map { stops.contains($0) } ?? (i == 0))
                 && after.allSatisfy { $0.isWhitespace || stops.contains($0) }
             output += before
-            if wrapped || isolated {
-                let target = token.link.id.replacingOccurrences(of: "(", with: "%28").replacingOccurrences(of: ")", with: "%29")
-                output += "[\(token.link.site)](\(target))"
+            if wrapped || isolated || token.link.bare {
+                let target = token.link.id
+                let name = (wrapped || isolated ? token.link.siteLabel : token.link.shortened)
+                    .replacingOccurrences(of: "\\", with: "\\\\")
+                    .replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
+                let destination = target.contains("(") || target.contains(")") ? "<" + target + ">" : target
+                output += "[\(name)](\(destination))"
             } else {
                 output += text[token.range]
             }
@@ -163,6 +187,21 @@ struct AnswerSources: Equatable {
                 target = String(input[..<close])
                 title = target
                 input = input[close...].dropFirst()
+            } else if c == "h", input.hasPrefix("ttps://") || input.hasPrefix("ttp://"),
+                      start == text.startIndex || !text[text.index(before: start)].isASCII ||
+                          text[text.index(before: start)].isWhitespace || "(:;".contains(text[text.index(before: start)]) {
+                lower = start
+                var token = text[start...].prefix { !$0.isWhitespace && !"<>「」【】。，、！？；（）".contains($0) }
+                // Preserve prose punctuation while retaining balanced path parentheses.
+                var excess = token.reduce(0) { $0 + ($1 == ")" ? 1 : $1 == "(" ? -1 : 0) }
+                while let last = token.last {
+                    if last == ")", excess > 0 { excess -= 1 }
+                    else if !",;.!?".contains(last) { break }
+                    token = token.dropLast()
+                }
+                target = String(token)
+                title = target
+                input = text[token.endIndex...]
             } else { continue }
             guard let link = AnswerLink(target, title: title) else { continue }
             if let previous = tokens.last, previous.range.upperBound > lower { continue }

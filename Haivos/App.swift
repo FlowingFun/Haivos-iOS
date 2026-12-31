@@ -235,6 +235,15 @@ struct WorkspaceTabs<Root: View>: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background((reading ? Color.paper : Color.canvas).ignoresSafeArea())
+            #if DEBUG
+            // The final geometry alone cannot detect a transient hide during dismissal.
+            .onChange(of: hidesTabs || proxy.safeAreaInsets.bottom >= 80) { _, hidden in
+                let env = ProcessInfo.processInfo.environment
+                guard hidden, env["GALLERY"] == "haviThread", env["PIN_TRACE"] == "1" else { return }
+                try? "hidden".write(to: URL.documentsDirectory.appendingPathComponent("action-havi-tab-flash.txt"),
+                                    atomically: true, encoding: .utf8)
+            }
+            #endif
         }
         .sensoryFeedback(.selection, trigger: selected)
         .onChange(of: tabs) {

@@ -95,15 +95,14 @@ struct References: View {
     let sources: AnswerSources
 
     var body: some View {
-        let count = sources.links.count + sources.notes.filter { !$0.incomplete || sources.links.isEmpty }.count
-        DetailFold(title: "来源 · \(count) 项", icon: "globe", compact: true) {
+        DetailFold(title: "来源 · \(sources.count) 项", icon: "globe", compact: true) {
             ForEach(Array(sources.links.enumerated()), id: \.element.id) { index, link in
                 Link(destination: link.url) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("\(index + 1).").monospacedDigit().foregroundStyle(.secondary)
                         VStack(alignment: .leading, spacing: 3) {
-                            let bare = link.title.isEmpty || link.title == link.id || link.title == link.site
-                            Text(verbatim: bare ? link.site + link.url.path : link.title)
+                            let bare = link.bare
+                            Text(verbatim: bare ? link.shortened : link.title)
                                 .underline().lineLimit(2).multilineTextAlignment(.leading)
                             if !bare { Text(verbatim: link.site).font(.caption).foregroundStyle(.secondary) }
                         }

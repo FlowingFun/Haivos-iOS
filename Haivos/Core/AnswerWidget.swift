@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 // The v1 contract is shared with haivos/web/src/lib/{answerUi,visualModel,visualizationWidgets}.
 struct AnswerWidget: Equatable {
@@ -85,7 +86,8 @@ struct AnswerWidget: Equatable {
         var valid: Bool {
             guard label.valid(), unit?.valid() != false, (step ?? 1) > 0, allows(value) else { return false }
             if input == "range" || column != nil {
-                guard let min, let max, min < max, ((max - min) / (step ?? 1)).isFinite else { return false }
+                guard let min, let max, min < max, (max - min).isFinite,
+                      (max - min) / (step ?? 1) <= 1e12 else { return false }
             }
             return true
         }
@@ -173,14 +175,20 @@ struct AnswerWidget: Equatable {
         }
     }
 
+    static func envelope(_ source: String) -> JSON? {
+        guard source.utf16.count <= 36_864, let json = try? JSON(data: Data(source.utf8)),
+              json.summary.string.valid(2000) else { return nil }
+        return json
+    }
+
     static func parse(_ source: String, closed: Bool, writing: Bool, ids: inout Set<String>) -> Self {
         var summary = "交互内容不完整"
         func fallback() -> Self { Self(id: "", summary: summary, content: .unavailable) }
         if !closed && writing { return Self(id: "", summary: "正在生成交互内容", content: .pending) }
-        guard closed, source.utf16.count <= 36_864, let json = try? JSON(data: Data(source.utf8)),
-              json.summary.string.valid(2000) else { return fallback() }
+        guard closed, let json = envelope(source) else { return fallback() }
         summary = json.summary.string
-        guard json.hasKeys("v id summary widget"), json.v.number == 1, json.v.pretty == "1",
+        guard json.hasKeys("v id summary widget"), let version = json.v.raw as? NSNumber,
+              CFGetTypeID(version) != CFBooleanGetTypeID(), version.doubleValue == 1,
               ids.count < 12, json.id.identifier(64), !ids.contains(json.id), json.widget.raw is Fields,
               let data = try? JSONSerialization.data(withJSONObject: json.widget.raw) else { return fallback() }
         let decoder = JSONDecoder(), item = json.widget
@@ -189,19 +197,27 @@ struct AnswerWidget: Equatable {
             switch item.type.string {
             case "chart":
                 let value = try decoder.decode(ChartData.self, from: data)
-                guard item.hasKeys("type title points mode tone layout unit"), value.valid else { return fallback() }
+                guard item.hasKeys("type title points mode tone layout unit"),
+                      item.layout.missing || item.layout.hasKeys("count min max"), value.valid else { return fallback() }
                 content = .chart(value)
             case "architecture", "flow":
                 let value = try decoder.decode(Diagram.self, from: data)
-                guard item.hasKeys("type title nodes edges"), value.valid else { return fallback() }
+                guard item.hasKeys("type title nodes edges"),
+                      item.nodes.items.allSatisfy({ $0.hasKeys("id label kind detail outcome") }),
+                      item.edges.items.allSatisfy({ $0.hasKeys("from to label dashed") }), value.valid else { return fallback() }
                 content = .diagram(value)
             case "calculator":
                 let value = try decoder.decode(Calculator.self, from: data)
-                guard item.hasKeys("type fields results"), String(decoding: data, as: UTF8.self).utf16.count <= 32_768, value.valid else { return fallback() }
+                guard item.hasKeys("type fields results"), String(decoding: data, as: UTF8.self).utf16.count <= 32_768,
+                      item.fields.items.allSatisfy({ $0.hasKeys("id label input value min max step unit") }),
+                      item.results.items.allSatisfy({ $0.hasKeys("label unit digits formula") }), value.valid else { return fallback() }
                 content = .calculator(value)
             case "compare":
                 let value = try decoder.decode(Comparison.self, from: data)
                 guard item.hasKeys("type columns rows sort search select selected budget"),
+                      item.columns.items.allSatisfy({ $0.hasKeys("label unit") }),
+                      item.sort.items.allSatisfy({ $0.hasKeys("column direction label") }),
+                      item.budget.missing || item.budget.hasKeys("column label min max value step unit"),
                       String(decoding: data, as: UTF8.self).utf16.count <= 32_768, value.valid else { return fallback() }
                 content = .compare(value)
             case "interactive":

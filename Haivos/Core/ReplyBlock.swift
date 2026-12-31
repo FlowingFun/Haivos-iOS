@@ -24,6 +24,14 @@ private struct CodeFence {
         language == "answer-ui" && Self.topLevel(raw) && raw.trimmed == String(repeating: marker, count: length) + language
     }
 
+    func advance(_ lines: [String], index: inout Int, widget: Bool) {
+        while index < lines.count {
+            let line = lines[index]
+            if closes(line.trimmed) && (!widget || Self.topLevel(line)) { break }
+            index += 1
+        }
+    }
+
     func closes(_ line: String) -> Bool {
         line.first == marker && line.count >= length && line.allSatisfy { $0 == marker }
     }
@@ -75,16 +83,34 @@ struct ReplyListItem: Equatable {
 struct AnswerContext {
     var sources = AnswerSources()
     var ids = Set<String>()
-    var replacements: [(Range<Int>, String)] = []
 
     static func readable(_ text: String) -> String {
         guard text.contains("answer-ui") else { return text }
-        var context = Self()
-        _ = ReplyBlock.project(text, context: &context, recordSummaries: true)
-        guard !context.replacements.isEmpty else { return text }
-        var lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
-        for (range, summary) in context.replacements.reversed() { lines.replaceSubrange(range, with: [summary]) }
-        return lines.joined(separator: "\n")
+        let lines = text.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        var output = [String]()
+        var display = DisplayMath()
+        var i = 0
+        while i < lines.count {
+            let raw = lines[i]
+            let line = raw.trimmed
+            i += 1
+            guard !display.consumes(line), let fence = CodeFence(line) else {
+                output.append(raw)
+                continue
+            }
+            let start = i
+            let widget = fence.isAnswer(raw)
+            fence.advance(lines, index: &i, widget: widget)
+            if widget {
+                let body = lines[start..<i].joined(separator: "\n")
+                let summary = i < lines.count ? AnswerWidget.envelope(body)?.summary.string : nil
+                output.append(summary ?? "交互内容不完整")
+            } else {
+                output.append(contentsOf: lines[(start - 1)..<min(i + 1, lines.count)])
+            }
+            i += 1
+        }
+        return output.joined(separator: "\n")
     }
 }
 
@@ -126,9 +152,9 @@ enum ReplyBlock: Equatable {
     }
 
     static func project(_ input: String, context: inout AnswerContext, assistant: Bool = true,
-                        writing: Bool = false, recordSummaries: Bool = false) -> [Self] {
+                        writing: Bool = false) -> [Self] {
         guard input.utf8.count <= 150_000 else {
-            return [.body(assistant && input.contains("answer-ui") ? "消息过长，无法展示交互内容" : input)]
+            return [.body(assistant ? AnswerContext.readable(input) : input)]
         }
         let lines = input.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var output = [Self]()
@@ -177,7 +203,7 @@ enum ReplyBlock: Equatable {
             if output.count > 250 {
                 flush()
                 let rest = lines[i...].joined(separator: "\n")
-                output.append(.body(assistant && rest.contains("answer-ui") ? "消息过长，无法展示交互内容" : rest))
+                output.append(.body(assistant ? AnswerContext.readable(rest) : rest))
                 break
             }
             let raw = lines[i]
@@ -195,12 +221,11 @@ enum ReplyBlock: Equatable {
                 flush()
                 let start = i
                 let widget = assistant && fence.isAnswer(raw)
-                while i < lines.count && !(fence.closes(lines[i].trimmed) && (!widget || CodeFence.topLevel(lines[i]))) { i += 1 }
+                fence.advance(lines, index: &i, widget: widget)
                 let value = lines[start..<i].joined(separator: "\n")
                 if widget {
                     let card = AnswerWidget.parse(value, closed: i < lines.count, writing: writing, ids: &context.ids)
                     output.append(.answer(card))
-                    if recordSummaries { context.replacements.append(((start - 1)..<min(i + 1, lines.count), card.summary)) }
                 } else {
                     output.append(.code(fence.language, value))
                 }

@@ -91,8 +91,13 @@ struct SidebarTitleCheck: ViewModifier {
         clock.add(to: .main, forMode: .common)
         defer { clock.invalidate(); link = nil; phase = "" }
         try await Task.sleep(for: .milliseconds(350))
+        // A freshly booted simulator may not be delivering frames yet. A
+        // missing idle interval makes the very first transition unmeasurable.
         phase = "idle"
-        try await Task.sleep(for: .seconds(1))
+        for _ in 0..<100 {
+            try await Task.sleep(for: .milliseconds(100))
+            if rows.count > 60 { break }
+        }
         for i in 1...4 {
             for open in [true, false] {
                 phase = open ? "open-\(i)" : "close-\(i)"

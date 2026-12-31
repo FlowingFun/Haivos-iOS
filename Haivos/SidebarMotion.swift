@@ -1,18 +1,10 @@
 import SwiftUI
 
-// Only the accessibility gate and the overlay subscribe to the destination.
+// Only the overlay subscribes to the destination.
 // MainTabs owns this reference, but never reads open while building the tab
 // tree, the composer or the conversation list.
 @Observable final class SidebarPresentation {
     var open = false
-}
-
-struct SidebarAccess: ViewModifier {
-    let presentation: SidebarPresentation
-
-    func body(content: Content) -> some View {
-        content.allowsHitTesting(!presentation.open).accessibilityHidden(presentation.open)
-    }
 }
 
 private enum SidebarMotion {
@@ -24,7 +16,6 @@ private enum SidebarMotion {
 
     // Drive slide, fade and touch cancellation with a single response.
     static let settle = Animation.spring(response: 0.265 * scale, dampingFraction: 1, blendDuration: 0)
-
 }
 
 // Keep the axis lock and raw samples out of the SwiftUI dependency graph.
@@ -64,8 +55,7 @@ private struct SidebarSlide: ViewModifier {
 
     func body(content: Content) -> some View {
         let progress = input.position ?? (open ? 1 : 0)
-        content.compositingGroup()
-            .opacity(SidebarPhases(progress: progress).content)
+        content.opacity(SidebarPhases(progress: progress).content)
             .offset(x: reduced ? 0 : (progress - 1) * travel)
             .animation(reduced ? nil : SidebarMotion.settle, value: progress)
     }
@@ -133,6 +123,11 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                         .modifier(SidebarFooter(input: input, open: open, reduced: reduced))
                 }
                     .contentShape(Rectangle())
+                    // The backdrop intercepts touches everywhere outside the panel.
+                    // Scope modal accessibility to this container instead of changing
+                    // hit testing and accessibility on every mounted navigation stack.
+                    .accessibilityElement(children: .contain)
+                    .accessibilityAddTraits(.isModal)
                     .accessibilityHidden(!open)
                     .accessibilityAction(.escape) { reveal(false) }
                     .simultaneousGesture(sidebarGesture(opening: false, width: width))

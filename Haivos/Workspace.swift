@@ -46,7 +46,6 @@ struct MainTabs: View {
         let tabs = session.shortcuts.tabs
         WorkspaceTabs(selected: $selected, openSidebar: { reveal(true) },
                       moreAtRoot: $moreAtRoot, home: home, tabs: tabs)
-        .modifier(SidebarAccess(presentation: sidebar))
         .overlay {
             if (selected == WorkspaceTab.home.id && place == nil && target == nil)
                 || (selected == WorkspaceTab.more.id && moreAtRoot) {

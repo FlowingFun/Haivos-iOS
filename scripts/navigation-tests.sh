@@ -32,4 +32,8 @@ if [[ -n "$container" ]]; then
         if test -f "$log"; then cp "$log" build/screens/; echo "GESTURE $(basename "$log") $(cat "$log")"; rm -f "$log"; fi
     done
 fi
+if [[ -f build/screens/action-havi-tab-flash.txt ]]; then
+    echo "::error::The workspace tab strip was hidden while presenting or dismissing Havi activity"
+    exit 1
+fi
 exit "$status"
