@@ -38,6 +38,9 @@ elif [[ "${1:-}" = --turns ]]; then
     fi
 elif [[ "${1:-}" = --gestures ]]; then
     pages=(home sidebarProbe stackProbe haviThread)
+    if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
+        pages+=(typedHome inputRefold computerDismissed login search questions)
+    fi
 elif [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesLarge preferencesSearch preferencesGeneral preferencesAbout profile reading memories haviMemories
            tools computerOpen haviThread agentOpen preferencesDark preferencesColorsDark memoriesDark toolsDark stackProbe sidebarProbe)
@@ -284,6 +287,12 @@ elif [[ "${1:-}" = --turns ]]; then
                  -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove)
     fi
     run_checks "${checks[@]}"
+elif [[ "${1:-}" = --gestures && "${PREVIEW_FOCUSED:-}" = true ]]; then
+    run_checks -only-testing:NavigationTests/NavigationTests/testHaviStatusOpensActivity \
+        -only-testing:NavigationTests/NavigationTests/testHomeStackSwipes \
+        -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
+        -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening \
+        -only-testing:NavigationTests/NavigationTests/testRemoveImmediatelyAfterPin
 elif [[ "${1:-}" = --gestures ]]; then
     run_checks -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
         -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove \

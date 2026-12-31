@@ -686,21 +686,32 @@ struct HomeIndex {
     var nameByProject = [String: String]()
     // Decode and index both responses away from the animation's main actor.
     // A failed project refresh must not discard a valid conversation list.
-    @concurrent static func fetch(api: Service, pins: RoomPins, previousNames: [String: String]) async throws
-        -> (index: HomeIndex, warning: String) {
+    @concurrent func refresh(api: Service, pins: RoomPins) async throws -> (index: HomeIndex?, warning: String) {
         async let catalog = api.call("/haivos/projects")
-        let rooms = try await api.call("/haivos/conversations").rows()
+        let incoming = try await api.call("/haivos/conversations").rows()
         try Task.checkCancellation()
+        var names = [String: String]()
+        var warning = ""
         do {
-            let projects = try await catalog.rows()
-            try Task.checkCancellation()
-            return (HomeIndex(rooms: rooms, projects: projects, pins: pins), "")
+            for project in try await catalog.rows() { names[project.id] = project.name.string }
         } catch {
-            try Task.checkCancellation()
-            var result = HomeIndex(rooms: rooms, pins: pins)
-            result.nameByProject = previousNames
-            return (result, error.localizedDescription)
+            names = nameByProject
+            warning = error.localizedDescription
         }
+        try Task.checkCancellation()
+        // An active run polls every eight seconds. Avoid invalidating the
+        // home stack, search seed and hidden sidebar for an identical result.
+        // Compare complete rows in order, including project and run changes.
+        if names == nameByProject, rooms.count == incoming.count,
+           rooms.elementsEqual(incoming, by: { lhs, rhs in
+               guard let row = lhs.raw as? NSDictionary else { return false }
+               return row.isEqual(rhs.raw)
+           }) {
+            return (nil, warning)
+        }
+        var replacement = HomeIndex(rooms: incoming, pins: pins)
+        replacement.nameByProject = names
+        return (replacement, warning)
     }
 
     init(rooms: [JSON] = [], projects: [JSON] = [], pins: RoomPins = RoomPins()) {

@@ -637,6 +637,14 @@ import Foundation
         id = "unrelated"
         status = "completed"
         try await verify(.idle)
+        for (receipt, expected) in [("queued", HaviProgress.queued), ("running", .processing), ("completed", .finished)] {
+            api.sampleWrite = { _, _ in JSON(["id": "posted", "status": receipt]) }
+            let posted = ChatModel(room: Room(channel: .havi, id: "main"), initial: "验收")
+            posted.configure(api, account: nil)
+            posted.send()
+            while posted.sending { await Task.yield() }
+            precondition(posted.haviProgress == expected)
+        }
         print("Havi status, interruption, completion, attention and conversation isolation passed")
     }
 
@@ -1034,16 +1042,29 @@ import Foundation
             if path == "/haivos/projects" { throw Failure("项目暂不可用") }
             return JSON([["id": "1"], ["id": "14"]])
         }
-        let partial = try await HomeIndex.fetch(api: catalogAPI, pins: pins, previousNames: ["p": "移动端"])
-        precondition(partial.index.history.map(\.id) == ["14", "1"] && partial.warning == "项目暂不可用")
-        precondition(partial.index.nameByProject == ["p": "移动端"])
+        let initialHome = HomeIndex(projects: [JSON(["id": "p", "name": "移动端"])])
+        let partial = try await initialHome.refresh(api: catalogAPI, pins: pins)
+        guard let fallback = partial.index else { preconditionFailure("Missing changed conversation list") }
+        precondition(fallback.history.map(\.id) == ["14", "1"] && partial.warning == "项目暂不可用")
+        precondition(fallback.nameByProject == ["p": "移动端"])
+        let retry = try await fallback.refresh(api: catalogAPI, pins: pins)
+        precondition(retry.index == nil && retry.warning == "项目暂不可用")
         catalogAPI.sample = { path in
             if path == "/haivos/projects" { return JSON([["id": "p", "name": "新项目"]]) }
             return JSON([["id": "1", "project_id": "p", "run_active": true] as Fields])
         }
-        let refreshed = try await HomeIndex.fetch(api: catalogAPI, pins: pins, previousNames: partial.index.nameByProject)
-        precondition(refreshed.index.nameByProject == ["p": "新项目"] && refreshed.warning.isEmpty)
-        precondition(refreshed.index.running.first?.id == "1")
+        let refreshed = try await fallback.refresh(api: catalogAPI, pins: pins)
+        guard let updated = refreshed.index else { preconditionFailure("Missing changed project") }
+        precondition(updated.nameByProject == ["p": "新项目"] && refreshed.warning.isEmpty)
+        precondition(updated.running.first?.id == "1")
+        let same = try await updated.refresh(api: catalogAPI, pins: pins)
+        precondition(same.index == nil && same.warning.isEmpty)
+        catalogAPI.sample = { path in
+            if path == "/haivos/projects" { return JSON([["id": "p", "name": "新项目"]]) }
+            return JSON([["id": "1", "project_id": "p", "run_active": false] as Fields])
+        }
+        let finished = try await updated.refresh(api: catalogAPI, pins: pins)
+        precondition(finished.index?.running.isEmpty == true)
         var home = HomeIndex(rooms: rooms, pins: pins)
         let pinned = home.history
         precondition(pinned.count == rooms.count && pinned.prefix(3).map(\.id) == ["18", "14", "1"])

@@ -102,6 +102,17 @@ struct MainTabs: View {
                         compose.draft.text = "帮我检查这份周报"
                         typing = true
                         Gallery.settled = true
+                    } else if ProcessInfo.processInfo.environment["GALLERY"] == "inputRefold" {
+                        do {
+                            try await Task.sleep(for: .milliseconds(750))
+                            typing = true
+                            compose.draft.text = "帮我检查这份周报\n核对数字\n补上结论"
+                            try await Task.sleep(for: .seconds(2))
+                            compose.draft.text = "帮我检查这份周报"
+                            try await Task.sleep(for: .milliseconds(500))
+                            typing = false
+                            Gallery.settled = true
+                        } catch { return }
                     } else if ["composeDark", "typedHome"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         compose.draft.text = "帮我检查这份周报"
                         Gallery.settled = true
@@ -344,14 +355,19 @@ struct MainTabs: View {
     func load() async {
         guard !fetching else { return }
         fetching = true
-        defer { loading = false; fetching = false }
+        defer {
+            if loading { loading = false }
+            fetching = false
+        }
         do {
             let pins = session.pins
-            var result = try await HomeIndex.fetch(api: session.api, pins: pins, previousNames: index.nameByProject)
+            let result = try await index.refresh(api: session.api, pins: pins)
             try Task.checkCancellation()
-            if pins != session.pins { result.index.orderHistory(session.pins) }
-            index = result.index
-            error = result.warning
+            if var replacement = result.index {
+                if pins != session.pins { replacement.orderHistory(session.pins) }
+                index = replacement
+            }
+            if error != result.warning { error = result.warning }
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
 }

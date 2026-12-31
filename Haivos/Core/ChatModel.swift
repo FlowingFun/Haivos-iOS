@@ -844,12 +844,12 @@ final class ChatModel {
                     throw failure
                 }
             } else if room.channel == .havi {
+                let prior = haviProgress
                 postingHavi = true
                 showHavi(.sending)
-                var acceptedByHavi = false
                 defer {
                     postingHavi = false
-                    if haviProgress == .sending { showHavi(acceptedByHavi ? .processing : .idle) }
+                    if haviProgress == .sending { showHavi(prior.transient ? .idle : prior) }
                 }
                 if draft.pending.isEmpty {
                     var ids = [String]()
@@ -865,8 +865,13 @@ final class ChatModel {
                 if let ids = draft.haviFiles { body["attachment_ids"] = ids }
                 if !draft.effort.isEmpty { body["reasoning_effort"] = draft.effort }
                 if let model = draft.taskModel { body["task_model"] = model }
-                try await postMessage("/havi/messages", body, id: key)
-                acceptedByHavi = true
+                let receipt = try await postMessage("/havi/messages", body, id: key)
+                // Havi returns the turn itself. A short request may already
+                // have completed before the first event subscription starts.
+                if haviProgress == .sending {
+                    showHavi(.resolve(status: receipt.status.string, hasOutput: !receipt.output.string.isEmpty,
+                                      needsInput: false, previousStatus: receipt.status.string))
+                }
             } else {
                 var body: Fields = ["content": input]
                 if !draft.reply.isEmpty {
@@ -874,7 +879,7 @@ final class ChatModel {
                 } else {
                     body["inputs"] = bookID.isEmpty ? [] : [["type": "file_version", "id": bookID]]
                 }
-                try await postMessage("/assistant/conversations/" + room.id.escaped + "/messages", body, id: key)
+                _ = try await postMessage("/assistant/conversations/" + room.id.escaped + "/messages", body, id: key)
             }
             // The append already returned the authoritative queue of this idle room.
             // Don't fetch bootstrap and the same queue again before the first token.
@@ -886,10 +891,10 @@ final class ChatModel {
         }
     }
 
-    private func postMessage(_ path: String, _ body: Fields, id: String) async throws {
+    private func postMessage(_ path: String, _ body: Fields, id: String) async throws -> JSON {
         try record(id)
         do {
-            try await api.call(path, body, key: room.channel == .workbook ? id : nil)
+            return try await api.call(path, body, key: room.channel == .workbook ? id : nil)
         } catch let failure as Failure where (400..<500).contains(failure.status)
             && ![408, 409, 429].contains(failure.status) && draft.pending == id {
             // Only a rejection of this POST can unlock this message.
