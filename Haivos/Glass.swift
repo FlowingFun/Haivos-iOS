@@ -39,10 +39,7 @@ struct GlassCanvas: View {
             if context == .welcome && !solid && contrast != .increased {
                 Color.canvas
                 Image("LaunchBackdrop").resizable().opacity(0.54)
-            } else if context == .havi && !solid && contrast != .increased {
-                EllipticalGradient(colors: [Color.adaptive(0xe6efff, 0x192234), Color.canvas],
-                                   center: UnitPoint(x: 0.5, y: 0.24), endRadiusFraction: 0.48)
-            } else if context == .workspace || context == .havi {
+            } else if context == .workspace {
                 Color.canvas
             } else {
                 Color.paper

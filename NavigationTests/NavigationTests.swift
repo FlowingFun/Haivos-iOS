@@ -52,6 +52,15 @@ final class NavigationTests: XCTestCase {
         _ = find(app, "havi-activity-list")
         _ = find(app, "havi-work-a")
         capture("navHaviActivity")
+        let active = find(app, "havi-group-处理中")
+        active.tap()
+        XCTAssertTrue(app.buttons["havi-work-a"].waitForNonExistence(timeout: 5))
+        _ = find(app, "havi-work-d")
+        capture("navHaviCollapsed")
+        active.tap()
+        _ = find(app, "havi-work-a")
+        find(app, "havi-activity-close").tap()
+        _ = find(app, "havi-activity")
     }
 
     func testHaviTopicOpensOutsideSheet() {

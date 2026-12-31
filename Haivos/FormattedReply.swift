@@ -14,6 +14,11 @@ private struct ReplyContent: View {
     let reply: FormattedReply
     var preferences = ReadingPreferences()
 
+    private func gap(_ previous: ReplyBlock.Boundary, _ next: ReplyBlock, type: ReplyTypography) -> CGFloat {
+        if type.havi, case .paragraph = previous, case .body = next { return 20 * type.spaceScale }
+        return previous.spacing(before: next) * type.spaceScale
+    }
+
     var body: some View {
         let type = preferences.typography
         let source = reply.source
@@ -28,7 +33,7 @@ private struct ReplyContent: View {
                 ForEach(blocks.indices, id: \.self) { index in
                     let previous = index == 0 ? preceding : blocks[index - 1].boundary
                     ReplyBlockView(block: blocks[index], writing: writing, type: type).equatable()
-                        .padding(.top, previous.spacing(before: blocks[index]) * type.spaceScale)
+                        .padding(.top, gap(previous, blocks[index], type: type))
                 }
             }.textSelection(.enabled)
         }

@@ -76,8 +76,8 @@
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
-                    case "haviThread", "haviThreadDark", "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
-                    case "haviActivity", "haviActivityLarge", "haviActivityDark": PushedPreview(page: page) { Inventory(mode: .activity, profile: true) }
+                    case "haviHelloDark", "haviThreadLarge", "haviThread", "haviThreadDark", "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
+                    case "haviActivity", "haviActivityLarge", "haviActivityDark": PushedPreview(page: page) { Inventory(mode: .activity) }
                     case "haviTopics": MainTabs(selected: 1)
                     case "haviChat": PushedPreview(page: page) { Chat(room: Room(channel: .havi, id: "day", title: "周末徒步计划")) }
                     case "office", "officeDark": PushedPreview(page: page) { OfficeHub() }
@@ -271,9 +271,16 @@
             case "/assistant/bootstrap": return JSON(Fields())
             case "/havi/work-tasks?limit=50":
                 return JSON([
-                    ["id": "a", "status": "running", "content": "整理本周访谈记录"],
-                    ["id": "b", "status": "needs_input", "content": "确认周末徒步的集合时间"],
-                    ["id": "c", "status": "completed", "content": "汇总三月的差旅费用"]
+                    ["id": "a", "status": "waiting", "content": "确认周末徒步的集合时间",
+                     "output": "路线已经整理好，等你确认出发时间后，我再发给同行的朋友。"],
+                    ["id": "b", "status": "running", "content": "下周发布提醒", "commitment_id": "reminder",
+                     "output": "周四 10:00 检查离线草稿的验收结果，周五上午提醒团队确认版本。"],
+                    ["id": "c", "status": "running", "content": "整理本周访谈记录",
+                     "output": "已提取四场访谈中的主要问题，正在核对原文并整理优先级。"],
+                    ["id": "d", "status": "completed", "content": "汇总三月的差旅费用", "artifact_id": "report",
+                     "output": "交通、住宿和餐饮费用已分组，汇总表里标注了还缺发票的两笔支出。"],
+                    ["id": "e", "status": "completed", "content": "核对移动端的版本说明",
+                     "output": "已核对本次上线的功能和修复记录，补齐需要用户重新登录的说明。"]
                 ])
             case "/havi/bootstrap":
                 return JSON(
@@ -282,12 +289,19 @@
                         "conversations": [["id": "day", "title": "周末徒步计划", "kind": "topic"]],
                     ] as Fields)
             case "/havi/messages?conversation_id=main&limit=50", "/havi/messages?conversation_id=day&limit=50":
+                if ProcessInfo.processInfo.environment["GALLERY"] == "haviHelloDark" {
+                    return JSON([["id": "hello", "content": "hello", "sequence": 1, "status": "completed",
+                                  "created_at": ISO8601DateFormatter().string(from: Date()), "output": "你好，有什么可以帮助你的？"] as Fields])
+                }
                 if ProcessInfo.processInfo.environment["GALLERY"]?.hasPrefix("haviThread") == true {
+                    let now = Date()
                     let messages: [Fields] = [
                         ["id": "h1", "content": "这周还有哪些事需要跟进？", "sequence": 1, "status": "completed",
-                         "created_at": "2026-12-30T09:40:00Z", "output": "还剩两件事。周四确认离线草稿的验收结果，周五把更新说明发给团队。"],
-                        ["id": "h2", "content": "先整理周四的验收清单。", "sequence": 2, "status": "running",
-                         "created_at": "2026-12-30T09:41:00Z"]
+                         "created_at": ISO8601DateFormatter().string(from: now.addingTimeInterval(-7200)),
+                         "output": "有两项更新需要在本周完成验收，时间都已经排好。\n\n- **离线草稿**：先在断网状态下编辑一条消息，退出会话后重新打开，检查草稿是否保留。恢复网络后，核对消息是否只发送一次。\n- **文件预览**：用实际文档检查浅色和深色模式，重点看长标题和多页文件。切换到大字号后，再确认操作按钮有没有被遮挡。"],
+                        ["id": "h2", "content": "", "sequence": 2, "status": "completed",
+                         "created_at": ISO8601DateFormatter().string(from: now),
+                         "output": "**周四的验收清单**已经整理好了。上午先检查草稿恢复和附件上传，下午再验证文件预览。\n\n我会在 **10:00** 提醒你确认第一轮结果。还有两份文档需要补充，拿到后我会更新清单。\n\n[查看项目说明](https://github.com/FlowingFun/Haivos-iOS)"]
                     ]
                     return JSON(messages)
                 }

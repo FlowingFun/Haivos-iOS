@@ -510,10 +510,15 @@ final class ChatModel {
         let reports = try? await updates
         try Task.checkCancellation()
         let current = turns.first { ["queued", "running", "waiting", "stopping"].contains($0.status.string) }
+        let previousRun = run
         run = current?.id ?? ""
         let lines = Self.haviLines(turns, updates: reports?.itemsFromPage ?? [])
         let liveID = run + "-result"
-        haviDelta = run.isEmpty ? "" : lines.first(where: { $0.id == liveID })?.text ?? ""
+        let snapshot = lines.first(where: { $0.id == liveID })?.text ?? ""
+        // Reconnecting may return an older prefix of the active stream.
+        if run.isEmpty || previousRun != run || !haviDelta.hasPrefix(snapshot) {
+            haviDelta = run.isEmpty ? "" : snapshot
+        }
         replaceHistory(run.isEmpty ? lines : lines.filter { $0.id != liveID }, cursor: Self.cursor(turns, limit: 50))
         requests = boot.attention.items.filter {
             $0.status.string == "pending" && $0.kind.string != "memory"
@@ -539,7 +544,8 @@ final class ChatModel {
         var entries = rows.map { ($0.sequence.number, 0, Self.turns([$0], book: false)) }
         for update in updates
         where !update.run_id.string.isEmpty && update.commitment_id.missing && update.attention_id.missing {
-            let line = Line(id: "update-" + update.id, text: update.content.string, report: update)
+            let line = Line(id: "update-" + update.id, text: update.content.string, report: update,
+                            created: update.created_at.string.serverDate)
             entries.append((update.anchor_sequence.number, 1 + update.event_cursor.number, [line]))
         }
         return entries.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.flatMap { $0.2 }
@@ -589,7 +595,8 @@ final class ChatModel {
                 lines.append(
                     Line(
                         id: id + "-result", text: answer, files: row.attachments.items,
-                        reply: row.reply_allowed.flag ? id : "", sources: row.source_summary))
+                        reply: row.reply_allowed.flag ? id : "", sources: row.source_summary,
+                        created: !book && lines.isEmpty ? row.created_at.string.serverDate : nil))
             }
             return lines
         }

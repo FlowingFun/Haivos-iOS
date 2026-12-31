@@ -1,5 +1,13 @@
 import SwiftUI
 
+struct HaviHeaderButton: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.body.weight(.medium)).foregroundStyle(Color.ink)
+            .frame(width: 42, height: 42).contentShape(Circle())
+            .floatingLens().opacity(configuration.isPressed ? 0.75 : 1)
+    }
+}
+
 struct HaviHub: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(Session.self) var session
@@ -23,29 +31,12 @@ struct HaviHub: View {
     @State private var main: ChatModel?
     @State private var showingTopics = false
     @State private var topicQuery = ""
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
             if let main {
-                Chat(continuing: main, tabRoot: true)
+                Chat(continuing: main, tabRoot: true, haviTopics: { showingTopics = true })
                     .environment(\.pauseHaviPortrait, showingTopics)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button { showingTopics = true } label: {
-                                Image(systemName: "bubble.left.and.bubble.right")
-                                    .overlay(alignment: .topTrailing) {
-                                        if main.haviAttentionCount > 0 {
-                                            Circle().fill(.red).frame(width: 8, height: 8).offset(x: 3, y: -3)
-                                                .transition(.opacity)
-                                        }
-                                    }
-                                    .animation(reduceMotion ? nil : .easeOut(duration: 0.16),
-                                               value: main.haviAttentionCount > 0)
-                            }.accessibilityLabel("话题").accessibilityIdentifier("havi-topics")
-                                .accessibilityValue("待处理及未读 \(main.haviAttentionCount) 条")
-                        }
-                    }
                     .appSheet(isPresented: $showingTopics, onDismiss: {
                         if let pendingTopic {
                             room = pendingTopic
@@ -328,10 +319,96 @@ enum InventoryMode: String, Hashable {
     case archived = "已归档"
 }
 
+private struct HaviActivityRow: View {
+    var item: HaviActivity
+    let query: String
+    @Environment(\.dynamicTypeSize) private var type
+
+    private var badge: (String, Color) {
+        if item.state == .attention { return ("💬", .gray) }
+        if item.scheduled { return ("🔔", .orange) }
+        if item.source == .workbook { return ("📊", .green) }
+        if !item.row.artifact_id.string.isEmpty { return ("📄", .blue) }
+        if item.state == .running { return ("⚡️", .orange) }
+        return ("🛠️", .gray)
+    }
+
+    private var summary: Text {
+        let date = item.row.shortDate
+        let status = statusName(item.row.status.string)
+        let fallback = [status, date].filter { !$0.isEmpty }.joined(separator: " · ")
+        if item.state == .attention {
+            let tail = item.detail.or(date)
+            let label = Text("需要关注").foregroundColor(Color.adaptive(0xc8540b, 0xff9d52))
+            return Text("\(label)\(tail.isEmpty ? "" : " · " + tail)")
+        }
+        return Text(verbatim: item.detail.or(fallback))
+    }
+
+    var body: some View {
+        HStack(spacing: 15) {
+            VStack(alignment: .leading, spacing: 8) {
+                SearchMatchText(text: item.title, query: query)
+                    .font(.body.weight(.medium)).foregroundStyle(Color.ink)
+                    .lineLimit(type.isAccessibilitySize ? nil : 1)
+                summary.font(.body).lineSpacing(4).foregroundStyle(.secondary)
+                    .lineLimit(type.isAccessibilitySize ? nil : 2)
+            }.frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
+            Text(verbatim: badge.0).font(.system(size: 23))
+                .frame(width: 43, height: 43)
+                .background(badge.1.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityHidden(true)
+        }.padding(.vertical, 22).frame(minHeight: 104).contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+    }
+}
+
+private struct HaviActivitySection: View {
+    let section: HaviActivity.Section
+    let items: [HaviActivity]
+    let query: String
+    @State private var expanded = true
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        if !items.isEmpty {
+            Button {
+                withAnimation(reduced ? nil : .snappy(duration: 0.22)) { expanded.toggle() }
+            } label: {
+                HStack(spacing: 9) {
+                    Text(section.rawValue).font(.body.weight(.medium))
+                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .medium))
+                        .rotationEffect(.degrees(expanded ? 0 : -90))
+                }.foregroundStyle(.secondary).frame(minHeight: 44)
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }.accessibilityAddTraits(.isHeader)
+                .accessibilityValue(expanded ? "已展开" : "已折叠")
+                .accessibilityIdentifier("havi-group-\(section.rawValue)")
+                .padding(.top, 15)
+            if expanded {
+                ForEach(items) { item in
+                    NavigationLink {
+                        switch item.source {
+                        case .request:
+                            Chat(room: Room(channel: .workbook, id: item.row.conversation_id.string,
+                                            title: item.row.conversation_title.string))
+                        case .work, .workbook:
+                            WorkDetail(row: item.row, book: item.source == .workbook)
+                        }
+                    } label: {
+                        HaviActivityRow(item: item, query: query)
+                    }.accessibilityIdentifier("havi-\(item.id)")
+                    if item.id != items.last?.id { Divider() }
+                }
+            }
+        }
+    }
+}
+
 struct Inventory: View {
     @Environment(Session.self) var session
     let mode: InventoryMode
-    var profile = false
+    @State private var searching = false
     @State private var entries = [JSON]()
     @State private var generation = 0
     @State private var workspace = JSON()
@@ -344,52 +421,108 @@ struct Inventory: View {
     @State private var next = ""
     @State private var restoring: String?
     var body: some View {
+        Group {
+            if mode == .activity { activity } else { inventoryList }
+        }
+        .appSheet(isPresented: $compose, onDismiss: { Task { await load() } }) {
+            HaviAssignment(recurring: mode == .commitments)
+        }
+        .refreshable { await load() }
+        .task { await load() }
+    }
+
+    private var activityHeader: some View {
+        ZStack(alignment: .top) {
+            HStack {
+                SheetClose().accessibilityIdentifier("havi-activity-close")
+                Spacer()
+                Menu {
+                    Button("新建任务", systemImage: "plus") { compose = true }
+                    Button(searching ? "结束搜索" : "搜索活动", systemImage: "magnifyingglass") {
+                        searching.toggle()
+                        if !searching { query = "" }
+                    }
+                    Picker("筛选", selection: $filter) {
+                        Text("全部").tag(0)
+                        Text("进行中").tag(1)
+                        Text("待处理").tag(2)
+                        Text("已完成").tag(3)
+                    }
+                    Toggle("隐藏定时任务", isOn: $hideScheduled)
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 42, height: 42)
+                        .accessibilityLabel("活动操作")
+                }
+            }.buttonStyle(HaviHeaderButton()).padding(.horizontal, 16)
+            VStack(spacing: 6) {
+                HaviPortrait(size: 64).padding(.top, -4)
+                Text("Havi").font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("havi-activity-list")
+            }
+        }
+    }
+
+    private var activity: some View {
+        let search = ListSearch(query)
+        let all = workspace.workbook_requests.items.map { HaviActivity($0, source: .request) }
+            + workspace.tasks.items.map { HaviActivity($0, source: .workbook) }
+            + entries.map { HaviActivity($0, source: .work) }
+        let rows = all.filter {
+            (!hideScheduled || !$0.scheduled) && (filter == 0 || $0.state.filter == filter)
+                && (search.matches($0.title) || search.matches($0.detail) || search.matches($0.row.content.string)
+                    || search.matches($0.row.instruction.string) || search.matches($0.row.question.string))
+        }
+        let groups = Dictionary(grouping: rows, by: \.section)
+        return VStack(spacing: 0) {
+            activityHeader
+            if searching { GlassSearchField(text: $query, prompt: "搜索活动", autofocus: true) }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if !error.isEmpty { Notice(error) }
+                    if filter != 0 || hideScheduled {
+                        Button("清除筛选", systemImage: "xmark.circle") {
+                            filter = 0
+                            hideScheduled = false
+                        }.font(.subheadline).padding(.top)
+                    }
+                    ForEach(HaviActivity.Section.allCases, id: \.self) { section in
+                        HaviActivitySection(section: section, items: groups[section] ?? [], query: search.term)
+                    }
+                    if rows.isEmpty && error.isEmpty {
+                        if loading {
+                            PageLoading()
+                        } else if !search.term.isEmpty {
+                            ContentUnavailableView.search(text: search.term)
+                        } else {
+                            Text(all.isEmpty ? "暂无活动" : "没有匹配的活动")
+                                .foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 48)
+                        }
+                    }
+                    if !next.isEmpty {
+                        Button("查看更多") { Task { await load(next) } }.glassButton().disabled(loading)
+                    }
+                }.buttonStyle(.plain).padding(.horizontal, 22).padding(.bottom, 24)
+            }.scrollDismissesKeyboard(.interactively)
+        }.background(Color.adaptive(0xefefef, 0x141414).ignoresSafeArea())
+            .toolbar(.hidden, for: .navigationBar).preference(key: HideWorkspaceTabs.self, value: true)
+    }
+
+    private var inventoryList: some View {
         let search = ListSearch(query)
         func matches(_ row: JSON) -> Bool {
-            if hideScheduled && (row.scheduled.flag || !row.commitment_id.missing) { return false }
-            if filter != 0 && ActivityState(rawStatus: row.status.string).filter != filter { return false }
-            return search.matches(row.title.string) || search.matches(row.content.string)
+            search.matches(row.title.string) || search.matches(row.content.string)
                 || search.matches(row.instruction.string) || search.matches(row.question.string)
                 || search.matches(row.conversation_title.string)
         }
         let visibleEntries = entries.filter(matches)
-        let requests = workspace.workbook_requests.items.filter(matches)
-        let tasks = workspace.tasks.items.filter(matches)
         let artifacts = workspace.artifacts.items.filter(matches)
         return GlassList(loading: loading && entries.isEmpty && workspace.missing, placeholder: true) {
             if !error.isEmpty { Notice(error) }
-            if profile {
-                VStack(spacing: 10) {
-                    HaviPortrait(size: 76)
-                    Text("Havi").font(.title2.weight(.semibold))
-                }.padding(.vertical, 12).frame(maxWidth: .infinity)
-                Text("活动").interfaceText(.section).accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("havi-activity-list")
-            }
             if mode == .books {
                 NavigationLink {
                     Chat(room: Room(channel: .workbook))
                 } label: {
                     FeatureRow(title: "新建工作簿会话", icon: "plus.circle", tint: .positive)
-                }
-            }
-            if mode == .activity {
-                ForEach(requests, id: \.message_id.string) { item in
-                    NavigationLink {
-                        Chat(
-                            room: Room(
-                                channel: .workbook, id: item.conversation_id.string,
-                                title: item.conversation_title.string))
-                    } label: {
-                        InventoryLabel(row: item, title: item.question.string.or(item.conversation_title.string), query: search.term)
-                    }
-                }
-                ForEach(tasks) { item in
-                    NavigationLink {
-                        WorkDetail(row: item, book: true)
-                    } label: {
-                        InventoryLabel(row: item, title: item.instruction.string, query: search.term)
-                    }
                 }
             }
             if mode == .results {
@@ -406,14 +539,7 @@ struct Inventory: View {
                     NavigationLink(item.title.string.or("工作簿")) {
                         Chat(room: Room(channel: .workbook, id: item.id, title: item.title.string))
                     }
-                case .activity:
-                    NavigationLink {
-                        WorkDetail(row: item)
-                    } label: {
-                        InventoryLabel(row: item, title: item.content.string, query: search.term,
-                                       timeline: profile, continues: item.id != visibleEntries.last?.id)
-                    }.accessibilityIdentifier("havi-work-\(item.id)")
-                        .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 0, trailing: 20))
+                case .activity: EmptyView()
                 case .results:
                     NavigationLink(item.title.string) {
                         ResultPage(id: item.id, version: item.latest_version.id, title: item.title.string, book: false)
@@ -442,50 +568,22 @@ struct Inventory: View {
                 }
             }
             if !next.isEmpty { Button("查看更多") { Task { await load(next) } }.glassButton().disabled(loading || restoring != nil) }
-            if !loading && error.isEmpty && mode == .activity && (filter != 0 || hideScheduled || !search.term.isEmpty)
-                && visibleEntries.isEmpty && tasks.isEmpty && requests.isEmpty {
-                Button("没有匹配的活动，清除筛选") {
-                    filter = 0
-                    hideScheduled = false
-                    query = ""
-                }.glassButton()
-            } else if !loading && error.isEmpty && visibleEntries.isEmpty
-                && (mode != .activity || (tasks.isEmpty && requests.isEmpty))
+            if !loading && error.isEmpty && visibleEntries.isEmpty
                 && (mode != .results || artifacts.isEmpty) {
                 if !query.trimmed.isEmpty {
                     ContentUnavailableView.search(text: query)
                 } else {
-                    StatePanel(title: "暂无" + mode.rawValue, detail: mode == .activity ? "新建任务后可在这里查看进度" : "", havi: true)
+                    StatePanel(title: "暂无" + mode.rawValue, detail: "", havi: true)
                 }
             }
-        }.navigationTitle(profile ? "" : mode.rawValue).searchable(text: $query)
-            .preference(key: HideWorkspaceTabs.self, value: profile)
+        }.navigationTitle(mode.rawValue).searchable(text: $query)
             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    if mode == .activity {
-                        Menu {
-                            Picker("筛选", selection: $filter) {
-                                Text("全部").tag(0)
-                                Text("进行中").tag(1)
-                                Text("待处理").tag(2)
-                                Text("已完成").tag(3)
-                            }
-                            Toggle("隐藏定时任务", isOn: $hideScheduled)
-                        } label: {
-                            Label("筛选活动", systemImage: filter == 0 && !hideScheduled
-                                ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
-                        }
-                    }
-                    if mode == .activity || mode == .commitments {
+                if mode == .commitments {
+                    ToolbarItem(placement: .topBarTrailing) {
                         Button("新建", systemImage: "plus") { compose = true }
                     }
                 }
             }
-            .appSheet(isPresented: $compose, onDismiss: { Task { await load() } }) {
-                HaviAssignment(recurring: mode == .commitments)
-            }
-            .refreshable { await load() }
-            .task { await load() }
     }
 
     private func restore(_ item: JSON) {
@@ -553,13 +651,10 @@ struct InventoryLabel: View {
     let row: JSON
     let title: String
     var query = ""
-    var timeline = false
-    var continues = false
     @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         let status = row.status.string
-        let tint = timeline ? (ActivityState(rawStatus: status) == .running ? Color.accentColor : Color.quiet)
-            : StatusPill(status: status).tint
+        let tint = StatusPill(status: status).tint
         let date = row.shortDate
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol).font(.system(size: 20)).foregroundStyle(tint)
@@ -567,32 +662,21 @@ struct InventoryLabel: View {
             VStack(alignment: .leading, spacing: 4) {
                 SearchMatchText(text: title.or("任务"), query: query)
                     .interfaceText(.row).foregroundStyle(Color.ink).lineLimit(type.isAccessibilitySize ? nil : 3)
-                if timeline {
-                    Text(verbatim: [statusName(status), date].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .interfaceText(.time).foregroundStyle(Color.quiet)
-                } else {
-                    let stacked = type.isAccessibilitySize
-                    let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-                        : AnyLayout(HStackLayout(spacing: 8))
-                    layout {
-                        Text(statusName(status)).foregroundStyle(tint)
-                        if !stacked { Spacer() }
-                        if !date.isEmpty { Text(date).foregroundStyle(Color.quiet) }
-                    }.interfaceText(.metadata)
-                }
+                let stacked = type.isAccessibilitySize
+                let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
+                    Text(statusName(status)).foregroundStyle(tint)
+                    if !stacked { Spacer() }
+                    if !date.isEmpty { Text(date).foregroundStyle(Color.quiet) }
+                }.interfaceText(.metadata)
             }
-        }.padding(.vertical, timeline ? 12 : 4)
-            .background(alignment: .leading) {
-                if timeline && continues {
-                    Rectangle().fill(Color.line).frame(width: 1)
-                        .padding(.leading, 11.5).padding(.top, 38)
-                }
-            }.accessibilityElement(children: .combine)
+        }.padding(.vertical, 4).accessibilityElement(children: .combine)
     }
 
     private var symbol: String {
         switch ActivityState(rawStatus: row.status.string) {
-        case .completed: timeline ? "checkmark.circle" : "checkmark.circle.fill"
+        case .completed: "checkmark.circle.fill"
         case .stopped: "xmark.circle"
         case .attention: "exclamationmark.circle"
         case .running: "circle.dotted"

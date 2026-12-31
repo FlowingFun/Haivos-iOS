@@ -405,13 +405,18 @@ struct ReadingSettings: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var haviTypography = false
+}
+
 struct ReadingPreferences: DynamicProperty {
+    @Environment(\.haviTypography) private var havi
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     @AppStorage("textSize") private var size = 16.0
     @AppStorage("spacing") private var spacing = 5.0
 
     var typography: ReplyTypography {
-        ReplyTypography(bodySize: size, scale: scale, spacing: spacing)
+        ReplyTypography(bodySize: havi && size == 16 ? 17 : size, scale: scale, spacing: spacing, havi: havi)
     }
 }
 

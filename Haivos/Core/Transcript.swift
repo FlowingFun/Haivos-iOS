@@ -456,6 +456,47 @@ enum ActivityState {
     }
 }
 
+struct HaviActivity: Identifiable {
+    enum Source: String { case work, workbook, request }
+    enum Section: String, CaseIterable {
+        case active = "处理中", completed = "已完成", stopped = "已停止", other = "其他"
+    }
+    let row: JSON
+    let source: Source
+    let state: ActivityState
+    let title: String
+    let detail: String
+    var id: String { source.rawValue + "-" + (source == .request ? row.message_id.string : row.id) }
+    var scheduled: Bool { row.scheduled.flag || !row.commitment_id.string.isEmpty }
+    var section: Section {
+        switch state {
+        case .attention, .running: .active
+        case .completed: .completed
+        case .stopped: .stopped
+        case .other: .other
+        }
+    }
+
+    init(_ row: JSON, source: Source) {
+        self.row = row
+        self.source = source
+        state = source == .request ? .attention : ActivityState(rawStatus: row.status.string)
+        let input = row.content.string.or(row.instruction.string).or(row.question.string).trimmed
+        let name = row.title.string.or(row.conversation_title.string).trimmed
+        // A work task can have only an instruction. Split at its first sentence,
+        // without repeating that title as the summary or inventing a result.
+        let first = input.prefix(32).prefix { !$0.isNewline && !"。！？!?".contains($0) }
+        title = name.or(String(first).trimmed).or("任务")
+        let rest = name.isEmpty || name == input
+            ? String(input.dropFirst(name.isEmpty ? first.count : input.count)
+                .drop(while: { $0.isWhitespace || "。！？!?".contains($0) })) : input
+        let output = row.output.string.or(row.response.string)
+        let error = row.error.string.or(row.error_message.string)
+        let summary = (state == .stopped ? error.or(output) : output.or(error)).or(rest)
+        detail = summary.prefix(240).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+}
+
 func statusName(_ status: String) -> String {
     [
         "running": "执行中", "queued": "已排队", "planning": "规划中", "needs_input": "需要补充信息",

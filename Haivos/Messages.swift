@@ -76,7 +76,7 @@ private struct ToolStepStyle: DisclosureGroupStyle {
 }
 
 // Limit the measured bubble, leaving short messages at their intrinsic width.
-private struct UserBubbleLayout: Layout {
+private struct BubbleLayout: Layout {
     let fraction: CGFloat
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -87,6 +87,24 @@ private struct UserBubbleLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+struct HaviReplyBubble: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var enabled = true
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if enabled {
+            BubbleLayout(fraction: typeSize.isAccessibilitySize ? 1 : 0.85) {
+                content.tint(Color.ink)
+                    .padding(.horizontal, 14).padding(.vertical, 11)
+                    .background(Color.adaptive(0xf2f2f2, 0x242424),
+                                in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+            }
+        } else {
+            content
+        }
     }
 }
 
@@ -156,7 +174,7 @@ struct MessageRow: View {
             } else {
                 if !line.text.isEmpty {
                     if line.mine {
-                        UserBubbleLayout(fraction: typeSize.isAccessibilitySize ? 1 : 0.78) {
+                        BubbleLayout(fraction: typeSize.isAccessibilitySize ? 1 : 0.78) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(verbatim: line.text + output).reading().textSelection(.enabled)
                                     .lineLimit(longQuestion && !unfolded ? 8 : nil)
@@ -166,9 +184,9 @@ struct MessageRow: View {
                                     }.font(.subheadline.weight(.medium)).buttonStyle(.plain).foregroundStyle(.secondary)
                                 }
                             }.foregroundStyle(.primary)
-                                .padding(.horizontal, model.room.channel == .havi ? 16 : 18)
+                                .padding(.horizontal, model.room.channel == .havi ? 14 : 18)
                                 .padding(.vertical, 10)
-                                .frame(minHeight: 48)
+                                .frame(minHeight: model.room.channel == .havi ? 42 : 48)
                                 .background(
                                     accent == "默认"
                                         ? Color.adaptive(0xf3f3f3, 0x414141)
@@ -217,7 +235,9 @@ struct MessageRow: View {
                     }.glassButton().disabled(model.sending || !model.draft.pending.isEmpty)
                 }
             }
-        }.padding(.vertical, line.tool.isEmpty ? 4 : 0).frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
+        }
+        .modifier(HaviReplyBubble(enabled: !line.mine && model.room.channel == .havi))
+        .padding(.vertical, line.tool.isEmpty ? 4 : 0).frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: line.mine ? 24 : 16, style: .continuous))
             .contextMenu {
                 if !line.text.isEmpty {

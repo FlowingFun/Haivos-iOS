@@ -751,7 +751,30 @@ import Foundation
         precondition(haviHome.writable && haviHome.haviAttentionCount == 3 && haviHome.initialHaviBoot == nil)
         try await haviHome.havi()
         precondition(haviHome.haviAttentionCount == 0)
-        print("Computer selection, Havi bootstrap reuse, badges and activity filters passed")
+        let pending = HaviActivity(JSON(["status": "waiting", "content": "核对清单。等你确认"]), source: .work)
+        precondition(pending.section == .active && pending.state == .attention)
+        precondition(pending.title == "核对清单" && pending.detail == "等你确认")
+        let stopped = HaviActivity(JSON(["status": "interrupted", "error": "已中断"]), source: .work)
+        precondition(stopped.section == .stopped && stopped.detail == "已中断")
+        let workbook = HaviActivity(JSON(["message_id": "a", "question": "分组吗？"]), source: .request)
+        precondition(workbook.id == "request-a" && workbook.state == .attention)
+        let reminder = HaviActivity(JSON(["commitment_id": "c", "status": "completed"]), source: .work)
+        precondition(reminder.scheduled && reminder.section == .completed)
+        let note = ChatModel.haviLines([JSON(["id": "n", "created_at": "2026-12-30T09:40:00Z", "output": "提醒"])], updates: [])
+        precondition(note.count == 1 && note[0].created != nil)
+        homeAPI.sample = { path in
+            if path.hasPrefix("/havi/messages?") {
+                return JSON([["id": "h", "status": "running", "output": "原始"]])
+            }
+            return JSON(Fields())
+        }
+        let streamHome = ChatModel(room: Room(channel: .havi, id: "main"), initial: "")
+        streamHome.configure(homeAPI, account: nil)
+        try await streamHome.havi()
+        streamHome.haviDelta += "内容"
+        try await streamHome.havi()
+        precondition(streamHome.haviDelta == "原始内容")
+        print("Computer selection, Havi bootstrap, stream continuity, badges and activity groups passed")
         try await testRemoteCreation(origin)
         try await testComputerDraft(origin)
         try await testCloudTurn(origin)

@@ -6,6 +6,7 @@ struct ReplyTypography: Equatable {
     var bodySize: CGFloat
     var scale: CGFloat
     var spacing: CGFloat
+    var havi = false
     static let inlineRatio: CGFloat = 0.92
     var body: CGFloat { bodySize * scale }
     var secondary: CGFloat { max(14, bodySize - 1) * scale }
@@ -18,7 +19,8 @@ struct ReplyTypography: Equatable {
     }
 
     func lineHeight(level: Int, cell: Bool = false, natural: CGFloat) -> CGFloat {
-        let height = cell ? secondary * 1.4 : (level == 1 ? 32 : level == 2 ? 28 : 24) * body / 16
+        let standard = (level == 1 ? 32 : level == 2 ? 28 : 24) * body / 16
+        let height = cell ? secondary * 1.4 : (havi && level == 0 ? 1.26 * body : standard)
         // Five is the existing default. Keep it at 16/24 and do not
         // squeeze below the natural height for a large fallback font.
         let adjustment = level > 0 ? 0 : (spacing - 5) * scale
