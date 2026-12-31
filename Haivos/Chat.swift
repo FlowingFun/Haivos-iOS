@@ -284,8 +284,15 @@ struct Chat: View {
                     send()
                 }
                 .onChange(of: model.timeline.revision) {
-                    if ProcessInfo.processInfo.environment["GALLERY"] == "flowDone",
-                       model.run.isEmpty, model.timeline.rows.last?.id == "a" { Gallery.settled = true }
+                    guard model.run.isEmpty, model.timeline.rows.last?.id == "a" else { return }
+                    switch ProcessInfo.processInfo.environment["GALLERY"] {
+                    case "flowDone":
+                        Gallery.settled = true
+                    case "flowMotion":
+                        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                        try? Data().write(to: dir.appendingPathComponent("flow-done"))
+                    default: break
+                    }
                 }
                 .task(id: model.loading) {
                     guard !model.loading else { return }
@@ -1213,6 +1220,7 @@ struct Composer: View {
                 attachments
                 Spacer(minLength: 0)
                 actions
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: canSend)
             }
         }
     }
@@ -1261,8 +1269,8 @@ struct Composer: View {
             .padding(.top, compact ? 2 : 12).padding(.bottom, compact ? 2 : 4)
             .modifier(ComposerGlass(compact: compact, focused: typing.wrappedValue))
             .buttonStyle(GlassPress(radius: 22))
-            .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: compact)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: canSend)
+            // UIKit already moves the safe area with the keyboard. A second
+            // spring on the dock can leave it behind the returning tab strip.
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.files.count)
             .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: model.documents.count)
             .sensoryFeedback(.selection, trigger: model.submission?.id) { _, next in next != nil }

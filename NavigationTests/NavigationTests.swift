@@ -101,6 +101,14 @@ final class NavigationTests: XCTestCase {
         capture("navSettingsProfile")
     }
 
+    private func assertComposerClearance(_ app: XCUIApplication) {
+        let tab = find(app, "workspace-tab-0")
+        let input = find(app, "composer-input")
+        let gap = tab.frame.minY - input.frame.maxY
+        print("Composer clearance: \(gap)")
+        XCTAssertGreaterThanOrEqual(gap, 8)
+    }
+
     func testStableTurn() {
         let app = launch("flowStable")
         let input = find(app, "composer-input")
@@ -113,12 +121,14 @@ final class NavigationTests: XCTestCase {
         let prompt = find(app, "copy-prompt")
         let start = prompt.frame.minY
         capture("navTurnLive")
+        assertComposerClearance(app)
         // The fixture produces one event per character. Wait for actual
         // completion even when the simulator is running below real time.
         let reply = app.descendants(matching: .any).matching(identifier: "copy-answer").firstMatch
         XCTAssertTrue(reply.waitForExistence(timeout: 90))
         let done = find(app, "copy-prompt").frame.minY
         capture("navTurnDone")
+        assertComposerClearance(app)
         let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.46, dy: 0.58))
         middle.press(forDuration: 0.08, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -70)))
         let scrolled = find(app, "copy-prompt").frame.minY

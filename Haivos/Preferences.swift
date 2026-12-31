@@ -8,7 +8,7 @@ private struct PreferenceGroup<Rows: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             if !title.isEmpty {
                 Text(title).font(.body.weight(.semibold)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 18).accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 16).accessibilityAddTraits(.isHeader)
             }
             VStack(spacing: 0) {
                 rows()
@@ -34,7 +34,7 @@ struct Preferences: View {
             VStack(spacing: 9) {
                 AccountAvatar(size: 72)
                     .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "pencil").font(.system(size: 16, weight: .medium))
+                        Image(systemName: "pencil").font(.system(size: 15))
                             .frame(width: 32, height: 32).background(Color.mist, in: Circle())
                     }
                 Text(verbatim: session.displayName).font(.body.weight(.semibold))
@@ -147,7 +147,7 @@ struct Preferences: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 if query.trimmed.isEmpty { groups } else { results(query.trimmed) }
-            }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 24)
+            }.padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 24)
                 .frame(maxWidth: 620).frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain).foregroundStyle(Color.ink)
@@ -218,6 +218,7 @@ private struct SettingsControls: View {
     let query: String
     @Environment(Session.self) var session
     @AppStorage("appearance") var appearance = 0
+    @Environment(\.colorScheme) private var scheme
     private enum PasswordStep: Hashable { case current, new, confirmation }
     @FocusState private var passwordStep: PasswordStep?
     @State private var original = ""
@@ -270,7 +271,7 @@ private struct SettingsControls: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    SettingLabel("外观", icon: appearance == 2 ? "moon" : "sun.max", query: query)
+                    SettingLabel("外观", icon: scheme == .dark ? "moon" : "sun.max", query: query)
                     Text(appearance == 2 ? "深色" : appearance == 1 ? "浅色" : "跟随系统")
                         .foregroundStyle(.secondary)
                     Image(systemName: "chevron.up.chevron.down")
