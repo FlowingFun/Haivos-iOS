@@ -584,6 +584,62 @@ import Foundation
         print("Composer default labels and explicit overrides passed")
     }
 
+    @MainActor private static func testHaviProgress(_ origin: URL) async throws {
+        let model = ChatModel(room: Room(channel: .havi, id: "main"), initial: "")
+        var api = Service(origin)
+        var status = "completed"
+        var output = ""
+        var pending = ""
+        var id = "a"
+        api.sample = { path in
+            if path.hasPrefix("/havi/messages?") {
+                return JSON([["id": id, "status": status, "output": output, "content": "核对清单"]])
+            }
+            if path == "/havi/bootstrap" {
+                return JSON(["attention": [["status": "pending", "kind": "approval", "run_id": pending]]])
+            }
+            return JSON(Fields())
+        }
+        model.configure(api, account: nil)
+        func verify(_ expected: HaviProgress) async throws {
+            try await model.havi()
+            precondition(model.haviProgress == expected, "Expected \(expected), got \(model.haviProgress)")
+        }
+        try await verify(.idle) // Opening finished history must never flash completion.
+        status = "queued"
+        try await verify(.queued)
+        status = "running"
+        pending = "different-topic"
+        try await verify(.processing)
+        output = "先核对"
+        try await verify(.replying)
+        pending = id
+        try await verify(.waiting)
+        pending = ""
+        status = "waiting"
+        try await verify(.waiting)
+        status = "stopping"
+        try await verify(.stopping)
+        status = "interrupted"
+        try await verify(.stopped)
+        try await verify(.idle)
+        status = "running"
+        try await verify(.replying)
+        status = "completed"
+        try await verify(.finished)
+        try await verify(.idle)
+        status = "running"
+        try await verify(.replying)
+        status = "failed"
+        try await verify(.failed)
+        status = "running"
+        try await verify(.replying)
+        id = "unrelated"
+        status = "completed"
+        try await verify(.idle)
+        print("Havi status, interruption, completion, attention and conversation isolation passed")
+    }
+
     private static func testQuestions() {
         let questions: [Fields] = [["question": "范围"], ["question": "渠道", "multi_select": true]]
         let request = JSON(["data": ["questions": questions], "questions": questions] as Fields)
@@ -885,7 +941,8 @@ import Foundation
         try await streamHome.havi()
         streamHome.haviDelta += "内容"
         try await streamHome.havi()
-        precondition(streamHome.haviDelta == "原始内容")
+        precondition(streamHome.haviDelta == "原始内容" && streamHome.haviProgress == .replying)
+        try await testHaviProgress(origin)
         print("Computer selection, Havi bootstrap, stream continuity, badges and activity groups passed")
         try await testRemoteCreation(origin)
         try await testComputerDraft(origin)

@@ -92,6 +92,24 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(updated)
     }
 
+    func testHaviStatusOpensActivity() {
+        let app = launch("haviWorking")
+        let title = find(app, "havi-activity")
+        let active = NSPredicate(format: "value == %@", "处理中")
+        let showsStatus = XCTNSPredicateExpectation(predicate: active, object: title)
+        XCTAssertEqual(XCTWaiter.wait(for: [showsStatus], timeout: 20), .completed)
+        let composer = find(app, "composer-input").frame
+        let baseline = title.frame.midX
+        title.tap()
+        _ = find(app, "havi-activity-list")
+        find(app, "havi-activity-close").tap()
+        let restored = find(app, "havi-activity")
+        XCTAssertEqual(restored.value as? String, "处理中")
+        XCTAssertEqual(restored.frame.midX, baseline, accuracy: 1)
+        XCTAssertEqual(find(app, "composer-input").frame.midY, composer.midY, accuracy: 1)
+        capture("navHaviResumed")
+    }
+
     func testHaviProfileShowsActivity() {
         let app = launch("haviThread")
         let tab = find(app, "workspace-tab-1")

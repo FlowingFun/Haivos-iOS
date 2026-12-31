@@ -120,22 +120,11 @@ struct Chat: View {
                 Spacer()
                 conversationMenu.labelStyle(.iconOnly)
             }.buttonStyle(HaviHeaderButton()).padding(.horizontal, 16)
-            Button {
+            HaviStatus(model: model, title: title, portrait: !showHaviStage, listening: typing,
+                       covered: showingActivity) {
                 typing = false
                 showingActivity = true
-            } label: {
-                VStack(spacing: 0) {
-                    if !showHaviStage {
-                        HaviPortrait(size: 62, listening: typing || !model.run.isEmpty)
-                            .padding(.vertical, -5)
-                    }
-                    Text(verbatim: title).font(.body.weight(.semibold))
-                        .lineLimit(1).padding(.horizontal, 13).frame(minHeight: 34)
-                        .floatingLens()
-                }.frame(minHeight: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).padding(.horizontal, 74)
-                .accessibilityLabel(title + "，查看 Havi 活动")
-                .accessibilityIdentifier("havi-activity")
+            }
         }
         .background {
             Rectangle().fill(solid ? AnyShapeStyle(Color.paper) : AnyShapeStyle(.thickMaterial))
@@ -743,7 +732,7 @@ private struct LiveTranscript: View {
         }
         if !model.haviDelta.isEmpty {
             StreamingText(text: model.haviDelta).modifier(HaviReplyBubble())
-        } else if model.room.channel == .havi, model.executing, model.requests.isEmpty {
+        } else if model.room.channel == .havi, model.haviProgress == .processing {
             ThinkingDots().frame(minHeight: 20).modifier(HaviReplyBubble()).accessibilityLabel("Havi 正在回复")
         }
         if !showTools, let live = model.live, !live.runningIDs.isEmpty, live.requests.isEmpty {
@@ -1149,18 +1138,32 @@ struct Composer: View {
     }
 
     private var inputLine: some View {
-        HStack(spacing: 0) {
-            TextField("消息", text: model.submission == nil ? $model.draft.text : .constant(""), prompt: Text(prompt).foregroundColor(.quiet), axis: .vertical)
-                .interfaceText(.input)
+        let empty = model.submission != nil || model.draft.text.isEmpty
+        let centered = compact && model.room.channel == .havi && empty
+        return HStack(spacing: 0) {
+            // Keep one editor across keyboard transitions. In the resting row
+            // the hint uses the same centre as the two adjacent 44 pt buttons,
+            // independent of the vertical editor's scrolling text container.
+            TextField("消息", text: model.submission == nil ? $model.draft.text : .constant(""),
+                      prompt: compact ? Text("") : Text(prompt).foregroundColor(.quiet), axis: .vertical)
+                .textFieldStyle(.plain)
+                .font(.body).lineSpacing(compact ? 0 : 3)
                 .foregroundStyle(Color.ink)
                 .lineLimit(1...inputLines)
+                .accessibilityLabel(prompt)
                 .accessibilityIdentifier("composer-input")
                 .focused(typing)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(height: compact ? 44 : nil)
+                .frame(maxWidth: .infinity, minHeight: compact ? 44 : 32, maxHeight: compact ? 44 : nil)
                 .clipped()
-                .multilineTextAlignment(compact && model.room.channel == .havi && model.draft.text.isEmpty ? .center : .leading)
-                .padding(.horizontal, compact ? 3 : 12).frame(minHeight: compact ? 44 : 32)
+                .overlay(alignment: centered ? .center : .leading) {
+                    if compact && empty {
+                        Text(verbatim: prompt).interfaceText(.input).foregroundStyle(Color.quiet)
+                            .lineLimit(1).allowsHitTesting(false).accessibilityHidden(true)
+                            .transition(.identity)
+                    }
+                }
+                .padding(.horizontal, compact ? 3 : 12)
                 .contentShape(Rectangle()).onTapGesture { if !locked { typing.wrappedValue = true } }
                 .disabled(locked)
             if !compact && longDraft {
@@ -1454,7 +1457,7 @@ private struct DraftEditor: View {
     var body: some View {
         NavigationStack {
             TextEditor(text: $text).scrollContentBackground(.hidden)
-                .interfaceText(.input).focused($focused).padding(10)
+                .font(.body).lineSpacing(3).focused($focused).padding(10)
                 .glassPanel(20, focused: focused).padding(12)
                 .background { GlassCanvas(context: .reading) }
                 .navigationTitle("编辑消息").navigationBarTitleDisplayMode(.inline)

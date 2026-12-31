@@ -20,7 +20,8 @@ enum InterfaceText {
 
     var leading: CGFloat {
         switch self {
-        case .detail, .input, .question: 3
+        case .input: 0
+        case .detail, .question: 3
         case .row, .emphasizedRow, .section: 2
         case .metadata, .time: 1
         }

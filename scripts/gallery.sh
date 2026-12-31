@@ -16,7 +16,9 @@ xcrun simctl install "$device" build/DerivedData/Build/Products/Debug-iphonesimu
 container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
-if [[ "${1:-}" = --answers ]]; then
+if [[ "${1:-}" = --island ]]; then
+    pages=(cardColors homeOpen typedHome homeKeyboard computer computerDraft haviThread haviWorking haviWaiting haviWorkingLarge haviStatusMotion homeOpenDark haviReplyDark)
+elif [[ "${1:-}" = --answers ]]; then
     pages=(answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc answerFlow answerProgram richReply sidebarProbe)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
         pages=(answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc sidebarProbe sidebarMotion)
@@ -157,8 +159,9 @@ PYTHON
         cp "$container/Documents/sidebar-title.txt" build/screens/
         awk '{print "Sidebar title button (pt):", $1, $2; ok=($1 >= 120 && $1 <= 156 && $2 >= 16 && $2 < 35)} END {exit !ok}' build/screens/sidebar-title.txt
     fi
-    if [[ "$page" = flowMotion || "$page" = sidebarMotion* || ( "$page" = havi && "${1:-}" != --essentials && "${1:-}" != --navigation ) ]]; then
+    if [[ "$page" = flowMotion || "$page" = haviStatusMotion || "$page" = sidebarMotion* || ( "$page" = havi && "${1:-}" != --essentials && "${1:-}" != --navigation ) ]]; then
         movie=build/screens/havi-motion.mp4
+        if [[ "$page" = haviStatusMotion ]]; then movie=build/screens/havi-status.mp4; fi
         if [[ "$page" = flowMotion ]]; then movie=build/screens/home-send.mp4; fi
         if [[ "$page" = sidebarMotion* ]]; then
             movie=build/screens/sidebar-motion.mp4
@@ -233,7 +236,14 @@ run_checks() {
     fi
 }
 
-if [[ "${1:-}" = --answers ]]; then
+if [[ "${1:-}" = --island ]]; then
+    run_checks -only-testing:NavigationTests/NavigationTests/testHaviStatusOpensActivity \
+        -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
+        -only-testing:NavigationTests/NavigationTests/testStableTurn \
+        -only-testing:NavigationTests/NavigationTests/testHomeInputClearance \
+        -only-testing:NavigationTests/NavigationTests/testHomeStackSwipes \
+        -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening
+elif [[ "${1:-}" = --answers ]]; then
     run_checks -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
         -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
         -only-testing:NavigationTests/NavigationTests/testOpenThreadFromTools \

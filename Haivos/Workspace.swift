@@ -102,7 +102,7 @@ struct MainTabs: View {
                         compose.draft.text = "帮我检查这份周报"
                         typing = true
                         Gallery.settled = true
-                    } else if ProcessInfo.processInfo.environment["GALLERY"] == "composeDark" {
+                    } else if ["composeDark", "typedHome"].contains(ProcessInfo.processInfo.environment["GALLERY"] ?? "") {
                         compose.draft.text = "帮我检查这份周报"
                         Gallery.settled = true
                     }
@@ -408,7 +408,7 @@ private struct RecentStack: View {
         .onAppear {
             let scene = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
             if ["homeOpen", "homeOpenDark"].contains(scene) { expanded = true }
-            if ["home", "homeLarge", "homeOpen", "dark", "homeOpenDark"].contains(scene) {
+            if ["cardColors", "home", "homeLarge", "homeOpen", "dark", "homeOpenDark"].contains(scene) {
                 Gallery.settled = true
             }
         }
@@ -442,6 +442,7 @@ private struct RecentCard: View, Equatable {
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.name == rhs.name && lhs.item.title.string == rhs.item.title.string
             && lhs.item.run_active.flag == rhs.item.run_active.flag
+            && lhs.item.project_id.string == rhs.item.project_id.string
             && lhs.item.updated_at.string == rhs.item.updated_at.string
             && lhs.item.created_at.string == rhs.item.created_at.string
     }
@@ -450,13 +451,9 @@ private struct RecentCard: View, Equatable {
         #if DEBUG
         let _ = SidebarProbe.card()
         #endif
-        let tint = name.isEmpty ? Color.slate : Color.adaptive(0x2479c9, 0x69bbff)
         let running = item.run_active.flag
         return HStack(spacing: 11) {
-            Image(systemName: name.isEmpty ? "bubble.left" : Shortcut.projects.symbol).symbolVariant(.none)
-                .symbolRenderingMode(.hierarchical).font(.system(size: 18, weight: .medium))
-                .foregroundStyle(tint).frame(width: 44, height: 44)
-                .background(tint.opacity(0.08), in: Circle()).accessibilityHidden(true)
+            RecentBadge(running: running, project: !name.isEmpty || !item.project_id.string.isEmpty)
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title.string.or("新会话")).fontWeight(.medium)
                     .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
@@ -480,6 +477,47 @@ private struct RecentCard: View, Equatable {
         .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
         .background { RecentPlate() }
         .contentShape(Rectangle())
+    }
+}
+
+// The icon follows conversation metadata, never the title or the row position.
+private struct RecentBadge: View {
+    let running: Bool
+    let project: Bool
+
+    var body: some View {
+        ZStack {
+            if running {
+                Circle().fill(Color.adaptive(0xF0EBFF, 0x382D56))
+                Circle().fill(ramp(0xAE82FF, 0x6638EB)).frame(width: 27, height: 27)
+                Image(systemName: "bolt.fill").font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(.white)
+            } else if project {
+                Circle().fill(Color.adaptive(0xFFF3DF, 0x49351F))
+                Image(systemName: "folder.fill").font(.system(size: 24, weight: .medium))
+                    .foregroundStyle(ramp(0xFFB431, 0xF47A19))
+                RoundedRectangle(cornerRadius: 2.5).fill(.white.opacity(0.93))
+                    .frame(width: 20, height: 10).offset(y: 0.5)
+                RoundedRectangle(cornerRadius: 3.5).fill(ramp(0xFFDA63, 0xFF9A1F))
+                    .frame(width: 27, height: 14).offset(y: 3.5)
+            } else {
+                Circle().fill(Color.adaptive(0xE5F4FF, 0x18374D))
+                Image(systemName: "bubble.right.fill").font(.system(size: 17))
+                    .foregroundStyle(ramp(0x6BE6E4, 0x24B9D7)).offset(x: 5, y: 4)
+                Image(systemName: "bubble.left.fill").font(.system(size: 21))
+                    .foregroundStyle(ramp(0x47BCFF, 0x2265EE)).offset(x: -2, y: -1.5)
+                HStack(spacing: 2) {
+                    ForEach(0..<3, id: \.self) { _ in Circle().fill(.white).frame(width: 2.7, height: 2.7) }
+                }.offset(x: -2, y: -3)
+            }
+        }
+        .symbolRenderingMode(.monochrome)
+        .frame(width: 44, height: 44).accessibilityHidden(true)
+    }
+
+    private func ramp(_ start: UInt32, _ end: UInt32) -> LinearGradient {
+        LinearGradient(colors: [Color.adaptive(start, start), Color.adaptive(end, end)],
+                       startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 }
 

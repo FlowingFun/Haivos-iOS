@@ -76,7 +76,8 @@
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
-                    case "answerHavi", "answerHaviDark", "answerHaviLarge", "haviHelloDark", "haviThreadLarge", "haviThread", "haviThreadDark", "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
+                    case "haviWorking", "haviReplyDark", "haviWaiting", "haviWorkingLarge", "haviStatusMotion",
+                         "answerHavi", "answerHaviDark", "answerHaviLarge", "haviHelloDark", "haviThreadLarge", "haviThread", "haviThreadDark", "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
                     case "haviActivity", "haviActivityLarge", "haviActivityDark": PushedPreview(page: page) { Inventory(mode: .activity) }
                     case "haviTopics": MainTabs(selected: 1)
                     case "haviChat": PushedPreview(page: page) { Chat(room: Room(channel: .havi, id: "day", title: "周末徒步计划")) }
@@ -160,7 +161,7 @@
                     ready = true
                     // Slow simulators may still be starting up when a timer fires.
                     // Let the search results and keyboard scenes signal readiness.
-                    if ["home", "homeLarge", "homeOpen", "dark", "homeOpenDark"].contains(page)
+                    if ["cardColors", "typedHome", "home", "homeLarge", "homeOpen", "dark", "homeOpenDark"].contains(page)
                         || ["computer", "computerDark", "computerOpen", "computerOpenDark", "computerLarge", "computerDraft", "computerDraftDark", "computerFocus", "computerDismissed", "computerLoading"].contains(page)
                         || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "questions", "questionsDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
@@ -284,6 +285,14 @@
         static func sample(_ path: String) throws -> JSON {
             switch path {
             case "/haivos/conversations":
+                if ProcessInfo.processInfo.environment["GALLERY"] == "cardColors" {
+                    let stamp = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-7 * 3600))
+                    return JSON([
+                        ["id": "1", "title": "Haivos 助手能力与执行方式", "updated_at": stamp] as Fields,
+                        ["id": "2", "title": "整理客户访谈纪要", "project_id": "q", "run_active": true],
+                        ["id": "3", "title": "检查更新说明与版本号", "project_id": "p"],
+                    ])
+                }
                 return JSON([
                     ["id": "1", "title": "梳理本周发布计划", "project_id": "p", "run_active": true] as Fields,
                     ["id": "2", "title": "整理客户访谈纪要", "project_id": "q"], ["id": "3", "title": "检查更新说明与版本号"],
@@ -357,6 +366,26 @@
                         "conversations": [["id": "day", "title": "周末徒步计划", "kind": "topic"]],
                     ] as Fields)
             case "/havi/messages?conversation_id=main&limit=50", "/havi/messages?conversation_id=day&limit=50":
+                if let page = ProcessInfo.processInfo.environment["GALLERY"],
+                    ["haviWorking", "haviReplyDark", "haviWaiting", "haviWorkingLarge", "haviStatusMotion"].contains(page) {
+                    var status = page == "haviWaiting" ? "waiting" : "running"
+                    var reply = page == "haviReplyDark" ? "周四要验收两个功能，上午检查离线草稿，下午验证文件预览。" : ""
+                    if page == "haviStatusMotion" {
+                        let marker = URL.documentsDirectory.appending(path: "motion-start")
+                        guard let start = try? marker.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+                        else { return JSON([["id": "past", "content": "查看本周安排", "output": "周四是验收日。", "status": "completed"]]) }
+                        let elapsed = Date().timeIntervalSince(start)
+                        status = elapsed < 2 ? "queued" : elapsed < 10 ? "running" : "completed"
+                        if elapsed >= 6 { reply = "周四要验收两个功能，上午检查离线草稿，下午验证文件预览。" }
+                    }
+                    var rows: [Fields] = []
+                    if page == "haviStatusMotion" {
+                        rows.append(["id": "past", "content": "查看本周安排", "output": "周四是验收日。", "status": "completed"])
+                    }
+                    rows.append(["id": "current", "content": "帮我梳理一下验收安排", "sequence": 2,
+                                 "status": status, "output": reply])
+                    return JSON(rows)
+                }
                 if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("answerHavi") {
                     let items = [["url": "https://www.nmc.cn/", "title": "中央气象台"],
                                  ["url": "https://bj.cma.gov.cn/", "title": "北京市气象局"]]

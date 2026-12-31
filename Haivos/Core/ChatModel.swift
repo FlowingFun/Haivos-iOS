@@ -87,6 +87,14 @@ final class ChatModel {
     var account: Account?
     var timeline = Timeline()
     var haviDelta = ""
+    private(set) var haviProgress = HaviProgress.idle
+    private var postingHavi = false
+
+    private func showHavi(_ state: HaviProgress) {
+        // Avoid subscribing the header to the growing delta string itself.
+        if state != haviProgress { haviProgress = state }
+    }
+
     var initialHaviBoot: JSON?
     var haviAttentionCount = 0
     private var buffered = [JSON]()
@@ -245,6 +253,9 @@ final class ChatModel {
         guard !buffered.isEmpty else { return }
         if room.channel == .havi {
             haviDelta += buffered.map { $0.content.string }.joined()
+            if !haviDelta.isEmpty && (haviProgress == .processing || haviProgress == .queued) {
+                showHavi(.replying)
+            }
         } else {
             consumeBatch(buffered)
         }
@@ -283,6 +294,7 @@ final class ChatModel {
                 if Task.isCancelled { return }
                 loading = false
                 self.error = error.localizedDescription
+                if room.channel == .havi { showHavi(.idle) }
                 if (error as? Failure)?.status == 401 { return }
                 try? await Task.sleep(for: .seconds(delay))
                 delay = min(delay * 2, 20)
@@ -522,7 +534,12 @@ final class ChatModel {
         replaceHistory(run.isEmpty ? lines : lines.filter { $0.id != liveID }, cursor: Self.cursor(turns, limit: 50))
         requests = boot.attention.items.filter {
             $0.status.string == "pending" && $0.kind.string != "memory"
-                && (turns.containsID($0.run_id.string) || $0.run_id.string == run)
+                && !$0.run_id.string.isEmpty && turns.containsID($0.run_id.string)
+        }
+        let previous = previousRun.isEmpty ? nil : turns.first { $0.id == previousRun }
+        if current != nil || !postingHavi {
+            showHavi(.resolve(status: current?.status.string, hasOutput: !haviDelta.isEmpty,
+                              needsInput: !requests.isEmpty, previousStatus: previous?.status.string))
         }
         writable = true
         loading = false
@@ -827,6 +844,13 @@ final class ChatModel {
                     throw failure
                 }
             } else if room.channel == .havi {
+                postingHavi = true
+                showHavi(.sending)
+                var acceptedByHavi = false
+                defer {
+                    postingHavi = false
+                    if haviProgress == .sending { showHavi(acceptedByHavi ? .processing : .idle) }
+                }
                 if draft.pending.isEmpty {
                     var ids = [String]()
                     for doc in documents {
@@ -842,6 +866,7 @@ final class ChatModel {
                 if !draft.effort.isEmpty { body["reasoning_effort"] = draft.effort }
                 if let model = draft.taskModel { body["task_model"] = model }
                 try await postMessage("/havi/messages", body, id: key)
+                acceptedByHavi = true
             } else {
                 var body: Fields = ["content": input]
                 if !draft.reply.isEmpty {
@@ -938,6 +963,7 @@ final class ChatModel {
                 }
             } else if room.channel == .havi {
                 try await api.call("/havi/chat-turns/" + id.escaped + "/stop", [:])
+                if run == id && !id.isEmpty { showHavi(.stopping) }
             } else {
                 try await api.call("/assistant/tasks/" + currentTask.escaped + "/stop", ["run_id": id])
             }

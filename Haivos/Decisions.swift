@@ -151,7 +151,7 @@ private struct DecisionSheet: View {
             }
             TextField(prompt.options.items.isEmpty ? "输入回答" : "其他回答", text: Binding(
                 get: { draft.notes[key] ?? "" }, set: { draft.write($0, for: prompt) }), axis: .vertical)
-                .interfaceText(.input).lineLimit(1...5).focused($writing).padding(.horizontal, 14).padding(.vertical, 12)
+                .textFieldStyle(.plain).font(.body).lineSpacing(3).lineLimit(1...5).focused($writing).padding(.horizontal, 14).padding(.vertical, 12)
                 .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 16))
                 .accessibilityIdentifier("decision-note")
         }.frame(maxWidth: .infinity, alignment: .leading)
