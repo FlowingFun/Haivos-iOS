@@ -1,5 +1,26 @@
 import SwiftUI
 
+// Keep disclosure geometry local. A new row can be drawn at its full
+// intrinsic height before the surrounding lazy transcript moves the answer.
+extension View {
+    func executionBounds() -> some View {
+        frame(maxWidth: .infinity, alignment: .topLeading).clipped()
+    }
+
+    func executionText() -> some View { modifier(ExecutionText()) }
+}
+
+private struct ExecutionText: ViewModifier {
+    var preferences = ReadingPreferences()
+
+    func body(content: Content) -> some View {
+        let type = preferences.typography
+        let font = UIFont.systemFont(ofSize: type.secondary)
+        content.font(Font(font)).lineSpacing(max(0, type.secondary * 1.36 - font.lineHeight))
+            .monospacedDigit()
+    }
+}
+
 // One timer per live execution. Replaying history uses only the reported
 // duration, never the age of the conversation.
 struct ActivitySummary: View {
@@ -12,13 +33,13 @@ struct ActivitySummary: View {
     @State private var overrideOpen: Bool?
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
-    @ScaledMetric(relativeTo: .body) private var size: CGFloat = 15.5
+    @ScaledMetric(relativeTo: .subheadline) private var iconSize: CGFloat = 16
 
     var body: some View {
         let live = streaming ? model.live : nil
         let active = last && live?.finished == false
         let timing = lines.first?.execution ?? live?.timing
-        let count = lines.reduce(0) { $0 + ($1.tool.isEmpty ? 0 : 1) }
+        let count = showTools ? lines.reduce(0) { $0 + ($1.tool.isEmpty ? 0 : 1) } : 0
         let selected = !highlight.isEmpty && lines.contains { $0.id == highlight }
         let hasHeader = showTools && (count > 0 || timing != nil)
         let open = !hasHeader || selected || (overrideOpen ?? (active || timing?.failed == true))
@@ -29,27 +50,30 @@ struct ActivitySummary: View {
                         withAnimation(reduced ? nil : .easeInOut(duration: 0.18)) { overrideOpen = !open }
                     } label: {
                         HStack(spacing: 8) {
-                            ExecutionGlyph(name: "Clock3", size: size)
+                            ExecutionGlyph(name: "Clock3", size: iconSize)
                             if active, let start = live?.started {
                                 TimelineView(.periodic(from: .now, by: phase == .active ? 1 : 60)) { tick in
                                     Text("已处理 " + ExecutionTiming.elapsed(tick.date.timeIntervalSince(start)))
                                         .monospacedDigit()
                                 }
                             } else {
-                                Text(timing?.label ?? (count > 0 ? "执行过程 · \(count) 步" : "执行过程"))
+                                Text(timing?.label ?? (count > 0 ? "执行过程 · \(count)\u{00a0}步" : "执行过程"))
                             }
                             ExecutionGlyph(name: "ChevronRight", size: 14)
                                 .rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
-                        }.font(.system(size: size)).foregroundStyle(Color.quiet)
+                        }.executionText().foregroundStyle(Color.quiet)
                             .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).accessibilityIdentifier("execution-summary")
                     .accessibilityValue(open ? "已展开" : "已收起")
-                    Divider()
                 }
             }
-            if open {
+            if !showTools && !selected {
+                ForEach(lines.filter { $0.commentary && $0.tool.isEmpty }) { line in
+                    MessageRow(line: line, model: model, streaming: streaming, canFork: false)
+                }
+            } else if open {
                 ForEach(ProcessSegment.group(lines)) { segment in
                     let part = segment.steps[...]
                     if let first = part.first, first.commentary && first.tool.isEmpty {
@@ -63,7 +87,7 @@ struct ActivitySummary: View {
                 ProgressCaption(text: ToolOperation.summary([step][...]))
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .executionBounds()
         #if DEBUG
         .onAppear {
             let page = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
@@ -80,6 +104,8 @@ private struct ToolSequence: View {
     let streaming: Bool
     let highlight: String
     @State private var expanded = false
+    @ScaledMetric(relativeTo: .subheadline) private var iconSize: CGFloat = 16
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
@@ -88,15 +114,15 @@ private struct ToolSequence: View {
         let open = expanded || (!highlight.isEmpty && steps.contains { $0.id == highlight })
         VStack(alignment: .leading, spacing: 4) {
             Button {
-                withAnimation(reduced ? nil : .snappy(duration: 0.2)) { expanded.toggle() }
+                withAnimation(reduced ? nil : .easeInOut(duration: 0.2)) { expanded.toggle() }
             } label: {
                 HStack(spacing: 8) {
-                    ExecutionGlyph(name: (steps.last(where: \.running) ?? steps.first)?.operation?.icon.rawValue ?? "Wrench")
+                    ExecutionGlyph(name: (steps.last(where: \.running) ?? steps.first)?.operation?.icon.rawValue ?? "Wrench", size: iconSize)
                     if running { ProgressCaption(text: label) }
-                    else { Text(verbatim: label).multilineTextAlignment(.leading).lineLimit(2) }
+                    else { Text(verbatim: label).multilineTextAlignment(.leading).lineLimit(typeSize.isAccessibilitySize ? nil : 2) }
                     ExecutionGlyph(name: "ChevronRight", size: 14)
                         .rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
-                }.font(.subheadline).foregroundStyle(Color.quiet)
+                }.executionText().foregroundStyle(Color.quiet)
                     .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityValue(open ? "已展开" : "已收起")
                 .accessibilityIdentifier("tool-summary")
@@ -109,8 +135,9 @@ private struct ToolSequence: View {
                     }
                 }.padding(.leading, 16)
                     .overlay(alignment: .leading) { Capsule().fill(Color.slate.opacity(0.23)).frame(width: 2) }
+                    .transition(.opacity)
             }
-        }
+        }.executionBounds()
     }
 }
 

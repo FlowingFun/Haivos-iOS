@@ -65,25 +65,25 @@ struct ReplyListItem: Equatable {
 
 enum ReplyBlock: Equatable {
     enum Boundary {
-        case start, heading, other
+        case start, heading, paragraph, other
 
         func spacing(before next: ReplyBlock) -> CGFloat {
-            switch self {
-            case .start: return 0
-            case .other: return 24
-            case .heading:
-                switch next {
-                case .body, .list: return 8
-                case .code, .table, .quote: return 16
-                default: return 24
-                }
+            switch (self, next) {
+            case (.start, _): 0
+            case (_, .heading): 24
+            case (.heading, .body), (.heading, .list): 8
+            case (.paragraph, .list): 10
+            default: 16
             }
         }
     }
 
     var boundary: Boundary {
-        if case .heading = self { return .heading }
-        return .other
+        switch self {
+        case .heading: .heading
+        case .body: .paragraph
+        default: .other
+        }
     }
 
     case list([ReplyListItem])
@@ -211,11 +211,11 @@ struct StreamingReply {
     private(set) var sections = [String]()
     private(set) var tail = ""
     private var plainSections = Set<Int>()
-    private var headingEnds = Set<Int>()
+    private var boundaries = [ReplyBlock.Boundary]()
 
     func boundary(before index: Int) -> ReplyBlock.Boundary {
         guard index > 0 else { return .start }
-        return headingEnds.contains(index - 1) ? .heading : .other
+        return boundaries[index - 1]
     }
     private var tailHasMarkup = false
     private var lineStart = 0
@@ -308,9 +308,13 @@ struct StreamingReply {
             }
             let segment = tail.trimmingCharacters(in: .newlines)
             if !segment.trimmed.isEmpty {
-                if plainTail { plainSections.insert(sections.count) }
-                if segment.contains("#"), ReplyBlock.split(segment).last?.boundary == .heading {
-                    headingEnds.insert(sections.count)
+                // Classify a sealed segment once. Never reparse the transcript
+                // to find the predecessor of the currently streaming block.
+                if plainTail {
+                    plainSections.insert(sections.count)
+                    boundaries.append(.paragraph)
+                } else {
+                    boundaries.append(ReplyBlock.split(segment).last?.boundary ?? .other)
                 }
                 sections.append(segment)
             }

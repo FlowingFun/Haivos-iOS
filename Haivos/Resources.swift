@@ -18,7 +18,7 @@ struct ProfilePage: View {
                 PhotosPicker(selection: $photo, matching: .images) {
                     VStack(spacing: 12) {
                         AccountAvatar(size: 72)
-                        Text("更换头像").font(.callout).foregroundStyle(Color.graphite)
+                        Text("更换头像").interfaceText(.row).foregroundStyle(Color.graphite)
                     }.frame(maxWidth: .infinity)
                 }
                 TextField("显示名称", text: $name).textContentType(.nickname).glassInput()
@@ -40,7 +40,7 @@ struct ProfilePage: View {
                     ProgressView().frame(maxWidth: .infinity)
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("\(usage.total_tokens.number.formatted()) Token").font(.title2.bold()).monospacedDigit()
+                        Text("\(usage.total_tokens.number.formatted())\u{00a0}Token").font(.title2.bold()).monospacedDigit()
                         Chart(usage.days.items, id: \.date.string) { row in
                             BarMark(x: .value("日期", row.date.string), y: .value("用量", row.total_tokens.number))
                                 .foregroundStyle(Color.graphite.gradient).cornerRadius(4)
@@ -49,7 +49,7 @@ struct ProfilePage: View {
                             Text(usage.range_start.string)
                             Spacer()
                             Text(usage.range_end.string)
-                        }.font(.caption).foregroundStyle(Color.subtext)
+                        }.interfaceText(.time).foregroundStyle(Color.subtext)
                     }.padding(.vertical, 8)
                     LabeledContent("输入", value: usage.prompt_tokens.number.formatted())
                     LabeledContent("输出", value: usage.completion_tokens.number.formatted())
@@ -155,7 +155,7 @@ struct ExtensionCatalog: View {
                 DetailFold(title: item.displayTitle,
                            icon: ["puzzlepiece.extension", "cable.connector", "shippingbox"][selection],
                            status: item.enabled.flag ? "enabled" : "disabled") {
-                    if !item.description.string.isEmpty { Text(item.description.string).font(.callout) }
+                    if !item.description.string.isEmpty { Text(item.description.string).interfaceText(.detail) }
                     if selection == 0 {
                         NavigationLink("使用说明") {
                             RemoteList(path: "/haivos/resources/skills/" + item.name.string.escaped + "/preview") {
@@ -241,8 +241,8 @@ struct ToolSelection: View {
                 } label: {
                     HStack {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(item.displayTitle).font(.callout.weight(.medium))
-                            Text(item.description.string).font(.caption).foregroundStyle(Color.subtext).lineLimit(3)
+                            Text(item.displayTitle).interfaceText(.emphasizedRow)
+                            Text(item.description.string).interfaceText(.detail).foregroundStyle(Color.subtext).lineLimit(3)
                         }
                         Spacer()
                         Image(systemName: on ? "checkmark.circle.fill" : "circle").foregroundStyle(

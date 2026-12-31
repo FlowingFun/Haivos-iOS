@@ -72,7 +72,7 @@ struct SettingLabel: View {
         HStack(spacing: 12) {
             Image(systemName: icon).font(.system(size: 19))
                 .frame(width: 24, height: 24).accessibilityHidden(true)
-            SearchMatchText(text: title, query: query).font(.callout).tracking(0.1)
+            SearchMatchText(text: title, query: query).interfaceText(.row)
                 .multilineTextAlignment(.leading)
         }.frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             .contentShape(Rectangle())
@@ -128,7 +128,7 @@ struct AccentSetting: View {
                 SettingLabel("强调色", icon: "paintpalette", query: query)
                 HStack(spacing: 8) {
                     Circle().fill(Palette.fill(accent)).frame(width: 16, height: 16)
-                    Text(name).foregroundStyle(Color.subtext).font(.callout)
+                    Text(name).foregroundStyle(Color.subtext).interfaceText(.row)
                     Image(systemName: "chevron.right").font(.caption.weight(.semibold))
                         .foregroundStyle(Color.subtext).rotationEffect(.degrees(expanded ? 90 : 0))
                 }.padding(.leading, stacked ? 36 : 0)

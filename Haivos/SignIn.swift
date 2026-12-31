@@ -123,7 +123,7 @@ struct SignIn: View {
             Button(action: submit) {
                 HStack(spacing: 10) {
                     if busy { ProgressView().tint(Palette.foreground(accent)) }
-                    Text(register ? "注册并登录" : "登录").font(.headline)
+                    Text(register ? "注册并登录" : "登录").interfaceText(.input).fontWeight(.semibold)
                 }.frame(maxWidth: .infinity, minHeight: 56)
             }.buttonStyle(GlassTile(radius: 28, prominent: true))
                 .disabled(busy).padding(.top, compact ? 16 : 21)
@@ -133,7 +133,7 @@ struct SignIn: View {
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { register.toggle() }
             } label: {
                 Text(register ? "返回登录" : "使用邀请码注册")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.graphite)
+                    .interfaceText(.detail).fontWeight(.medium).foregroundStyle(Color.graphite)
                     .frame(maxWidth: .infinity, minHeight: 48)
             }.disabled(busy).padding(.top, compact ? 5 : 12)
         }

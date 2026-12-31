@@ -28,8 +28,10 @@ elif [[ "${1:-}" = --navigation ]]; then
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
         pages=(home homeOpen sidebar tools preferences haviThread haviTopics haviActivity
                loginKeyboard homeKeyboard preferencesSearch computerOpen computerFocus computerDraft
-               flowStart flowDone agentOpen activityOpen questions dark homeOpenDark sidebarDark
-               toolsDark computerDraftDark preferencesDark haviThreadDark haviActivityDark)
+               flowStart flowStream flowDone agentOpen activityOpen questions richReply reading
+               homeLarge toolsLarge preferencesLarge richReplyLarge computerLarge haviActivityLarge
+               dark homeOpenDark sidebarDark toolsDark computerDraftDark preferencesDark haviThreadDark
+               haviActivityDark richReplyDark questionsDark)
     else
     # Present the simulator's first-use keyboard tip before the settings search.
     pages=(home homeOpen sidebar tools preferences preferencesColors haviThread haviTopics haviActivity

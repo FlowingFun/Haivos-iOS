@@ -185,8 +185,8 @@ private struct GlassInput: ViewModifier {
     }
 }
 
-// The TabView clips just above the tab strip. Limit the system shadow to
-// the lens and cast a short shadow that fits inside the dock's clearance.
+// One lens behind all controls. Keep the rim and soft contact shadow
+// independent of the send disk, including when focus changes.
 struct ComposerGlass: ViewModifier {
     let compact: Bool
     let focused: Bool
@@ -209,17 +209,16 @@ struct ComposerGlass: ViewModifier {
                     } else {
                         shape.fill(.thinMaterial)
                     }
-                    // A narrow neutral edge leaves actual content visible through the lens.
                     shape.fill(LinearGradient(
-                        colors: [.white.opacity(dark ? 0.06 : 0.28), .clear, .white.opacity(dark ? 0.02 : 0.15)],
-                        startPoint: .top, endPoint: .bottom))
-                    shape.strokeBorder(LinearGradient(
-                        colors: [.white.opacity(dark ? 0.40 : 0.88), Color.primary.opacity(dark ? 0.15 : 0.20),
-                                 Color.primary.opacity(0.07), .white.opacity(dark ? 0.20 : 0.86)],
-                        startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.65)
+                        colors: [.white.opacity(dark ? 0.075 : 0.22), .clear, .white.opacity(dark ? 0.025 : 0.1)],
+                        startPoint: focused && !reduced ? .topTrailing : .topLeading,
+                        endPoint: .bottom))
+                    LensRim(shape: shape, focused: focused)
                 }
-                .shadow(color: Color.black.opacity(dark ? 0.25 : 0.075), radius: focused ? 10 : 7, y: 2)
-                .animation(reduced ? nil : .easeInOut(duration: 0.22), value: focused)
+                .clipShape(shape)
+                .shadow(color: Color.black.opacity(dark ? 0.23 : 0.055), radius: focused ? 8 : 5, y: 2)
+                .allowsHitTesting(false)
+                .animation(reduced ? nil : .easeInOut(duration: 0.2), value: focused)
             }
         }
     }
@@ -232,7 +231,7 @@ extension View {
 
     // Forms that move focus with Return own a single focus binding.
     func glassInput(focused: Bool) -> some View {
-        textFieldStyle(.plain)
+        textFieldStyle(.plain).interfaceText(.input)
             .padding(.horizontal, 14).padding(.vertical, 10)
             .frame(minHeight: 44)
             .glassPanel(16, focused: focused)

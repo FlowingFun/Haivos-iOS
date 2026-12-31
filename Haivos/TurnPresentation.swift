@@ -32,7 +32,7 @@ struct ProgressCaption: View {
                     }.mask(Text(verbatim: text)).accessibilityHidden(true)
                 }
             }
-            .font(.subheadline).frame(minHeight: 32)
+            .executionText().frame(minHeight: 32)
     }
 }
 

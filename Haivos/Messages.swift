@@ -58,7 +58,7 @@ private struct ToolStepStyle: DisclosureGroupStyle {
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Button {
-                withAnimation(reduced ? nil : .snappy(duration: 0.2)) {
+                withAnimation(reduced ? nil : .easeInOut(duration: 0.18)) {
                     configuration.isExpanded.toggle()
                 }
             } label: {
@@ -69,9 +69,9 @@ private struct ToolStepStyle: DisclosureGroupStyle {
             .buttonStyle(.plain)
             .accessibilityValue(configuration.isExpanded ? "已展开" : "已收起")
             if configuration.isExpanded {
-                configuration.content.padding(.leading, 20).padding(.bottom, 6)
+                configuration.content.padding(.leading, 20).padding(.bottom, 6).transition(.opacity)
             }
-        }
+        }.executionBounds()
     }
 }
 
@@ -112,9 +112,7 @@ struct MessageRow: View {
     @AppStorage("accent") private var accent = "默认"
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
-    @AppStorage("textSize") private var bodySize = 16.0
-    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
-    private var stepFont: Font { .system(size: max(14, bodySize - 1) * scale) }
+    @ScaledMetric(relativeTo: .subheadline) private var stepIcon: CGFloat = 16
     @State private var expanded = false
     @State private var output = ""
     @State private var reading = false
@@ -147,10 +145,10 @@ struct MessageRow: View {
                     }
                 } label: {
                     HStack(spacing: 6) {
-                        ExecutionGlyph(name: line.operation?.icon.rawValue ?? "Wrench")
+                        ExecutionGlyph(name: line.operation?.icon.rawValue ?? "Wrench", size: stepIcon)
                             .foregroundStyle(Color.quiet)
                         DetailTitle(title: operationLabel ?? line.operation?.detail.or(line.tool) ?? line.tool, expanded: expanded)
-                            .font(stepFont).foregroundStyle(Color.subtext)
+                            .executionText().foregroundStyle(Color.subtext)
                     }
                 }.disclosureGroupStyle(ToolStepStyle())
                     .task(id: expanded) { if expanded && output.isEmpty { await loadTool() } }
@@ -293,7 +291,7 @@ struct MessageRow: View {
 
     @ViewBuilder private var messageTime: some View {
         if let label = line.messageTime() {
-            Text(verbatim: label).font(.footnote.weight(.medium))
+            Text(verbatim: label).interfaceText(.time)
                 .foregroundStyle(.secondary).padding(.horizontal, 4)
         }
     }
@@ -625,7 +623,7 @@ struct TextSelectionSheet: View {
                 .safeAreaInset(edge: .bottom) {
                     HStack(spacing: 10) {
                         CopyControl(value: selection.or(source), label: selection.isEmpty ? "复制全部" : "复制所选")
-                        Text(selection.isEmpty ? "长按选取部分文字" : "已选择 \(selection.count) 个字符")
+                        Text(selection.isEmpty ? "长按选取部分文字" : "已选择 \(selection.count)\u{00a0}个字符")
                             .font(.footnote).foregroundStyle(Color.subtext)
                         Spacer(minLength: 2)
                         if canQuote {

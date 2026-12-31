@@ -52,6 +52,17 @@ const { webkit, chromium } = require("playwright-core"),
               if (source.startsWith("\\[x") || source === "$$x+")
                 assert.equal(await p.locator("#math").textContent(), source);
             }
+            for (const size of [14, 16, 22, 25]) {
+              const metrics = await p.evaluate((size) => {
+                window.typeset("检查 `feature/iOS` 与 $x$。", size, size * 1.5, 400);
+                const code = document.querySelector("#math code");
+                return [code.textContent, parseFloat(getComputedStyle(code).fontSize),
+                  parseFloat(getComputedStyle(document.querySelector("#math")).lineHeight)];
+              }, size);
+              assert.equal(metrics[0], "feature/iOS");
+              assert.ok(Math.abs(metrics[1] - size * 0.92) < 0.1);
+              assert.equal(metrics[2], size * 1.5);
+            }
             continue;
           }
           const f = p.frames()[1];

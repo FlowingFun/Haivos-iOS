@@ -7,20 +7,31 @@ struct FormattedReply: View, Equatable {
     var preceding: ReplyBlock.Boundary = .start
     var writing = false
 
+    var body: some View { ReplyContent(reply: self) }
+}
+
+private struct ReplyContent: View {
+    let reply: FormattedReply
+    var preferences = ReadingPreferences()
+
     var body: some View {
-        if plain {
+        let type = preferences.typography
+        let source = reply.source
+        let writing = reply.writing
+        let preceding = reply.preceding
+        if reply.plain {
             Group {
                 if writing { IncomingText(value: source) }
                 else { Text(verbatim: source) }
-            }.reading().textSelection(.enabled)
-                .padding(.top, preceding.spacing(before: .body(source)))
+            }.modifier(type.textStyle()).textSelection(.enabled)
+                .padding(.top, preceding.spacing(before: .body(source)) * type.spaceScale)
         } else {
             let blocks = ReplyBlock.split(source)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(blocks.indices, id: \.self) { index in
                     let previous = index == 0 ? preceding : blocks[index - 1].boundary
-                    ReplyBlockView(block: blocks[index], writing: writing).equatable()
-                        .padding(.top, previous.spacing(before: blocks[index]))
+                    ReplyBlockView(block: blocks[index], writing: writing, type: type).equatable()
+                        .padding(.top, previous.spacing(before: blocks[index]) * type.spaceScale)
                 }
             }.textSelection(.enabled)
         }
@@ -62,21 +73,18 @@ private struct ReplyBlockView: View, Equatable {
     let block: ReplyBlock
     let writing: Bool
 
-    // The formula page already owns its line box. Only native text needs
-    // additional vertical padding to reach the requested line height.
-    @ViewBuilder private func inline(_ value: String, level: Int = 0, cell: Bool = false) -> some View {
+    let type: ReplyTypography
+
+    @ViewBuilder private func inline(_ value: String, level: Int = 0, cell: Bool = false, bold: Bool = false) -> some View {
         if ReplyFormula.needsTypesetting(value) {
-            FormulaText(text: value, level: level)
-        } else if cell {
-            markdown(value)
-        } else if level > 0 {
-            markdown(value).modifier(ReplyHeading(level: level))
+            FormulaText(text: value, level: level, cell: cell, bold: bold, type: type)
         } else {
-            markdown(value).reading()
+            markdown(value, points: type.size(level: level, cell: cell))
+                .modifier(type.textStyle(level: level, cell: cell, bold: bold))
         }
     }
 
-    private func markdown(_ value: String) -> Text {
+    private func markdown(_ value: String, points: CGFloat) -> Text {
         guard value.utf8.count <= 100_000,
               var parsed = try? AttributedString(
                 markdown: value, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
@@ -84,7 +92,7 @@ private struct ReplyBlockView: View, Equatable {
         for run in parsed.runs {
             if run.inlinePresentationIntent?.contains(.code) == true {
                 parsed[run.range].backgroundColor = Color.primary.opacity(0.075)
-                parsed[run.range].font = Font.system(.callout, design: .monospaced)
+                parsed[run.range].font = Font.system(size: points * ReplyTypography.inlineRatio, design: .monospaced)
             } else if let url = run.link {
                 if ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "") {
                     parsed[run.range].underlineStyle = .single
@@ -103,11 +111,11 @@ private struct ReplyBlockView: View, Equatable {
         case .heading(let value, let level):
             inline(value, level: level).accessibilityAddTraits(.isHeader)
         case .list(let items):
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 4 * type.spaceScale) {
                 ForEach(items.indices, id: \.self) { index in
                     let item = items[index]
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(verbatim: item.marker).reading().frame(minWidth: 16, alignment: .trailing)
+                        Text(verbatim: item.marker).modifier(type.textStyle()).frame(minWidth: type.body, alignment: .trailing)
                         inline(item.text)
                     }.padding(.leading, CGFloat(item.indent) * 16)
                         .accessibilityElement(children: .combine)
@@ -126,9 +134,9 @@ private struct ReplyBlockView: View, Equatable {
                     ForEach(rows.indices, id: \.self) { row in
                         GridRow {
                             ForEach(rows[row].indices, id: \.self) { col in
-                                inline(rows[row][col], cell: true).font(row == 0 ? .subheadline.weight(.semibold) : .subheadline)
+                                inline(rows[row][col], cell: true, bold: row == 0)
                                     .accessibilityAddTraits(row == 0 ? .isHeader : [])
-                                    .frame(maxWidth: 240, alignment: .leading)
+                                    .frame(maxWidth: 240 * type.spaceScale, alignment: .leading)
                                     .fixedSize(horizontal: false, vertical: true)
                                     .padding(.horizontal, 12).padding(.vertical, 10)
                             }
@@ -139,21 +147,6 @@ private struct ReplyBlockView: View, Equatable {
                 }
             }
         }
-    }
-}
-
-private struct ReplyHeading: ViewModifier {
-    let level: Int
-    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
-    @AppStorage("textSize") private var bodySize = 16.0
-
-    func body(content: Content) -> some View {
-        let factor = scale * bodySize / 16
-        let size: CGFloat = level == 1 ? 24 : level == 2 ? 22 : 16
-        let height: CGFloat = level == 1 ? 32 : level == 2 ? 28 : 24
-        let font = UIFont.systemFont(ofSize: size * factor, weight: .medium)
-        let extra = max(0, height * factor - font.lineHeight)
-        content.font(Font(font)).tracking(0.1 * factor).lineSpacing(extra).padding(.vertical, extra / 2)
     }
 }
 

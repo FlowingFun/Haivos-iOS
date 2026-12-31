@@ -143,7 +143,7 @@ struct ComputerInput: View {
     private func pickerPanel(_ kind: PickerKind) -> some View {
         VStack(spacing: 0) {
             HStack {
-                Text(kind.rawValue).font(.title3.bold()).accessibilityAddTraits(.isHeader)
+                Text(kind.rawValue).interfaceText(.question).accessibilityAddTraits(.isHeader)
                 Spacer()
                 SheetClose()
             }.padding(.leading, 22).padding(.trailing, 10).padding(.top, 14)
@@ -189,7 +189,7 @@ struct ComputerInput: View {
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: symbol).frame(width: 24).accessibilityHidden(true)
-                Text(verbatim: title).multilineTextAlignment(.leading)
+                Text(verbatim: title).interfaceText(.row).multilineTextAlignment(.leading)
                 Spacer(minLength: 4)
                 Image(systemName: selected ? "checkmark" : "chevron.forward")
                     .font(.footnote.weight(.medium)).foregroundStyle(Color.subtext).accessibilityHidden(true)
@@ -210,7 +210,7 @@ struct ComputerInput: View {
     private func chip(_ symbol: String, _ title: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: symbol).font(.system(size: 16))
-            Text(verbatim: title).font(.subheadline.weight(.medium)).lineLimit(1).truncationMode(.middle)
+            Text(verbatim: title).interfaceText(.detail).fontWeight(.medium).lineLimit(size.isAccessibilitySize ? 2 : 1).truncationMode(.middle)
             Image(systemName: "chevron.down").font(.caption2.weight(.medium))
         }.foregroundStyle(Color.subtext).padding(.horizontal, 4).frame(minHeight: 44).contentShape(Rectangle())
     }

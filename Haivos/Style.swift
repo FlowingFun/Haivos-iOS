@@ -1,5 +1,38 @@
 import SwiftUI
 
+// Controls follow Dynamic Type. Chat reading preferences only apply to
+// transcript content, so changing the body size never moves the navigation.
+enum InterfaceText {
+    case section, row, emphasizedRow, detail, metadata, time, input, question
+
+    var font: Font {
+        switch self {
+        case .section: .callout.weight(.semibold)
+        case .row: .callout
+        case .emphasizedRow: .callout.weight(.medium)
+        case .detail: .subheadline
+        case .metadata: .footnote
+        case .time: .footnote.monospacedDigit()
+        case .input: .body
+        case .question: .title3.weight(.semibold)
+        }
+    }
+
+    var leading: CGFloat {
+        switch self {
+        case .detail, .input, .question: 3
+        case .row, .emphasizedRow, .section: 2
+        case .metadata, .time: 1
+        }
+    }
+}
+
+extension View {
+    func interfaceText(_ role: InterfaceText) -> some View {
+        font(role.font).lineSpacing(role.leading)
+    }
+}
+
 // Keep native list selection, swipe actions, VoiceOver and keyboard navigation.
 extension View {
     fileprivate func workspacePage() -> some View {
@@ -213,12 +246,12 @@ struct DetailFold<Content: View>: View {
                     Image(systemName: icon).font(.callout).foregroundStyle(Color.graphite)
                         .frame(width: iconWidth).accessibilityHidden(true)
                 }
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     DetailTitle(title: title, expanded: expanded, available: available)
-                        .font(compact ? .footnote : .callout)
+                        .interfaceText(compact ? .metadata : .row)
                         .foregroundStyle(compact ? Color.subtext : Color.ink)
                     if !detail.isEmpty {
-                        Text(detail).font(.footnote).foregroundStyle(Color.subtext).lineLimit(type.isAccessibilitySize ? nil : 2)
+                        Text(detail).interfaceText(.metadata).foregroundStyle(Color.subtext).lineLimit(type.isAccessibilitySize ? nil : 2)
                     }
                 }
             }
@@ -254,9 +287,9 @@ struct FeatureRow: View {
             Image(systemName: icon).font(.system(size: 19)).foregroundStyle(tint)
                 .frame(width: iconWidth).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                SearchMatchText(text: title, query: query).font(.callout).tracking(0.1).foregroundStyle(Color.ink)
+                SearchMatchText(text: title, query: query).interfaceText(.row).foregroundStyle(Color.ink)
                 if !detail.isEmpty {
-                    SearchMatchText(text: detail, query: query).font(.footnote).foregroundStyle(Color.subtext).lineLimit(3)
+                    SearchMatchText(text: detail, query: query).interfaceText(.detail).foregroundStyle(Color.subtext).lineLimit(3)
                 }
             }
             Spacer(minLength: 0)
@@ -313,9 +346,9 @@ struct StatePanel: View {
             } else {
                 Glyph(symbol: symbol, color: .graphite, size: 46).padding(.bottom, 2)
             }
-            Text(title).font(.callout.weight(.medium)).foregroundStyle(Color.ink)
+            Text(title).interfaceText(.emphasizedRow).foregroundStyle(Color.ink)
             if !detail.isEmpty {
-                Text(detail).font(.footnote).foregroundStyle(Color.subtext).multilineTextAlignment(.center)
+                Text(detail).interfaceText(.detail).foregroundStyle(Color.subtext).multilineTextAlignment(.center)
             }
         }.multilineTextAlignment(.center).padding(.vertical, 22).padding(.horizontal, 16).frame(maxWidth: .infinity)
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -333,8 +366,8 @@ struct SettingsList<Rows: View>: View {
                 .listRowSeparator(.hidden).listSectionSeparator(.hidden)
                 .listRowInsets(EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20))
         }
-        .listStyle(.grouped).listSectionSpacing(16)
-        .scrollContentBackground(.hidden).background(Color(uiColor: .systemBackground))
+        .listStyle(.grouped).listSectionSpacing(22)
+        .scrollContentBackground(.hidden).background(Color.canvas)
         .navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
         .scrollDismissesKeyboard(.interactively)
         .opacity(loading ? 0 : 1).allowsHitTesting(!loading).accessibilityHidden(loading)
@@ -351,14 +384,13 @@ struct ReadingSettings: View {
     var body: some View {
         SettingsList {
             Section("预览") {
-                Text("明天的日程已整理好。上午核对项目进展，下午留给文档和复盘。")
-                    .reading()
+                FormattedReply(source: "明天先检查 `Haivos` 的更新。\n\n- 核对 iOS 版本号\n- 测试离线草稿")
                 Text(verbatim: "let message = \"Haivos\"").reading(code: true)
             }
             Section {
                 Stepper("正文字号  \(Int(size))", value: $size, in: 14...25)
                 Stepper("代码字号  \(Int(codeSize))", value: $codeSize, in: 11...22)
-                Stepper("额外行距  \(Int(spacing))", value: $spacing, in: 0...12)
+                Stepper("行距调节  \(Int(spacing))", value: $spacing, in: 0...12)
                 Toggle("在宽屏上展开会话", isOn: $wide)
                 Toggle("显示工具执行过程", isOn: $showTools)
             }
@@ -373,21 +405,55 @@ struct ReadingSettings: View {
     }
 }
 
-struct ReadingStyle: ViewModifier {
-    var code: Bool
-    @ScaledMetric(relativeTo: .body) var factor: CGFloat = 1
-    @AppStorage("textSize") var size = 16.0
-    @AppStorage("codeSize") var codeSize = 13.0
-    @AppStorage("spacing") var spacing = 5.0
+struct ReadingPreferences: DynamicProperty {
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+    @AppStorage("textSize") private var size = 16.0
+    @AppStorage("spacing") private var spacing = 5.0
+
+    var typography: ReplyTypography {
+        ReplyTypography(bodySize: size, scale: scale, spacing: spacing)
+    }
+}
+
+extension ReplyTypography {
+    func nativeFont(level: Int, cell: Bool = false, bold: Bool = false) -> UIFont {
+        UIFont.systemFont(ofSize: size(level: level, cell: cell),
+                          weight: bold ? .semibold : (level > 0 ? .medium : .regular))
+    }
+
+    func textStyle(level: Int = 0, cell: Bool = false, bold: Bool = false) -> ReadingLine {
+        let font = nativeFont(level: level, cell: cell, bold: bold)
+        let height = lineHeight(level: level, cell: cell, natural: font.lineHeight)
+        return ReadingLine(font: font, height: height, tracking: 0.1 * scale)
+    }
+}
+
+struct ReadingLine: ViewModifier {
+    let font: UIFont
+    let height: CGFloat
+    let tracking: CGFloat
+
     func body(content: Content) -> some View {
-        let points = (code ? codeSize : size) * factor
-        let font = code ? UIFont.monospacedSystemFont(ofSize: points, weight: .regular)
-                        : UIFont.systemFont(ofSize: points)
-        // Match the Android line box, retaining custom spacing and Dynamic Type.
-        let defaultHeight = (code ? 18.0 / 13 : 24.0 / 16) * points
-        let extra = code || spacing == 5 ? max(0, defaultHeight - font.lineHeight) : spacing * factor
-        content.font(Font(font)).tracking((code ? 0.2 : 0.1) * factor)
+        let extra = max(0, height - font.lineHeight)
+        content.font(Font(font)).tracking(tracking)
             .lineSpacing(extra).padding(.vertical, extra / 2)
+    }
+}
+
+struct ReadingStyle: ViewModifier {
+    let code: Bool
+    var preferences = ReadingPreferences()
+    @AppStorage("codeSize") private var codeSize = 13.0
+
+    func body(content: Content) -> some View {
+        let type = preferences.typography
+        if code {
+            let points = codeSize * type.scale
+            content.modifier(ReadingLine(font: .monospacedSystemFont(ofSize: points, weight: .regular),
+                                         height: points * 18 / 13, tracking: 0.2 * type.scale))
+        } else {
+            content.modifier(type.textStyle())
+        }
     }
 }
 extension View {

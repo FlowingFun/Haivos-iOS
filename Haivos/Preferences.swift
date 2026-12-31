@@ -21,9 +21,9 @@ struct Preferences: View {
                                 AccountAvatar(size: 72)
                                 Text(verbatim: session.displayName)
                                     .font(.system(size: nameSize, weight: .semibold))
-                                    .lineLimit(2).multilineTextAlignment(.center)
+                                    .lineLimit(2).multilineTextAlignment(.center).lineSpacing(3)
                             }
-                            .padding(.top, 14).padding(.bottom, 30)
+                            .padding(.top, 10).padding(.bottom, 26)
                             .frame(maxWidth: .infinity).contentShape(Rectangle())
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(session.displayName + "，个人资料与用量")
@@ -45,7 +45,7 @@ struct Preferences: View {
                                 Image(systemName: "chevron.forward").font(.caption.weight(.medium))
                                     .foregroundStyle(Color.quiet).accessibilityHidden(true)
                             }
-                        }.frame(minHeight: 58).contentShape(Rectangle())
+                        }.padding(.vertical, 5).frame(minHeight: 58).contentShape(Rectangle())
                     }
                     .buttonStyle(GlassPress(radius: 14))
                     .accessibilityIdentifier("settings-\(item.id)")

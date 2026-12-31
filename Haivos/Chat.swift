@@ -17,6 +17,7 @@ struct Chat: View {
     @State private var model: ChatModel
     @State private var showingActivity = false
     @State private var options = false
+    private var readingPreferences = ReadingPreferences()
     @AppStorage("wideChat") private var wide = false
     @State private var scrollMode = TranscriptScrollMode.following
     @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 16
@@ -400,7 +401,7 @@ struct Chat: View {
                     }
                 }
                 .padding(.bottom, reserve)
-                .frame(maxWidth: wide ? .infinity : 740).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
+                .frame(maxWidth: wide ? .infinity : readingPreferences.typography.column).padding(.horizontal, 16).padding(.top, 8).padding(.bottom, 4)
                     .frame(maxWidth: .infinity)
                     .onGeometryChange(for: TranscriptViewport?.self) { proxy in
                         guard let rect = proxy.bounds(of: .scrollView(axis: .vertical)), rect.height > 0 else { return nil }
@@ -800,7 +801,7 @@ struct TranscriptRows: View {
                 let line = lines[block.range.lowerBound]
                 if let date = line.created, line.mine, model.room.channel == .havi,
                    startsDay(date, at: block.range.lowerBound) {
-                    Text(date, format: .dateTime.month().day()).font(.footnote)
+                    Text(date, format: .dateTime.month().day()).interfaceText(.time)
                         .foregroundStyle(.secondary).frame(maxWidth: .infinity)
                 }
                 MessageRow(line: line, model: model, streaming: streaming, canFork: !inspection, focus: focus)
@@ -837,7 +838,7 @@ private struct RemoteThreadTitle: View {
             VStack(spacing: 2) {
                 Text(verbatim: title).font(.system(size: min(titleSize, 21), weight: .medium)).lineLimit(1)
                 if !subtitle.isEmpty && typeSize < .xxLarge {
-                    Text(verbatim: subtitle).font(.caption).foregroundStyle(.secondary)
+                    Text(verbatim: subtitle).interfaceText(.metadata).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle)
                 }
             }
@@ -878,7 +879,7 @@ private struct ConversationSearch: View {
                 } else if results.isEmpty && !busy && !model.fetching {
                     StatePanel(title: "没有找到匹配的消息", detail: "换个关键词试试。", symbol: "magnifyingglass")
                 } else {
-                    Section("已加载的消息中有 \(results.count) 条匹配") {
+                    Section("已加载的消息中有 \(results.count)\u{00a0}条匹配") {
                         ForEach(results) { result in
                             Button {
                                 matchID = result.id
@@ -984,7 +985,7 @@ struct Composer: View {
         }
     }
     private var compact: Bool {
-        if model.submission != nil { return true }
+        if model.submission != nil { return !typeSize.isAccessibilitySize }
         if keepExpanded { return false }
         return !typing.wrappedValue && model.draft.quotation == nil && !longDraft && model.files.isEmpty
             && model.sheet == nil
@@ -1034,11 +1035,11 @@ struct Composer: View {
                 ViewThatFits(in: .horizontal) {
                     if !effort.isEmpty {
                         HStack(spacing: 5) {
-                            Text(verbatim: title).font(.callout.weight(.medium))
-                            Text(verbatim: effort).font(.callout).foregroundStyle(Color.quiet)
+                            Text(verbatim: title).interfaceText(.emphasizedRow)
+                            Text(verbatim: effort).interfaceText(.row).foregroundStyle(Color.quiet)
                         }.fixedSize(horizontal: true, vertical: false)
                     }
-                    Text(verbatim: title).font(.callout.weight(.medium))
+                    Text(verbatim: title).interfaceText(.emphasizedRow)
                         .lineLimit(1).truncationMode(.middle)
                 }.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }.accessibilityLabel("选择模型，" + title)
@@ -1088,7 +1089,7 @@ struct Composer: View {
         HStack(spacing: 0) {
             if compact { attachments }
             TextField("消息", text: model.submission == nil ? $model.draft.text : .constant(""), prompt: Text(prompt).foregroundColor(.quiet), axis: .vertical)
-                .font(.body)
+                .interfaceText(.input)
                 .foregroundStyle(Color.ink)
                 .lineLimit(1...inputLines)
                 .accessibilityIdentifier("composer-input")
@@ -1369,7 +1370,7 @@ private struct DraftEditor: View {
     var body: some View {
         NavigationStack {
             TextEditor(text: $text).scrollContentBackground(.hidden)
-                .font(.body).lineSpacing(5).focused($focused).padding(10)
+                .interfaceText(.input).focused($focused).padding(10)
                 .glassPanel(20, focused: focused).padding(12)
                 .background { GlassCanvas(context: .reading) }
                 .navigationTitle("编辑消息").navigationBarTitleDisplayMode(.inline)

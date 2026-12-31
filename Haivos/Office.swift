@@ -222,7 +222,7 @@ private struct OfficeEvents: View {
                         Toggle(row.title.string, isOn: Binding(get: { row.enabled.flag }, set: { _ in change(row) }))
                             .disabled(busy)
                         Text(
-                            "每 \(row.interval_minutes.number) 分钟 · "
+                            "每 \(row.interval_minutes.number)\u{00a0}分钟 · "
                                 + String(row.next_at.string.prefix(16)).replacingOccurrences(of: "T", with: " ")
                         ).font(.caption).foregroundStyle(Color.subtext)
                     }

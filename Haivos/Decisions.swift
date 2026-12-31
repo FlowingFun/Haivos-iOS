@@ -25,7 +25,7 @@ struct DecisionInbox: View {
                     Text(item.needsPermission ? "等待确认" : item.kind.string == "browser" ? "网页登录" : "等待回答")
                         .font(.subheadline.weight(.medium))
                     Spacer()
-                    if items.count > 1 { Text("共 \(items.count) 项").font(.footnote).foregroundStyle(.secondary) }
+                    if items.count > 1 { Text("共 \(items.count)\u{00a0}项").font(.footnote).foregroundStyle(.secondary) }
                     Image(systemName: "chevron.up").font(.caption.weight(.semibold))
                 }.padding(.horizontal, 16).frame(minHeight: 44).contentShape(Capsule())
             }
@@ -78,15 +78,15 @@ private struct DecisionSheet: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 if asking {
-                    Text(prompts[draft.page].header.string.or("请你选择")).lineLimit(1)
+                    Text(prompts[draft.page].header.string.or("请你选择")).lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     if prompts.count > 1 {
-                        Text("\(draft.page + 1) / \(prompts.count)").monospacedDigit()
+                        Text("\(draft.page + 1) / \(prompts.count)").monospacedDigit().fixedSize()
                     }
                 } else {
                     Text("等待处理")
                 }
                 Spacer(minLength: 0)
-                if remaining > 0 { Text("另有 \(remaining) 项").font(.footnote) }
+                if remaining > 0 { Text("另有 \(remaining)\u{00a0}项").font(.footnote) }
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.subheadline.weight(.semibold))
                         .frame(width: 32, height: 32).background(.quaternary, in: Circle())
@@ -109,7 +109,7 @@ private struct DecisionSheet: View {
             if asking { footer(prompts) }
         }
         .disabled(busy)
-        .presentationBackground(Color.sheetSurface.opacity(solid ? 1 : 0.9))
+        .presentationBackground(Color.sheetSurface.opacity(solid ? 1 : 0.96))
         .presentationDetents(detents(asking: asking))
         .confirmationDialog("跳过本次询问？", isPresented: $skip, titleVisibility: .visible) {
             Button("跳过本次询问", role: .destructive) { submit(["answers": Fields(), "cancelled": true]) }
@@ -133,7 +133,7 @@ private struct DecisionSheet: View {
         let key = prompt.question.string
         let multi = prompt.multi_select.flag
         return VStack(alignment: .leading, spacing: 10) {
-            Text(verbatim: key).font(.title3.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: key).interfaceText(.question).fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader).padding(.bottom, 6)
             if multi { Text("可多选").font(.footnote).foregroundStyle(.secondary) }
             ForEach(prompt.options.items, id: \.label.string) { option in
@@ -151,7 +151,7 @@ private struct DecisionSheet: View {
             }
             TextField(prompt.options.items.isEmpty ? "输入回答" : "其他回答", text: Binding(
                 get: { draft.notes[key] ?? "" }, set: { draft.write($0, for: prompt) }), axis: .vertical)
-                .lineLimit(1...5).focused($writing).padding(.horizontal, 14).padding(.vertical, 12)
+                .interfaceText(.input).lineLimit(1...5).focused($writing).padding(.horizontal, 14).padding(.vertical, 12)
                 .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 16))
                 .accessibilityIdentifier("decision-note")
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -162,9 +162,9 @@ private struct DecisionSheet: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: option.label.string).font(.body.weight(.medium))
+                Text(verbatim: option.label.string).interfaceText(.emphasizedRow)
                 if !option.description.string.isEmpty {
-                    Text(verbatim: option.description.string).font(.subheadline).foregroundStyle(.secondary)
+                    Text(verbatim: option.description.string).interfaceText(.detail).foregroundStyle(Color.subtext)
                 }
             }.multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)

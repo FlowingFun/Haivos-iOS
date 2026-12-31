@@ -91,7 +91,7 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["inline-sidebar"].waitForNonExistence(timeout: 5))
     }
 
-    func testExecutionSummary() {
+    func testExecutionSummary() async throws {
         let app = launch("agent")
         let timing = find(app, "execution-summary")
         _ = find(app, "copy-answer")
@@ -101,9 +101,13 @@ final class NavigationTests: XCTestCase {
         XCTAssertFalse(app.buttons["tool-summary"].exists)
         timing.tap()
         find(app, "tool-summary").tap()
+        capture("navExecutionOpening")
+        try await Task.sleep(for: .milliseconds(450))
         capture("navExecutionTools")
         timing.tap()
+        capture("navExecutionClosing")
         XCTAssertTrue(app.buttons["tool-summary"].waitForNonExistence(timeout: 5))
+        capture("navExecutionClosed")
     }
 
     func testHomeInputClearance() {

@@ -1,5 +1,31 @@
 import Foundation
 
+// Shared measurements for native Markdown, streaming text and formula pages.
+// The OS scale and the app's reading preference are independent.
+struct ReplyTypography: Equatable {
+    var bodySize: CGFloat
+    var scale: CGFloat
+    var spacing: CGFloat
+    static let inlineRatio: CGFloat = 0.92
+    var body: CGFloat { bodySize * scale }
+    var secondary: CGFloat { max(14, bodySize - 1) * scale }
+    var spaceScale: CGFloat { min(1.55, max(0.9, body / 16)) }
+    var column: CGFloat { min(740, max(560, body * 41)) }
+
+    func size(level: Int, cell: Bool = false) -> CGFloat {
+        if cell { return secondary }
+        return (level == 1 ? 24 : level == 2 ? 22 : 16) * body / 16
+    }
+
+    func lineHeight(level: Int, cell: Bool = false, natural: CGFloat) -> CGFloat {
+        let height = cell ? secondary * 1.4 : (level == 1 ? 32 : level == 2 ? 28 : 24) * body / 16
+        // Five is the existing default. Keep it at 16/24 and do not
+        // squeeze below the natural height for a large fallback font.
+        let adjustment = level > 0 ? 0 : (spacing - 5) * scale
+        return max(natural, height + adjustment)
+    }
+}
+
 enum PreviewLanguage: String {
     case html, svg, css, js, ts, jsx, tsx, mermaid, vega, vegaLite
 
@@ -144,7 +170,7 @@ enum ReplyFormula {
         #math .katex{font-size:1.12em;letter-spacing:normal}
         #math .katex-display{margin:.45em 0;overflow:auto hidden;padding:4px 0}
         #math .katex-display>.katex{min-width:max-content}
-        code{font-size:.9em;background:rgba(128,128,128,.14);border-radius:4px}
+        code{font-family:ui-monospace,Menlo,monospace;font-size:\(ReplyTypography.inlineRatio)em;background:rgba(128,128,128,.14);border-radius:4px}
         </style><div id="math"></div><script>\(runtime)</script>
         """
     }

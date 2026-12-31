@@ -202,9 +202,9 @@ struct HaviHub: View {
                     .foregroundStyle(Color.subtext).frame(width: 24, height: 24).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     SearchMatchText(text: topic.title.string.or("新话题"), query: topicQuery)
-                        .font(.body).foregroundStyle(Color.ink).lineLimit(2)
+                        .interfaceText(.row).foregroundStyle(Color.ink).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     if !topic.shortDate.isEmpty {
-                        Text(topic.shortDate).font(.subheadline).foregroundStyle(Color.quiet)
+                        Text(topic.shortDate).interfaceText(.time).foregroundStyle(Color.quiet)
                     }
                 }
             }.padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
@@ -363,7 +363,7 @@ struct Inventory: View {
                     HaviPortrait(size: 76)
                     Text("Havi").font(.title2.weight(.semibold))
                 }.padding(.vertical, 12).frame(maxWidth: .infinity)
-                Text("活动").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("活动").interfaceText(.section).accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("havi-activity-list")
             }
             if mode == .books {
@@ -566,10 +566,10 @@ struct InventoryLabel: View {
                 .frame(width: 24, height: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 SearchMatchText(text: title.or("任务"), query: query)
-                    .font(.callout).foregroundStyle(Color.ink).lineLimit(type.isAccessibilitySize ? nil : 3)
+                    .interfaceText(.row).foregroundStyle(Color.ink).lineLimit(type.isAccessibilitySize ? nil : 3)
                 if timeline {
                     Text(verbatim: [statusName(status), date].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.subheadline).foregroundStyle(Color.quiet)
+                        .interfaceText(.time).foregroundStyle(Color.quiet)
                 } else {
                     let stacked = type.isAccessibilitySize
                     let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
@@ -578,7 +578,7 @@ struct InventoryLabel: View {
                         Text(statusName(status)).foregroundStyle(tint)
                         if !stacked { Spacer() }
                         if !date.isEmpty { Text(date).foregroundStyle(Color.quiet) }
-                    }.font(.caption)
+                    }.interfaceText(.metadata)
                 }
             }
         }.padding(.vertical, timeline ? 12 : 4)

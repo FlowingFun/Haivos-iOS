@@ -1097,7 +1097,37 @@ import Foundation
         precondition(spacingSample.boundary(before: 2).spacing(before: .heading("细节", 2)) == 24)
         precondition(spacingSample.boundary(before: 3).spacing(before: .code("swift", "foo()")) == 16)
         spacingSample.update("普通段落\n\n正文")
-        precondition(spacingSample.boundary(before: 1) == .other)
+        precondition(spacingSample.boundary(before: 1) == .paragraph)
+        let spacingFixture = "**先检查 `Haivos` 的版本。**\n\n- 打开 iOS 26\n- 核对 128 GB\n\n继续。\n\n## 细节\n\n正文"
+        let parsedSpacing = ReplyBlock.split(spacingFixture)
+        precondition(parsedSpacing.count == 5)
+        var streamSpacing = StreamingReply()
+        for ch in spacingFixture { streamSpacing.append(String(ch)) }
+        for i in 1..<parsedSpacing.count {
+            let gap = streamSpacing.boundary(before: i).spacing(before: parsedSpacing[i])
+            precondition(gap == parsedSpacing[i - 1].boundary.spacing(before: parsedSpacing[i]))
+            precondition(gap == [10, 16, 24, 8][i - 1])
+        }
+        streamSpacing.update("替换文本\n\n- 新清单")
+        precondition(streamSpacing.boundary(before: 1).spacing(before: .list([])) == 10)
+        let regular = ReplyTypography(bodySize: 16, scale: 1, spacing: 5)
+        precondition(regular.lineHeight(level: 0, natural: 19) == 24 && regular.column == 656)
+        precondition(regular.size(level: 1) == 24 && regular.lineHeight(level: 2, natural: 26) == 28)
+        for points: CGFloat in [14,16,22,25] {
+            for scale: CGFloat in [0.9,1,1.65,2.8] {
+                var last: CGFloat = 0
+                for step in 0...12 {
+                    let type = ReplyTypography(bodySize: points, scale: scale, spacing: CGFloat(step))
+                    let natural = 1.2 * type.body
+                    let line = type.lineHeight(level: 0, natural: natural)
+                    precondition(line >= natural && line >= last)
+                    precondition(type.secondary <= type.body && type.column <= 740)
+                    last = line
+                }
+            }
+        }
+        precondition(ReplyFormula.document(runtime: "").contains("font-size:0.92em"))
+        print("Streaming and replay spacing, inline code, line heights and dynamic sizes passed")
         let matrix = "\\[\n\\begin{matrix}\n1 & 2 \\\\\n\n3 & 4\n\\end{matrix}\n\\]"
         let math = "正文 $a^2$\n\n" + matrix + "\n\n末尾"
         var mathStream = StreamingReply()

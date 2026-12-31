@@ -8,26 +8,23 @@ private func rendererAsset(_ name: String) -> String? {
 
 struct FormulaText: View {
     let text: String
-    var level: Int = 0
+    let level: Int
+    let cell: Bool
+    let bold: Bool
+    let type: ReplyTypography
     @State private var height: CGFloat = 0
     @State private var nearby = false
-    @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var failed = false
-    @AppStorage("textSize") private var bodySize = 16.0
-    @AppStorage("spacing") private var spacing = 5.0
-    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     var body: some View {
-        let factor = bodySize / 16 * scale
-        let size = (level == 1 ? 24 : level == 2 ? 22 : 16) * factor
-        let line = (level == 1 ? 32 : level == 2 ? 28 : 24) * factor
+        let style = type.textStyle(level: level, cell: cell, bold: bold)
         ZStack(alignment: .topLeading) {
             if failed || height == 0 {
-                Text(verbatim: text).font(.system(size: size)).textSelection(.enabled)
+                Text(verbatim: text).modifier(style).textSelection(.enabled)
             }
             if !failed && nearby {
-                FormulaWebView(text: text, size: size, line: max(size, line + (spacing - 5) * scale),
-                               bold: level > 0, height: $height, failed: $failed)
+                FormulaWebView(text: text, size: style.font.pointSize, line: style.height,
+                               bold: level > 0 || bold, height: $height, failed: $failed)
                     .frame(maxWidth: .infinity).frame(height: max(1, height)).opacity(height > 0 ? 1 : 0)
             } else if !failed && height > 0 {
                 Color.clear.frame(height: height).accessibilityLabel(text)
@@ -48,7 +45,7 @@ struct FormulaText: View {
             }
         }
         #endif
-        .animation(reduced ? nil : .easeOut(duration: 0.15), value: height > 0)
+        .clipped()
     }
 }
 

@@ -93,7 +93,7 @@ struct Tools: View {
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 SearchMatchText(text: item.rawValue, query: search.term)
-                    .font(.body.weight(.medium)).fixedSize(horizontal: false, vertical: true)
+                    .interfaceText(.emphasizedRow).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if session.shortcuts.items.contains(item) {
                     Image(systemName: "pin.fill").font(.caption).foregroundStyle(.secondary).accessibilityLabel("已固定")
@@ -101,7 +101,7 @@ struct Tools: View {
             }
             if !search.term.isEmpty {
                 SearchMatchText(text: item.detail, query: search.term)
-                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .interfaceText(.metadata).foregroundStyle(Color.subtext).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 6)
             Image(systemName: item.cardIcon)
@@ -564,7 +564,7 @@ struct DeviceSpace: View {
         } label: {
             HStack(spacing: 8) {
                 ComputerIcon(online: true)
-                Text(device.name.string.or("电脑")).font(.callout.weight(.medium)).lineLimit(1)
+                Text(device.name.string.or("电脑")).interfaceText(.emphasizedRow).lineLimit(1)
                 Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.subtext)
             }.foregroundStyle(Color.ink).frame(minHeight: 44).contentShape(Rectangle())
         }.accessibilityLabel(device.name.string + "，更多操作")
@@ -632,7 +632,7 @@ struct DeviceSpace: View {
     }
 
     private func sectionTitle(_ title: String) -> some View {
-        Text(title).font(.callout.weight(.semibold)).foregroundStyle(Color.ink)
+        Text(title).interfaceText(.section).foregroundStyle(Color.ink)
             .frame(minHeight: max(32, lineHeight)).accessibilityAddTraits(.isHeader)
     }
 
@@ -650,7 +650,7 @@ struct DeviceSpace: View {
                     .contentTransition(reduceMotion ? .identity : .opacity)
                     .accessibilityHidden(true)
                 HStack(spacing: 6) {
-                    Text(project.name.string.or("未命名项目")).font(.callout.weight(.medium)).foregroundStyle(Color.ink)
+                    Text(project.name.string.or("未命名项目")).interfaceText(.emphasizedRow).foregroundStyle(Color.ink)
                         .lineLimit(2).multilineTextAlignment(.leading).frame(minHeight: lineHeight)
                     Image(systemName: "chevron.forward").font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(.secondary).fixedSize()
@@ -690,14 +690,14 @@ struct DeviceSpace: View {
                     : AnyLayout(HStackLayout(spacing: 8))
                 layout {
                     HStack(spacing: 8) {
-                        Text(item.title.string.or("新会话")).font(.callout).foregroundStyle(Color.ink)
+                        Text(item.title.string.or("新会话")).interfaceText(.row).foregroundStyle(Color.ink)
                             .multilineTextAlignment(.leading).lineLimit(stacked ? 3 : 2).frame(minHeight: lineHeight)
                         Spacer(minLength: 0)
                         if item.run_active.flag { runningMark }
                     }
                     let date = item.shortDate
                     if !date.isEmpty {
-                        Text(date).font(.footnote).foregroundStyle(Color.quiet).lineLimit(1).layoutPriority(1)
+                        Text(date).interfaceText(.time).foregroundStyle(Color.quiet).lineLimit(1).layoutPriority(1)
                     }
                 }.padding(.vertical, 6).frame(minHeight: 44)
                     .padding(.leading, project.isEmpty ? 0 : 36).contentShape(Rectangle())

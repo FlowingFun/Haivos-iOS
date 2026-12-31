@@ -74,7 +74,7 @@ struct GlassSearchField: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.subheadline).foregroundStyle(Color.subtext).accessibilityHidden(true)
-            TextField(prompt, text: $text).font(.callout).frame(minHeight: 44)
+            TextField(prompt, text: $text).interfaceText(.row).frame(minHeight: 44)
                 .focused($focused).textInputAutocapitalization(.never).autocorrectionDisabled()
                 .submitLabel(.search).onSubmit { submit(); focused = false }
             if !text.isEmpty {

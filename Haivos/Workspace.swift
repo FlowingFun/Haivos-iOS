@@ -181,7 +181,7 @@ struct MainTabs: View {
             VStack(spacing: 5) {
                 Text(greeting).fontWeight(.medium)
                 Text("今天想做些什么？").foregroundStyle(Color.quiet)
-            }.font(.system(size: greetingSize)).multilineTextAlignment(.center)
+            }.font(.system(size: greetingSize)).lineSpacing(3).multilineTextAlignment(.center)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
             if !index.latest.isEmpty {
@@ -234,9 +234,9 @@ struct MainTabs: View {
         // A small footer scrim avoids an offscreen alpha mask over the full
         // scrolling list. Keep it out of the scroll view's hit-test region.
         .overlay(alignment: .bottom) {
-            LinearGradient(colors: [.clear, Color(uiColor: .systemBackground).opacity(0.74)],
+            LinearGradient(colors: [.clear, Color.canvas.opacity(0.64), Color.canvas.opacity(0.94)],
                            startPoint: .top, endPoint: .bottom)
-                .frame(height: 80).allowsHitTesting(false)
+                .frame(height: 106).allowsHitTesting(false)
         }
         .ignoresSafeArea(.container, edges: .bottom)
         // Each button owns its lens. An outer glass container can composite
@@ -257,7 +257,7 @@ struct MainTabs: View {
                 target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
             } label: {
                 Text(item.title.string.or("新会话"))
-                    .font(.system(size: historySize)).tracking(0.1)
+                    .font(.system(size: historySize)).lineSpacing(2)
                     .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                     .multilineTextAlignment(.leading)
                     .contentShape(.interaction, Rectangle())
@@ -283,6 +283,7 @@ struct MainTabs: View {
                 Circle().fill(Color.positive).frame(width: 6, height: 6).accessibilityHidden(true)
             }
         }
+        .padding(.vertical, typeSize.isAccessibilitySize ? 6 : 0)
         .frame(minHeight: max(47.5, historySize * 1.5))
     }
 
@@ -294,7 +295,7 @@ struct MainTabs: View {
             HStack(spacing: 16) {
                 WorkspaceGlyph(tab: tab, sidebar: true).symbolVariant(.none)
                     .frame(width: 28).accessibilityHidden(true)
-                Text(tab.title).font(.system(size: linkSize, weight: .medium))
+                Text(tab.title).font(.system(size: linkSize, weight: .medium)).lineSpacing(2)
             }.contentShape(Rectangle())
         }
         .accessibilityIdentifier("sidebar-tab-\(tab.id)")
@@ -499,7 +500,7 @@ private struct RecentStack: View {
                         }.layoutPriority(1)
                     }
                 }.font(.system(size: textSize)).foregroundStyle(Color.quiet)
-            }.font(.system(size: textSize)).multilineTextAlignment(.leading)
+            }.font(.system(size: textSize)).lineSpacing(3).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
 
         }
@@ -571,7 +572,7 @@ struct RoomRow: View {
                     .accessibilityLabel("执行中")
             }
             VStack(alignment: .leading, spacing: 3) {
-                SearchMatchText(text: item.title.string.or("新会话"), query: query).font(.callout).tracking(0.1).lineLimit(2).foregroundStyle(Color.ink)
+                SearchMatchText(text: item.title.string.or("新会话"), query: query).interfaceText(.row).lineLimit(2).foregroundStyle(Color.ink)
                 if !detail.isEmpty { SearchMatchText(text: detail, query: query).font(.footnote).foregroundStyle(Color.subtext).lineLimit(1) }
             }
             Spacer(minLength: 0)
@@ -953,7 +954,7 @@ private struct MessageHits: View {
                             anchor: hit.message_id.string)
                     } label: {
                         VStack(alignment: .leading, spacing: 6) {
-                            SearchMatchText(text: hit.title.string.or("新会话"), query: query).font(.subheadline.weight(.semibold))
+                            SearchMatchText(text: hit.title.string.or("新会话"), query: query).interfaceText(.emphasizedRow)
                             SearchMatchText(text: result.snippet, query: query).font(.callout).foregroundStyle(Color.subtext).lineLimit(
                                 4)
                         }.padding(.vertical, 3)
