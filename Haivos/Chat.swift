@@ -119,7 +119,7 @@ struct Chat: View {
                 }
                 Spacer()
                 conversationMenu.labelStyle(.iconOnly)
-            }.buttonStyle(HaviHeaderButton()).padding(.horizontal, 16)
+            }.buttonStyle(WorkspaceHeaderButton()).padding(.horizontal, 16)
             HaviStatus(model: model, title: title, portrait: !showHaviStage, listening: typing,
                        covered: showingActivity) {
                 typing = false
@@ -173,17 +173,10 @@ struct Chat: View {
             }
             .toolbar {
                 if let home {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button(action: home.sidebar) { MenuGlyph() }.accessibilityLabel("打开侧栏")
-                            .accessibilityIdentifier(welcoming ? "home-sidebar" : "inline-sidebar")
-                    }
+                    WorkspaceHeader(sidebar: home.sidebar, identifier: welcoming ? "home-sidebar" : "inline-sidebar",
+                                    showAccount: !home.active, settings: home.preferences)
                 }
-                if let home, !home.active {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(action: home.preferences) { AccountAvatar(size: 26) }
-                            .accessibilityLabel("设置")
-                    }
-                } else if !isHavi {
+                if !isHavi && (home == nil || home?.active == true) {
                     ToolbarItem(placement: .principal) {
                         let title = model.room.title.or(model.submission.map { String($0.text.prefix(32)) } ?? model.room.channel.label)
                         Group {

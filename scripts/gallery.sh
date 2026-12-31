@@ -59,7 +59,7 @@ elif [[ "${1:-}" = --sessions ]]; then
 elif [[ "${1:-}" = --home ]]; then
     pages=(home homeOpen homeLarge tools toolsFull loginKeyboard homeKeyboard stopping agent questions dark homeOpenDark composeDark toolsDark agentDark questionsDark)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
-        pages=(cardColors typedHome inputRefold computer computerDismissed homeKeyboard stopping sendAccent dark composeDark)
+        pages=(cardColors avatar toolsAvatar haviThread typedHome inputRefold computer computerDismissed homeKeyboard stopping sendAccent dark toolsDark composeDark)
     fi
 elif [[ "${1:-}" = --navigation ]]; then
     # The UI tests capture interactive states again. In a follow-up
@@ -330,6 +330,12 @@ elif [[ "${1:-}" = --sessions ]]; then
         -only-testing:NavigationTests/NavigationTests/testExecutionSummary \
         -only-testing:NavigationTests/NavigationTests/testHomeModelControl \
         -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening
+elif [[ "${1:-}" = --home && "${PREVIEW_FOCUSED:-}" = true ]]; then
+    run_checks -only-testing:NavigationTests/NavigationTests/testWorkspaceHeader \
+        -only-testing:NavigationTests/NavigationTests/testInlineSend \
+        -only-testing:NavigationTests/NavigationTests/testHomeInputClearance \
+        -only-testing:NavigationTests/NavigationTests/testHaviTopicOpensOutsideSheet \
+        -only-testing:NavigationTests/NavigationTests/testStableTurn
 elif [[ "${1:-}" = --home ]]; then
     run_checks -only-testing:NavigationTests/NavigationTests/testHomeInputClearance \
         -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening \

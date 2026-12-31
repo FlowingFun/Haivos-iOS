@@ -1,14 +1,5 @@
 import SwiftUI
 
-struct MenuGlyph: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Capsule().frame(width: 18, height: 2)
-            Capsule().frame(width: 12, height: 2)
-        }.foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Circle())
-    }
-}
-
 struct MainTabs: View {
     @State private var selected: Int
 

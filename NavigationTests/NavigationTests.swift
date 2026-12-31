@@ -290,6 +290,24 @@ final class NavigationTests: XCTestCase {
         capture("navExecutionClosed")
     }
 
+    func testWorkspaceHeader() {
+        let app = launch("avatar")
+        let home = find(app, "home-sidebar")
+        let account = find(app, "workspace-account")
+        XCTAssertGreaterThanOrEqual(account.frame.width, 42)
+        XCTAssertEqual(account.frame.midY, home.frame.midY, accuracy: 1)
+        capture("navHomeAvatar")
+        home.tap()
+        _ = find(app, "sidebar-tab-0")
+        find(app, "sidebar-tab-2").tap()
+        let tools = find(app, "tools-sidebar")
+        let settings = find(app, "workspace-account")
+        XCTAssertEqual(tools.frame.midY, settings.frame.midY, accuracy: 1)
+        capture("navToolsAvatar")
+        settings.tap()
+        _ = find(app, "settings-profile")
+    }
+
     func testHomeInputClearance() {
         let app = launch()
         let home = find(app, "workspace-tab-0")

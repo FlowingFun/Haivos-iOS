@@ -303,7 +303,7 @@ struct AccountAvatar: View {
     var size: CGFloat
     var body: some View {
         if let image = session.profile.avatar {
-            Image(uiImage: image).resizable().scaledToFill()
+            Image(uiImage: image).renderingMode(.original).resizable().scaledToFill()
                 .frame(width: size, height: size).clipShape(Circle()).accessibilityHidden(true)
         } else {
             Text(String(session.displayName.prefix(1)).uppercased()).font(.system(size: size * (size > 44 ? 0.35 : 0.43), weight: .semibold))

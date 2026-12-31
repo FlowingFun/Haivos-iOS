@@ -63,13 +63,7 @@ struct Tools: View {
         .navigationDestination(item: $destination) { $0.screen }
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button(action: openSidebar) { MenuGlyph() }.accessibilityLabel("打开侧栏")
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink { Preferences() } label: { AccountAvatar(size: 26) }
-                    .accessibilityLabel("设置")
-            }
+            WorkspaceHeader(sidebar: openSidebar, identifier: "tools-sidebar")
         }
         #if DEBUG
         .onAppear {

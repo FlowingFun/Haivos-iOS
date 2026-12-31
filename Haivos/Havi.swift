@@ -1,14 +1,5 @@
 import SwiftUI
 
-struct HaviHeaderButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.body.weight(.medium)).foregroundStyle(Color.ink)
-            .frame(width: 42, height: 42).contentShape(Circle())
-            .floatingLens().opacity(configuration.isPressed ? 0.75 : 1)
-            .frame(width: 44, height: 44).contentShape(Rectangle())
-    }
-}
-
 struct HaviHub: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(Session.self) var session
@@ -461,7 +452,7 @@ struct Inventory: View {
                     Image(systemName: "ellipsis").frame(width: 42, height: 42)
                         .accessibilityLabel("活动操作")
                 }
-            }.buttonStyle(HaviHeaderButton()).padding(.horizontal, 16)
+            }.buttonStyle(WorkspaceHeaderButton()).padding(.horizontal, 16)
             VStack(spacing: 6) {
                 HaviPortrait(size: 64).padding(.top, -4)
                 Text("Havi").font(.title3.bold()).accessibilityAddTraits(.isHeader)

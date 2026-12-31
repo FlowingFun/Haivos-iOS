@@ -86,7 +86,7 @@
                          "preferencesColors", "preferencesColorsDark":
                         PushedPreview(page: page) { Preferences() }
                     case "projects": PushedPreview(page: page) { Projects() }
-                    case "toolsPinnedStart", "tools", "toolsSearch", "toolsLarge", "toolsDark", "toolsPin", "toolsFull", "toolsReplace", "toolsUnpin":
+                    case "toolsPinnedStart", "tools", "toolsAvatar", "toolsSearch", "toolsLarge", "toolsDark", "toolsPin", "toolsFull", "toolsReplace", "toolsUnpin":
                         MainTabs(selected: 2)
                     case "pinnedComputer": MainTabs(selected: Shortcut.computers.tabID)
                     default: MainTabs()
@@ -144,7 +144,11 @@
                     }
                     session.demo = api
                     session.account = Account(server: api.server, user: "小林", userID: "demo-" + page, token: "preview")
-                    if (["picker", "pickerDark", "avatar"].contains(page) || page.hasPrefix("preferences")),
+                    if ["avatar", "toolsAvatar"].contains(page), let sample = UIImage(named: "Emblem") {
+                        // Opaque to the edges, like a cropped photo from the picker.
+                        session.profile.uploaded(sample, url: "/sample?v=1")
+                        session.profile.rename("林一")
+                    } else if (["picker", "pickerDark"].contains(page) || page.hasPrefix("preferences")),
                         let sample = UIImage(named: "HaviMark") {
                         if !page.hasPrefix("preferences") { session.profile.uploaded(sample, url: "/sample?v=1") }
                         session.profile.rename("林一")
