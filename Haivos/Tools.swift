@@ -24,21 +24,25 @@ struct Tools: View {
             } else {
                 LazyVGrid(columns: columns, alignment: .leading, spacing: 20) {
                     ForEach(matches, id: \.self) { item in
-                        // Keep the context menu attached to one control, including
-                        // when changing the tab list while the menu dismisses.
-                        Button {
+                        // A single native menu owns both gestures. A separate
+                        // contextMenu on the glass button lost taps before the
+                        // action handler ran when returning from another tab.
+                        Menu {
+                            pinAction(item)
+                        } label: {
+                            card(item, search: search)
+                                .glassPanel(22.8, interactive: true, clear: true)
+                        } primaryAction: {
                             if let selectPinned, session.shortcuts.items.contains(item) {
                                 selectPinned(item)
                             } else {
                                 destination = item
                             }
-                        } label: {
-                            card(item, search: search)
-                        }.buttonStyle(GlassTile(radius: 22.8))
+                        }
+                            .menuIndicator(.hidden)
+                            .buttonStyle(.plain)
                             .transition(reduced ? .identity : .opacity)
-                            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 22.8, style: .continuous))
                             .accessibilityIdentifier("tool-\(item.tabID)")
-                            .contextMenu { pinAction(item) }
                             .accessibilityHint(item.detail + "。长按可管理底部导航")
                             .accessibilityActions { pinAction(item) }
                     }

@@ -50,7 +50,8 @@ struct MainTabs: View {
         .overlay {
             if (selected == WorkspaceTab.home.id && place == nil && target == nil)
                 || (selected == WorkspaceTab.more.id && moreAtRoot) {
-                SidebarLayer(presentation: sidebar, reveal: reveal, sidebarPanel: sidebarPanel(tabs))
+                SidebarLayer(presentation: sidebar, reveal: reveal, sidebarPanel: sidebarPanel(tabs),
+                             actions: sidebarActions)
             }
         }
     }
@@ -238,9 +239,6 @@ struct MainTabs: View {
                 .frame(height: 106).allowsHitTesting(false)
         }
         .ignoresSafeArea(.container, edges: .bottom)
-        // Each button owns its lens. An outer glass container can composite
-        // the whole footer above the glyphs when the drawer fades in.
-        .overlay(alignment: .bottom) { sidebarActions }
     }
 
     private func historyRow(_ item: JSON) -> some View {

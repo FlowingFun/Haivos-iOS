@@ -264,6 +264,7 @@ final class NavigationTests: XCTestCase {
 
     func testOpenThreadFromTools() {
         let app = launch()
+        capture("navTools")
         find(app, "tool-7").tap()
         find(app, "computer-project-p").tap()
         find(app, "computer-thread-1").tap()

@@ -88,10 +88,25 @@ private struct SidebarEdge: Shape {
     }
 }
 
-struct SidebarLayer<Panel: View>: View {
+// Keep the three live glass lenses out of the translating scroll layer.
+// Their backdrop stays in screen coordinates, including on a cancelled drag.
+private struct SidebarFooter: ViewModifier {
+    let input: SidebarTracking
+    let open: Bool
+    let reduced: Bool
+
+    func body(content: Content) -> some View {
+        let progress = input.position ?? (open ? 1 : 0)
+        content.opacity(SidebarPhases(progress: progress).content)
+            .animation(reduced ? nil : (open ? SidebarMotion.enter : SidebarMotion.exit), value: open)
+    }
+}
+
+struct SidebarLayer<Panel: View, Actions: View>: View {
     let presentation: SidebarPresentation
     let reveal: (Bool) -> Void
     let sidebarPanel: Panel
+    let actions: Actions
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.layoutDirection) private var layoutDirection
     @GestureState private var tracking = false
@@ -111,13 +126,18 @@ struct SidebarLayer<Panel: View>: View {
                     .modifier(SidebarCover(input: input, open: open, reduced: reduced))
                     .contentShape(Rectangle()).onTapGesture { reveal(false) }
                     .accessibilityHidden(true).allowsHitTesting(open)
-                sidebarPanel
-                    .frame(width: width, height: geometry.size.height)
+                ZStack(alignment: .bottom) {
+                    sidebarPanel
+                        .frame(width: width, height: geometry.size.height)
+                        .modifier(SidebarSlide(input: input, open: open, reduced: reduced,
+                                               travel: direction * SidebarDrag.travel(width: width)))
+                    actions
+                        .frame(width: width)
+                        .modifier(SidebarFooter(input: input, open: open, reduced: reduced))
+                }
                     .contentShape(Rectangle())
                     .accessibilityHidden(!open)
                     .accessibilityAction(.escape) { reveal(false) }
-                    .modifier(SidebarSlide(input: input, open: open, reduced: reduced,
-                                           travel: direction * SidebarDrag.travel(width: width)))
                     .simultaneousGesture(sidebarGesture(opening: false, width: width))
                     .allowsHitTesting(open)
                 Color.clear.frame(width: 28).contentShape(SidebarEdge())
