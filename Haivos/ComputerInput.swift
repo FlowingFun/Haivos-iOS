@@ -187,7 +187,7 @@ struct ComputerInput: View {
                 }.padding(.horizontal, 12).padding(.top, 6)
             }
         }
-        .background(Color.canvas.ignoresSafeArea())
+        .background(GlassCanvas())
         .presentationDetents(size.isAccessibilitySize ? [.large] : [.fraction(0.42), .large])
         .presentationDragIndicator(.visible)
     }

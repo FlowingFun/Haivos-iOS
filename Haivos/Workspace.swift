@@ -452,8 +452,8 @@ private struct RecentCard: View, Equatable {
     let item: JSON
     let name: String
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .subheadline) private var textSize: CGFloat = 15
-    @ScaledMetric(relativeTo: .footnote) private var metadataSize: CGFloat = 13.5
+    @ScaledMetric(relativeTo: .subheadline) private var textSize: CGFloat = 15.5
+    @ScaledMetric(relativeTo: .footnote) private var metadataSize: CGFloat = 14
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.name == rhs.name && lhs.item.title.string == rhs.item.title.string
@@ -504,44 +504,33 @@ private struct RecentBadge: View {
     let project: Bool
 
     var body: some View {
-        ZStack {
-            if running {
-                Circle().fill(Color.adaptive(0xF0EBFF, 0x382D56))
-                Circle().fill(ramp(0xAE82FF, 0x6638EB)).frame(width: 27, height: 27)
-                Image(systemName: "bolt.fill").font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(.white)
-            } else if project {
-                Circle().fill(Color.adaptive(0xFFF3DF, 0x49351F))
-                Image(systemName: "folder.fill").font(.system(size: 24, weight: .medium))
-                    .foregroundStyle(ramp(0xFFB431, 0xF47A19))
-                RoundedRectangle(cornerRadius: 2.5).fill(.white.opacity(0.93))
-                    .frame(width: 20, height: 10).offset(y: 0.5)
-                RoundedRectangle(cornerRadius: 3.5).fill(ramp(0xFFDA63, 0xFF9A1F))
-                    .frame(width: 27, height: 14).offset(y: 3.5)
-            } else {
-                Circle().fill(Color.adaptive(0xE5F4FF, 0x18374D))
-                Image(systemName: "bubble.right.fill").font(.system(size: 17))
-                    .foregroundStyle(ramp(0x6BE6E4, 0x24B9D7)).offset(x: 5, y: 4)
-                Image(systemName: "bubble.left.fill").font(.system(size: 21))
-                    .foregroundStyle(ramp(0x47BCFF, 0x2265EE)).offset(x: -2, y: -1.5)
-                HStack(spacing: 2) {
-                    ForEach(0..<3, id: \.self) { _ in Circle().fill(.white).frame(width: 2.7, height: 2.7) }
-                }.offset(x: -2, y: -3)
-            }
-        }
-        .symbolRenderingMode(.monochrome)
-        .frame(width: 44, height: 44).accessibilityHidden(true)
-    }
-
-    private func ramp(_ start: UInt32, _ end: UInt32) -> LinearGradient {
-        LinearGradient(colors: [Color.adaptive(start, start), Color.adaptive(end, end)],
-                       startPoint: .topLeading, endPoint: .bottomTrailing)
+        CardGlyph(symbol: running ? "bolt" : (project ? "folder" : "ellipsis.bubble"),
+                  tone: running ? .violet : (project ? .amber : .sky),
+                  round: running, halo: true)
     }
 }
 
 private struct RecentPlate: View {
     var body: some View {
         CardSurface(radius: 22, stacked: true)
+    }
+}
+
+// Use a single, darker silhouette behind the stack. It contains no copy of
+// the first card, so dragging cannot reveal a duplicate label or hit target.
+private struct RecentBacking: View {
+    @Environment(\.accessibilityReduceTransparency) private var solid
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
+        let base = LinearGradient(
+            colors: [Color.adaptive(0xc8ccdf, 0x52576c), Color.adaptive(0xdaddec, 0x343747),
+                     Color.adaptive(0xd7deee, 0x54596c)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        shape.fill(solid || contrast == .increased ? AnyShapeStyle(Color.line) : AnyShapeStyle(base))
+            .overlay { shape.strokeBorder(Color.sheetSurface.opacity(0.45), lineWidth: 0.75) }
+            .shadow(color: Color.cardShade.opacity(0.13), radius: 8, y: 4)
+            .padding(.horizontal, 10).allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -566,7 +555,7 @@ private struct RecentStackMotion: ViewModifier {
         content
             .background {
                 if stacked {
-                    RecentPlate().scaleEffect(0.96, anchor: .bottom)
+                    RecentBacking()
                         .offset(y: 13 + max(0, -distance) * 9)
                         .transition(.identity)
                 }

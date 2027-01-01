@@ -19,8 +19,9 @@
             case "answerCalc", "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
                 DeviceSpace(device: JSON(["id": "mac", "name": "MacBook Pro"]))
             case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft", "computerLongDraft", "computerDraftDark", "computerFocus", "computerDismissed": Tools()
-            case "devices", "office", "officeDark", "library", "schedule", "models": Tools()
-            case "usage", "usageDark", "usageLarge", "usageEmpty", "reading", "memories", "memoriesDark", "haviMemories": Preferences()
+            case "devices", "office", "officeDark", "library", "libraryDark", "schedule", "scheduleDark",
+                 "projects", "projectsDark", "models", "modelsDark", "extensions", "extensionsDark": Tools()
+            case "usage", "usageDark", "usageLarge", "usageEmpty", "reading", "readingDark", "memories", "memoriesDark", "haviMemories": Preferences()
             case "haviChat": HaviHub()
             default: Color.clear.navigationTitle("首页")
             }
@@ -54,7 +55,7 @@
                             source: "这周有两项优先任务。\n\n周三前，确认离线状态下的草稿恢复。\n\n周五前，完成文件预览验收。", canQuote: true,
                             quote: .constant(""))
                     case "usage", "usageDark", "usageLarge", "usageEmpty": PushedPreview(page: page) { UsagePage() }
-                    case "reading": PushedPreview(page: page) { ReadingSettings() }
+                    case "reading", "readingDark": PushedPreview(page: page) { ReadingSettings() }
                     case "computer", "computerDark", "computerOpen", "computerLarge", "computerLoading", "computerEmpty", "computerPair", "computerOpenDark", "computerNoHost", "computerDraft", "computerLongDraft", "computerDraftDark", "computerFocus", "computerDismissed":
                         PushedPreview(page: page) { Devices() }
                     case "answerCalc", "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval":
@@ -62,14 +63,14 @@
                             Chat(room: Room(channel: .computer("mac"), id: "1", title: page == "activityEmpty" ? "新会话" : "梳理本周发布计划",
                                             project: "p", context: "MacBook Pro · 移动端"))
                         }
-                    case "library": PushedPreview(page: page) { Management(kind: .library) }
-                    case "schedule": PushedPreview(page: page) { Management(kind: .schedule) }
+                    case "library", "libraryDark": PushedPreview(page: page) { Management(kind: .library) }
+                    case "schedule", "scheduleDark": PushedPreview(page: page) { Management(kind: .schedule) }
                     case "devices": PushedPreview(page: page) { Devices() }
                     case "extensions", "extensionsDark", "extensionsLarge":
                         PushedPreview(page: page) { ExtensionCatalog() }
                     case "haviMemories": PushedPreview(page: page) { MemoryList(havi: true) }
                     case "memories", "memoriesDark": PushedPreview(page: page) { MemoryList() }
-                    case "models", "modelsOpen": PushedPreview(page: page) { ModelDirectory() }
+                    case "models", "modelsOpen", "modelsDark": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
                     case "answerCompare", "answerFlow", "answerProgram", "questions", "questionsDark", "questionsLarge", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
@@ -85,7 +86,7 @@
                     case "profile", "profileDark", "profileLarge", "preferences", "preferencesDark", "preferencesLarge", "preferencesSearch", "preferencesGeneral", "preferencesAbout",
                          "preferencesColors", "preferencesColorsDark":
                         PushedPreview(page: page) { Preferences() }
-                    case "projects": PushedPreview(page: page) { Projects() }
+                    case "projects", "projectsDark": PushedPreview(page: page) { Projects() }
                     case "toolsPinnedStart", "tools", "toolsAvatar", "toolsSearch", "toolsLarge", "toolsDark", "toolsPin", "toolsFull", "toolsReplace", "toolsUnpin":
                         MainTabs(selected: 2)
                     case "pinnedComputer": MainTabs(selected: Shortcut.computers.tabID)

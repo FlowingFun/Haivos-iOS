@@ -202,7 +202,6 @@ struct WorkspaceTabs<Root: View>: View {
     let home: Root
     let tabs: [WorkspaceTab]
     @State private var hidesTabs = false
-    @State private var reading = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -227,7 +226,15 @@ struct WorkspaceTabs<Root: View>: View {
                     }
                 }
                 .onPreferenceChange(HideWorkspaceTabs.self) { hidesTabs = $0 }
-                .onPreferenceChange(ReadingPage.self) { reading = $0 }
+                // The tab host clips its children's shadows at the bottom edge.
+                // Fade only the last 10 pt of clearance, without moving any controls.
+                .overlay(alignment: .bottom) {
+                    if !hidesTabs && proxy.safeAreaInsets.bottom < 80 {
+                        LinearGradient(colors: [Color.paper.opacity(0), Color.paper],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: 10).allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                }
                 if !hidesTabs && proxy.safeAreaInsets.bottom < 80 {
                     WorkspaceTabStrip(selected: $selected, tabs: tabs, width: proxy.size.width)
                         .padding(.bottom, max(-14, 20 - proxy.safeAreaInsets.bottom))
@@ -235,7 +242,7 @@ struct WorkspaceTabs<Root: View>: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background((reading ? Color.paper : Color.canvas).ignoresSafeArea())
+            .background(Color.paper.ignoresSafeArea())
             #if DEBUG
             // The final geometry alone cannot detect a transient hide during dismissal.
             .onChange(of: hidesTabs || proxy.safeAreaInsets.bottom >= 80) { _, hidden in
@@ -251,11 +258,6 @@ struct WorkspaceTabs<Root: View>: View {
             if !tabs.contains(where: { $0.id == selected }) { selected = WorkspaceTab.more.id }
         }
     }
-}
-
-struct ReadingPage: PreferenceKey {
-    static let defaultValue = false
-    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
 }
 
 struct HideWorkspaceTabs: PreferenceKey {

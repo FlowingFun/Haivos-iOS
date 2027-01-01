@@ -68,7 +68,6 @@ struct GlassCanvas: View {
                     .renderingMode(.original).resizable()
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
-            .preference(key: ReadingPage.self, value: context == .reading)
     }
 }
 
@@ -177,7 +176,8 @@ private struct GlassPanel: ViewModifier {
             // Use clear glass only over our own background. Floating text controls
             // above scrolling content need the system's adaptive regular material.
             if let dye {
-                Color.clear
+                shape.fill(LinearGradient(colors: [.white.opacity(0.12), .clear, .black.opacity(0.035)],
+                                          startPoint: .topLeading, endPoint: .bottomTrailing))
                     .glassEffect(.regular.tint(dye).interactive(interactive && !reduced), in: shape)
             } else if clear {
                 shape.fill(tint).glassEffect(.clear.interactive(interactive && !reduced), in: shape)
@@ -211,6 +211,7 @@ private struct GlassInput: ViewModifier {
 struct ComposerGlass: ViewModifier {
     let compact: Bool
     let focused: Bool
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
@@ -223,8 +224,18 @@ struct ComposerGlass: ViewModifier {
                     .overlay { shape.strokeBorder(Color.ink.opacity(0.4), lineWidth: 1) }
             }
         } else if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.tint(Color.glassTint.opacity(focused ? 0.18 : 0.12)).interactive(!reduced), in: shape)
-                .overlay { LensRim(shape: shape, focused: focused, subtle: !focused) }
+            // Light the top of the same lens. The system draws its own rim in
+            // dark mode, where a second stroke reads as a bright grey outline.
+            let dark = scheme == .dark
+            let sheen = LinearGradient(
+                colors: [.white.opacity(dark ? 0.09 : 0.52), .white.opacity(dark ? 0.012 : 0.12),
+                         Color.glassTint.opacity(dark ? 0.15 : 0.07)],
+                startPoint: .topLeading, endPoint: UnitPoint(x: 0.28, y: 1))
+            content.background { shape.fill(sheen).allowsHitTesting(false) }
+                .glassEffect(.regular.tint(Color.glassTint.opacity(focused ? 0.18 : 0.10)).interactive(!reduced), in: shape)
+                .overlay {
+                    if !dark || focused { LensRim(shape: shape, focused: focused, subtle: !focused) }
+                }
         } else {
             content.background {
                 shape.fill(.thinMaterial)
@@ -421,6 +432,57 @@ struct ComposerAction: View {
         .buttonStyle(ComposerActionStyle())
         .frame(width: 44, height: 44)
         .animation(reduced ? nil : .easeInOut(duration: 0.15), value: stopping)
+    }
+}
+
+// The stack and the tools grid share the same small enamel symbols.
+struct CardGlyph: View {
+    enum Tone {
+        case sky, amber, violet, indigo, mint, rose, slate
+        var colors: (UInt32, UInt32) {
+            switch self {
+            case .sky: (0x75d8ff, 0x2287df)
+            case .amber: (0xffda83, 0xe89b28)
+            case .violet: (0xb899ff, 0x7452dc)
+            case .indigo: (0x8eabff, 0x495ad8)
+            case .mint: (0x76ebc7, 0x199d8a)
+            case .rose: (0xff94bc, 0xcc457f)
+            case .slate: (0x9097ab, 0x535865)
+            }
+        }
+    }
+
+    let symbol: String
+    let tone: Tone
+    var round = false
+    var halo = false
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        let (top, bottom) = tone.colors
+        let base = Color.adaptive(bottom, bottom)
+        let bright = Color.adaptive(top, top)
+        let shape = RoundedRectangle(cornerRadius: round ? 14 : 9, style: .continuous)
+        let high = contrast == .increased
+        let fill = LinearGradient(colors: [high ? base : bright, base],
+                                  startPoint: .topLeading, endPoint: .bottomTrailing)
+        Image(systemName: symbol)
+            .font(.system(size: 16, weight: .semibold)).symbolRenderingMode(.monochrome)
+            .foregroundStyle(.white).frame(width: 27, height: 27)
+            .background {
+                shape.fill(fill)
+                    .overlay { if high { shape.fill(.black.opacity(0.32)) } }
+                    .overlay { shape.strokeBorder(.white.opacity(0.25), lineWidth: 0.6) }
+                    .shadow(color: base.opacity(0.23), radius: 3, y: 2)
+            }
+            .frame(width: halo ? 42 : 27, height: halo ? 42 : 27)
+            .background {
+                if halo {
+                    Circle().fill(LinearGradient(colors: [base.opacity(0.20), base.opacity(0.07)],
+                                                 startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
+            }
+            .accessibilityHidden(true)
     }
 }
 

@@ -17,18 +17,21 @@ container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
 if [[ "${1:-}" = --sweep ]]; then
-    pages=(launch login register loginKeyboard registerKeyboard cardColors homeOpen sidebar tools toolsFull typedHome inputRefold
-           computerOpen computerDraft computerLongDraft computerDismissed agentOpen activityOpen haviThread
-           answerHavi answerCalc answerCompare answerFlow richReply questions haviWorking haviWaiting haviActivity
-           preferences preferencesGeneral preferencesSearch profile usage reading memories projects library
+    # Let the simulator finish its first-use keyboard tutorial before the invitation field.
+    pages=(launch login register loginKeyboard home homeKeyboard registerKeyboard cardColors homeOpen sidebar sidebarAccent
+           tools toolsFull typedHome inputRefold computer computerOpen computerDraft computerLongDraft computerDismissed
+           agent agentOpen activityOpen haviThread answerHavi answerCalc answerCompare answerFlow richReply questions
+           haviWorking haviWaiting haviActivity preferences preferencesGeneral preferencesSearch profile usage
+           reading memories projects library schedule models extensions
            homeLarge toolsLarge computerLarge preferencesLarge questionsLarge haviWorkingLarge
-           launchDark loginDark registerDark dark homeOpenDark sidebarDark toolsDark computerDark computerDraftDark preferencesDark preferencesColorsDark haviThreadDark haviReplyDark haviActivityDark answerHaviDark agentDark questionsDark)
+           launchDark loginDark registerDark dark homeOpenDark sidebarDark sidebarAccentDark toolsDark composeDark
+           computerDark computerDraftDark preferencesDark preferencesColorsDark profileDark usageDark
+           readingDark memoriesDark projectsDark libraryDark scheduleDark modelsDark extensionsDark
+           haviThreadDark haviReplyDark haviActivityDark answerHaviDark agentDark activityOpenDark richReplyDark questionsDark)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
-        pages=(launch login register loginKeyboard registerKeyboard home avatar cardColors homeOpen sidebar tools toolsAvatar toolsFull
-               haviThread haviWorking haviActivity typedHome inputRefold computer computerDraft computerDismissed activityOpen
-               agent agentOpen answerCompare richReply answerHavi questions profile usage preferences preferencesLarge sidebarAccent sendAccent
-               launchDark loginDark registerDark dark homeOpenDark sidebarDark composeDark toolsDark computerDark computerDraftDark activityOpenDark
-               preferencesDark preferencesColorsDark profileDark usageDark questionsDark sidebarAccentDark agentDark haviThreadDark haviActivityDark richReplyDark answerHaviDark)
+        pages=(avatar cardColors toolsAvatar toolsFull haviThread haviWorking typedHome inputRefold computer computerDismissed
+               agentOpen answerCompare questions login register profile preferences preferencesLarge sidebarAccent sendAccent
+               loginDark registerDark composeDark toolsDark preferencesColorsDark questionsDark sidebarAccentDark)
     fi
 elif [[ "${1:-}" = --island ]]; then
     pages=(cardColors homeOpen typedHome homeKeyboard computer computerDraft haviThread haviWorking haviWaiting haviWorkingLarge haviStatusMotion homeOpenDark haviReplyDark)
@@ -276,6 +279,9 @@ elif [[ "${1:-}" = --sweep ]]; then
         -only-testing:NavigationTests/NavigationTests/testSettingsSections \
         -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
         -only-testing:NavigationTests/NavigationTests/testHaviStatusOpensActivity \
+        -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
+        -only-testing:NavigationTests/NavigationTests/testHomeInputClearance \
+        -only-testing:NavigationTests/NavigationTests/testHomeStackSwipes \
         -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening
 elif [[ "${1:-}" = --island ]]; then
     run_checks -only-testing:NavigationTests/NavigationTests/testHaviStatusOpensActivity \

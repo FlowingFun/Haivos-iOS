@@ -108,16 +108,7 @@ struct Tools: View {
                     .interfaceText(.metadata).foregroundStyle(Color.subtext).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 6)
-            Image(systemName: item.cardIcon)
-                .font(.system(size: 16, weight: .semibold)).symbolRenderingMode(.monochrome)
-                .foregroundStyle(.white).frame(width: 27, height: 27)
-                .background {
-                    let shape = RoundedRectangle(cornerRadius: item == .schedule ? 14 : 9, style: .continuous)
-                    shape.fill(item.cardGradient)
-                        .overlay { shape.strokeBorder(.white.opacity(0.22), lineWidth: 0.6) }
-                        .shadow(color: Color.cardShade.opacity(0.17), radius: 3, y: 2)
-                }
-                .accessibilityHidden(true)
+            CardGlyph(symbol: item.cardIcon, tone: item.cardTone, round: item == .schedule)
         }.padding(16).frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
             .foregroundStyle(Color.ink).multilineTextAlignment(.leading)
             .contentShape(shape)
@@ -159,18 +150,16 @@ extension Shortcut {
         }
     }
 
-    fileprivate var cardGradient: LinearGradient {
-        let pair: (UInt32, UInt32) = switch self {
-        case .projects: (0x75d8ff, 0x2287df)
-        case .library: (0xffda83, 0xe89b28)
-        case .schedule: (0xb899ff, 0x7452dc)
-        case .computers: (0x8eabff, 0x495ad8)
-        case .extensions: (0x76ebc7, 0x199d8a)
-        case .models: (0xff94bc, 0xcc457f)
-        default: (0x9097ab, 0x535865)
+    fileprivate var cardTone: CardGlyph.Tone {
+        switch self {
+        case .projects: .sky
+        case .library: .amber
+        case .schedule: .violet
+        case .computers: .indigo
+        case .extensions: .mint
+        case .models: .rose
+        default: .slate
         }
-        return LinearGradient(colors: [.adaptive(pair.0, pair.0), .adaptive(pair.1, pair.1)],
-                              startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     fileprivate var detail: String {
