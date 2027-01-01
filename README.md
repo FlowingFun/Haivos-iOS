@@ -29,7 +29,7 @@ SwiftUI 智能工作台，支持 iOS 17 及以上版本的 iPhone 和 iPad。分
 ```sh
 scripts/test.sh
 scripts/benchmark.sh
-HAIVOS_API_BASE_URL=https://example.org scripts/build-ipa.sh 1.2.18 1
+HAIVOS_API_BASE_URL=https://example.org scripts/build-ipa.sh 1.2.19 1
 ```
 
 将示例替换为已启用统一账号和移动端接口的 HTTPS 根地址。若部署在子路径上，请保留前缀。客户端会补上 `/api/v1`。Xcode 调试时在本机设置 `HAIVOS_API_BASE_URL`。构建脚本生成 `build/Haivos.ipa` 并打印 SHA-256，同时将应用图标导出到 `build/icon.png`，供订阅源使用。
