@@ -813,12 +813,13 @@ private struct BubbleDisplayGate: UIViewRepresentable {
             super.didMoveToWindow()
             stop()
             guard window != nil, start != nil else { return }
-            let display = CADisplayLink(target: self, selector: #selector(tick))
+            let display = CADisplayLink(target: self, selector: #selector(tick(_:)))
             clock = display
             display.add(to: .main, forMode: .common)
         }
 
-        @objc private func tick() {
+        @objc private func tick(_ sender: CADisplayLink) {
+            guard sender === clock, window != nil else { sender.invalidate(); return }
             guard primed else { primed = true; return }
             stop()
             let action = start
