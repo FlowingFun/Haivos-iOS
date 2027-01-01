@@ -224,7 +224,6 @@ struct MainTabs: View {
                 #endif
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollIndicators(.hidden)
-                .refreshable { await load() }
                 .overlay(alignment: .bottom) {
                     LinearGradient(colors: [.clear, Color.canvas.opacity(0.64), Color.canvas.opacity(0.94)],
                                    startPoint: .top, endPoint: .bottom)
