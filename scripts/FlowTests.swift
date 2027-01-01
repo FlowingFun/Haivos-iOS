@@ -272,7 +272,7 @@ import Foundation
         for step in -1...101 {
             let phase = SidebarPhases(progress: CGFloat(step) / 100)
             precondition((0...1).contains(phase.content) && (0...1).contains(phase.backdrop))
-            precondition(phase.content <= phase.backdrop)
+            precondition(phase.content <= phase.backdrop && (-32...0).contains(phase.leadingOffset))
             if (1..<100).contains(step) { precondition(phase.content == Double(step) / 100) }
             if step <= 0 { precondition(phase.backdrop == 0) }
             if step >= 100 { precondition(phase.content == 1) }
@@ -309,20 +309,27 @@ import Foundation
                 let opening = swipe.preview(opening: true, width: width, reduced: false)!
                 let closing = swipe.preview(opening: false, width: width, reduced: false)
                 precondition(abs(opening * travel - min(distance, travel)) < 0.001)
-                precondition(swipe.horizontalLocked && closing == nil)
+                precondition(swipe.horizontalLocked && closing == 1 - opening)
+                let panel = SidebarPhases(progress: closing!)
+                precondition(abs(panel.leadingOffset + 32 * opening) < 0.001)
                 let committed = swipe.commits(horizontal: distance, vertical: 0, projected: distance, width: width)
-                precondition(committed == (distance >= travel / 2))
+                precondition(committed == (distance >= width / 6))
             }
             swipe.update(horizontal: 36, vertical: 0)
             let initial = SidebarPhases(progress: swipe.preview(opening: true, width: width, reduced: false)!)
-            precondition(initial.backdrop == 1 && initial.content > 0)
+            precondition(initial.backdrop > initial.content && initial.backdrop < 1)
+            let partial = swipe.preview(opening: false, width: width, reduced: false)!
+            swipe.update(horizontal: 8, vertical: 1)
+            precondition(swipe.preview(opening: false, width: width, reduced: false)! > partial)
+            swipe.update(horizontal: 0, vertical: 1)
+            precondition(swipe.preview(opening: false, width: width, reduced: false) == 1)
             precondition(!swipe.commits(horizontal: width * 0.27, vertical: 0, projected: width * 0.09, width: width))
         }
         swipe.update(horizontal: 100, vertical: 5)
         precondition(swipe.preview(opening: false, width: 400, reduced: true) == nil)
         precondition(swipe.preview(opening: true, width: 400, reduced: true) == nil)
         swipe.update(horizontal: 600, vertical: 5)
-        precondition(swipe.preview(opening: false, width: 400, reduced: false) == nil)
+        precondition(swipe.preview(opening: false, width: 400, reduced: false) == 0)
         precondition(swipe.preview(opening: true, width: 400, reduced: false) == 1)
         swipe.update(horizontal: -5, vertical: 1)
         precondition(swipe.distance == 0)

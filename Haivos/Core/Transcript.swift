@@ -895,13 +895,17 @@ struct SidebarPhases {
     let backdrop: Double
     let content: Double
 
+    let leadingOffset: CGFloat
+
     init(progress: CGFloat) {
-        let fraction = Double(min(1, max(0, progress)))
-        // Cover the page during the first ~24 pt on a 402 pt phone.
-        // The remainder tracks the panel, not the full screen width.
-        let cover = 0.18
-        backdrop = min(1, fraction / cover)
-        content = fraction
+        let visible = min(1, max(0, progress))
+        let remaining = 1 - visible
+        // The glass leads the text so the two pages remain legible in flight.
+        backdrop = Double(1 - remaining * remaining)
+        content = Double(visible)
+        // A single short horizontal path for the entire panel. No vertical
+        // translation and no travel beyond either endpoint on overscroll.
+        leadingOffset = -32 * remaining
     }
 }
 
@@ -924,13 +928,13 @@ struct SidebarDrag: Equatable {
         distance = max(0, horizontal)
     }
 
-    // Distance to fully reveal the glass from the edge. Dismissal only
-    // changes visibility on release, never the panel's frame or opacity.
-    static func travel(width: CGFloat) -> CGFloat { max(1, width / 3) }
+    // Leave room to preview or reverse a swipe beyond its commit threshold.
+    static func travel(width: CGFloat) -> CGFloat { max(1, width * 0.62) }
 
     func preview(opening: Bool, width: CGFloat, reduced: Bool) -> CGFloat? {
-        guard opening, axis == .forward, !reduced, width > 0 else { return nil }
-        return min(1, distance / Self.travel(width: width))
+        guard axis == .forward, !reduced, width > 0 else { return nil }
+        let fraction = min(1, distance / Self.travel(width: width))
+        return opening ? fraction : 1 - fraction
     }
 
     func commits(horizontal: CGFloat, vertical: CGFloat, projected: CGFloat, width: CGFloat) -> Bool {
@@ -938,8 +942,7 @@ struct SidebarDrag: Equatable {
               horizontal > 0, width > 0 else { return false }
         // A deliberate reversal near the release point cancels the swipe.
         if projected < horizontal - width * 0.12 && projected < width * 0.5 { return false }
-        let travel = Self.travel(width: width)
-        return projected >= travel * 0.6 || horizontal >= travel * 0.5
+        return projected >= width / 5 || horizontal >= width / 6
     }
 }
 

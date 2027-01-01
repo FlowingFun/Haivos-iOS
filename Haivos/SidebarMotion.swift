@@ -17,7 +17,7 @@ private enum SidebarMotion {
     static let scale = 1.0
     #endif
 
-    // One stationary presentation, including when reversing an edge swipe.
+    // The glass and the content settle together from the last drag sample.
     static let settle = Animation.spring(response: 0.265 * scale, dampingFraction: 1, blendDuration: 0)
 }
 
@@ -26,7 +26,6 @@ private enum SidebarMotion {
 @Observable private final class SidebarTracking {
     @ObservationIgnored var swipe = SidebarDrag()
     private(set) var position: CGFloat?
-    private(set) var cover: Double?
 
     // A zero-alpha SwiftUI subtree can defer creating both the material
     // and its text layers until the first gesture. Give it a single idle
@@ -40,44 +39,45 @@ private enum SidebarMotion {
     func set(_ progress: CGFloat?) {
         guard position != progress else { return }
         position = progress
-        let next = progress.map { SidebarPhases(progress: $0).backdrop }
-        if cover != next { cover = next }
     }
 }
 
-// Keep raw progress out of GeometryReader and the gesture definitions.
-// Once the first 18% is covered the material no longer observes drag ticks.
+// Read progress inside the two drawing modifiers only. The gesture, layout
+// and conversation list do not need an update on each movement.
 private struct SidebarCover: ViewModifier {
     let input: SidebarTracking
     let open: Bool
     let reduced: Bool
 
     func body(content: Content) -> some View {
-        let opacity = input.cover ?? (open ? 1 : 0)
-        content.opacity(input.opacity(opacity))
-            .animation(reduced ? nil : SidebarMotion.settle, value: opacity)
+        let phase = SidebarPhases(progress: input.position ?? (open ? 1 : 0))
+        let alpha = input.opacity(phase.backdrop)
+        content.animation(reduced || input.position != nil || input.preparing ? nil : SidebarMotion.settle) {
+            $0.opacity(alpha)
+        }
     }
 }
 
-// The title, history viewport and footer share screen coordinates. On a
-// dismiss gesture the panel stays put until the swipe is committed.
+// Move the title, history and footer as one layer, including on cancellation.
 private struct SidebarContents: ViewModifier {
     let input: SidebarTracking
     let open: Bool
     let reduced: Bool
 
+    @Environment(\.layoutDirection) private var direction
     @State private var fading = false
 
     func body(content: Content) -> some View {
         let progress = input.position ?? (open ? 1 : 0)
         let active = open || input.position != nil || input.preparing
-        let alpha = input.opacity(SidebarPhases(progress: progress).content)
-        // Only animate the composite opacity. Never interpolate the history
-        // viewport, even when the very first swipe beats material preparation.
+        let phase = SidebarPhases(progress: progress)
+        let alpha = input.opacity(phase.content)
+        let x = reduced ? 0 : phase.leadingOffset * (direction == .leftToRight ? 1 : -1)
+        // Apply a drawing transform only. The first-open layout stays fixed.
         content
             .environment(\.sidebarControlsVisible, active || fading)
             .animation(reduced || input.position != nil || input.preparing ? nil : SidebarMotion.settle) {
-                $0.opacity(alpha)
+                $0.offset(x: x).opacity(alpha)
             }
             .task(id: active) {
                 if active {
@@ -262,8 +262,7 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
         guard input.position != nil || destination != nil else { return }
         // Change the destination and discard the absolute override atomically.
         // Subtracting the last drag from the new endpoint produces a one-frame jump.
-        // Animate only the two opacity values, never the TabView,
-        // keyboard or accessibility tree when hit testing changes hands.
+        // Only the layer modifiers animate, never the workspace or keyboard.
         input.set(nil)
         if let destination { reveal(destination) }
     }

@@ -55,6 +55,7 @@ elif [[ "${1:-}" = --turns ]]; then
     fi
 elif [[ "${1:-}" = --gestures ]]; then
     pages=(home sidebarProbe stackProbe haviThread sidebarMotion sidebarMotionSlow
+           stackCardsOne stackCardsTwo stackCardsMotion homeOpen homeLarge stackCardsDark homeOpenDark
            toolsFull toolsLibraryClock toolsExtensionModel pinnedComputer sidebarFull navigationMarks
            toolsFullDark sidebarFullDark navigationMarksDark)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
@@ -143,7 +144,7 @@ for page in "${pages[@]}"; do
         sendAccent|sidebarAccent) accent=松石青 ;;
         sidebarAccentDark) accent=鸢尾花紫 ;;
     esac
-    rm -f "$container/Documents/motion-start" "$container/Documents/sidebar-done" "$container/Documents/flow-done"
+    rm -f "$container/Documents/motion-start" "$container/Documents/stack-done" "$container/Documents/sidebar-done" "$container/Documents/flow-done"
     # simctl can hang while replacing the previous app. Bound both launch
     # and readiness, keeping a diagnostic image even on the last attempt.
     marker="$ready"
@@ -188,13 +189,18 @@ PYTHON
         cp "$container/Documents/sidebar-title.txt" build/screens/
         awk '{print "Sidebar title button (pt):", $1, $2; ok=($1 >= 120 && $1 <= 156 && $2 >= 16 && $2 < 35)} END {exit !ok}' build/screens/sidebar-title.txt
     fi
-    if [[ "$page" = flowMotion || "$page" = haviStatusMotion || "$page" = sidebarMotion* || ( "$page" = havi && "${1:-}" != --essentials && "${1:-}" != --navigation ) ]]; then
+    if [[ "$page" = flowMotion || "$page" = haviStatusMotion || "$page" = sidebarMotion* || "$page" = stackCardsMotion || ( "$page" = havi && "${1:-}" != --essentials && "${1:-}" != --navigation ) ]]; then
         movie=build/screens/havi-motion.mp4
         if [[ "$page" = haviStatusMotion ]]; then movie=build/screens/havi-status.mp4; fi
         if [[ "$page" = flowMotion ]]; then movie=build/screens/home-send.mp4; fi
         if [[ "$page" = sidebarMotion* ]]; then
             movie=build/screens/sidebar-motion.mp4
             if [[ "$page" = sidebarMotionSlow ]]; then movie=build/screens/sidebar-slow.mp4; fi
+        fi
+        marker="$container/Documents/sidebar-done"
+        if [[ "$page" = stackCardsMotion ]]; then
+            movie=build/screens/stack-motion.mp4
+            marker="$container/Documents/stack-done"
         fi
         xcrun simctl io "$device" recordVideo --codec=h264 "$movie" >build/movie.log 2>&1 &
         video=$!
@@ -213,9 +219,9 @@ PYTHON
         fi
         sleep 1
         touch "$container/Documents/motion-start"
-        if [[ "$page" = sidebarMotion* ]]; then
+        if [[ "$page" = sidebarMotion* || "$page" = stackCardsMotion ]]; then
             for n in {1..120}; do
-                if test -f "$container/Documents/sidebar-done"; then break; fi
+                if test -f "$marker"; then break; fi
                 sleep 1
             done
         elif [[ "$page" = flowMotion ]]; then
@@ -246,8 +252,8 @@ PYTHON
         test -s "$movie" || { cat build/movie.log; exit 1; }
         if [[ "$page" = flowMotion ]]; then
             test -f "$container/Documents/flow-done" || { echo 'Recording ended before the reply completed'; exit 1; }
-        elif [[ "$page" = sidebarMotion* ]]; then
-            test -f "$container/Documents/sidebar-done" || { cat build/movie.log; exit 1; }
+        elif [[ "$page" = sidebarMotion* || "$page" = stackCardsMotion ]]; then
+            test -f "$marker" || { cat build/movie.log; exit 1; }
         fi
     fi
 done

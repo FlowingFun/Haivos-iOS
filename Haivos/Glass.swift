@@ -501,7 +501,7 @@ struct CardSurface: View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let dark = scheme == .dark
         let opaque = solid || contrast == .increased
-        let end = stacked ? Color.adaptive(0xedf1ff, 0x21232d) : Color.adaptive(0xf3f6ff, 0x21232b)
+        let end = stacked ? Color.adaptive(0xf9faff, 0x24262f) : Color.adaptive(0xf3f6ff, 0x21232b)
         let surface = LinearGradient(
             colors: [Color.adaptive(0xffffff, 0x303440), Color.sheetSurface, end],
             startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -513,7 +513,8 @@ struct CardSurface: View {
                     LensRim(shape: shape, subtle: !stacked)
                 }
             }
-            .shadow(color: Color.cardShade.opacity(dark ? 0.24 : 0.105), radius: stacked ? 11 : 8, y: 5)
+            .shadow(color: Color.cardShade.opacity(stacked ? (dark ? 0.16 : 0.065) : (dark ? 0.24 : 0.105)),
+                    radius: stacked ? 6 : 8, y: stacked ? 2 : 5)
             .allowsHitTesting(false).accessibilityHidden(true)
     }
 }

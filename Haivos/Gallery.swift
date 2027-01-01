@@ -331,6 +331,16 @@
         static func sample(_ path: String) throws -> JSON {
             switch path {
             case "/haivos/conversations":
+                if let scene = ProcessInfo.processInfo.environment["GALLERY"], scene.hasPrefix("stackCards") {
+                    let stamp = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-59 * 60))
+                    let rows: [Fields] = [
+                        ["id": "1", "title": "会话运行失败排查", "updated_at": stamp],
+                        ["id": "2", "title": "整理客户访谈纪要", "project_id": "q"],
+                        ["id": "3", "title": "检查更新说明与版本号", "project_id": "p", "run_active": true]
+                    ]
+                    let count = scene == "stackCardsOne" ? 1 : scene == "stackCardsTwo" ? 2 : 3
+                    return JSON(Array(rows.prefix(count)))
+                }
                 if ProcessInfo.processInfo.environment["GALLERY"] == "cardColors" {
                     let stamp = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-7 * 3600))
                     return JSON([

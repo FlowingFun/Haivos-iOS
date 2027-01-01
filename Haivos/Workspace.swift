@@ -397,8 +397,8 @@ struct MainTabs: View {
     }
 }
 
-// Use real conversation metadata. The rear plate is decorative, so a
-// collapsed stack doesn't build views or hit targets for hidden cards.
+// The first tap unfolds the stack. Only the front label is interactive
+// when collapsed, while the next two cards expose their lower edges.
 private struct RecentStack: View {
     let items: ArraySlice<JSON>
     let project: (JSON) -> String
@@ -415,8 +415,8 @@ private struct RecentStack: View {
         // The home index is capped at four rows. Keep their labels, plates and
         // menus mounted so the first expansion doesn't construct them mid-spring.
         VStack(spacing: 0) {
-            ForEach(items) { item in
-                let first = item.id == items.first?.id
+            ForEach(Array(items.enumerated()), id: \.element.id) { depth, item in
+                let first = depth == 0
                 let hidden = !first && stacked
                 Button {
                     if first && stacked { setExpanded(true) } else { open(item) }
@@ -428,9 +428,8 @@ private struct RecentStack: View {
                 .accessibilityIdentifier(first && stacked ? "recent-expand" : "recent-room-\(item.id)")
                 .accessibilityHint(first && stacked ? "展开最近会话" : "打开会话")
                 .accessibilityValue(first && stacked ? "共 \(items.count) 条" : "")
-                .padding(.top, first ? 0 : 15)
-                .modifier(RecentVisibility(hidden: hidden))
-                .zIndex(first ? 1 : 0)
+                .modifier(RecentCardSlot(depth: depth, hidden: hidden))
+                .zIndex(Double(items.count - depth))
             }
             if items.count > 1 {
                 Button { setExpanded(false) } label: {
@@ -518,7 +517,6 @@ private struct RecentCard: View, Equatable {
         }
         .padding(.horizontal, 11).padding(.vertical, 9)
         .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
-        .background { RecentPlate() }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -536,32 +534,34 @@ private struct RecentBadge: View {
     }
 }
 
-private struct RecentPlate: View {
-    var body: some View {
-        CardSurface(radius: 22, stacked: true)
+private extension EnvironmentValues {
+    @Entry var recentPull: CGFloat = 0
+}
+
+// Keep a card's own surface throughout the transition. When folded its
+// label takes no space and the surface ends just below the preceding card.
+// Limit the rear surface height so a long hidden title never sticks out above.
+private struct RecentCardSlot: ViewModifier {
+    let depth: Int
+    let hidden: Bool
+    @Environment(\.recentPull) private var pull
+
+    func body(content: Content) -> some View {
+        let rear = hidden && depth <= 2
+        let inset: CGFloat = rear ? CGFloat(depth) * (10 - 2 * pull) : 0
+        let gap: CGFloat = depth == 0 ? 0 : hidden ? (rear ? 8 + pull * 3 : 0) : 15
+        content
+            .modifier(RecentVisibility(hidden: hidden))
+            .background(alignment: .bottom) {
+                CardSurface(radius: 22, stacked: true)
+                    .frame(minHeight: 54)
+                    .padding(.horizontal, inset)
+                    .opacity(hidden && !rear ? 0 : 1)
+            }
+            .padding(.top, gap)
     }
 }
 
-// Use a single, darker silhouette behind the stack. It contains no copy of
-// the first card, so dragging cannot reveal a duplicate label or hit target.
-private struct RecentBacking: View {
-    @Environment(\.accessibilityReduceTransparency) private var solid
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 23, style: .continuous)
-        let base = LinearGradient(
-            colors: [Color.adaptive(0xc8ccdf, 0x52576c), Color.adaptive(0xdaddec, 0x343747),
-                     Color.adaptive(0xd7deee, 0x54596c)], startPoint: .topLeading, endPoint: .bottomTrailing)
-        shape.fill(solid || contrast == .increased ? AnyShapeStyle(Color.line) : AnyShapeStyle(base))
-            .overlay { shape.strokeBorder(Color.sheetSurface.opacity(0.45), lineWidth: 0.75) }
-            .shadow(color: Color.cardShade.opacity(0.13), radius: 8, y: 4)
-            .padding(.horizontal, 10).allowsHitTesting(false).accessibilityHidden(true)
-    }
-}
-
-// Only the offset and rear plate follow samples. The card list, labels,
-// relative dates and menus retain their identity throughout a drag.
 private struct RecentStackMotion: ViewModifier {
     let stacked: Bool
     let canFold: Bool
@@ -579,14 +579,7 @@ private struct RecentStackMotion: ViewModifier {
     func body(content: Content) -> some View {
         let distance = reduced ? 0 : pull
         content
-            .background {
-                if stacked {
-                    RecentBacking()
-                        .offset(y: 13 + max(0, -distance) * 9)
-                        .transition(.identity)
-                }
-            }
-            .padding(.bottom, stacked ? 13 : 0)
+            .environment(\.recentPull, max(0, -distance))
             .offset(y: distance * 8)
             // Only reset uses a spring. Starting and reversing track the finger.
             .highPriorityGesture(
@@ -607,9 +600,33 @@ private struct RecentStackMotion: ViewModifier {
             )
             #if DEBUG
             .task {
-                guard ProcessInfo.processInfo.environment["GALLERY"] == "stackProbe" else { return }
-                try? await Task.sleep(for: .seconds(3))
-                try? await SidebarProbe.shared.runStack(pull: { sample = $0 }, change: change)
+                let scene = ProcessInfo.processInfo.environment["GALLERY"]
+                if scene == "stackProbe" {
+                    try? await Task.sleep(for: .seconds(3))
+                    try? await SidebarProbe.shared.runStack(pull: { sample = $0 }, change: change)
+                } else if scene == "stackCardsMotion" {
+                    let dir = URL.documentsDirectory
+                    do {
+                        while !FileManager.default.fileExists(atPath: dir.appendingPathComponent("motion-start").path) {
+                            try await Task.sleep(for: .milliseconds(100))
+                        }
+                        try await Task.sleep(for: .milliseconds(700))
+                        for expand in [true, false] {
+                            change(expand)
+                            try await Task.sleep(for: .seconds(1.6))
+                        }
+                        for expand in [true, false] {
+                            for i in 1...28 {
+                                sample = CGFloat(i) / 28 * (expand ? -1 : 1)
+                                try await Task.sleep(for: .milliseconds(16))
+                            }
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.9)) { sample = nil }
+                            change(expand)
+                            try await Task.sleep(for: .seconds(1.6))
+                        }
+                        try Data().write(to: dir.appendingPathComponent("stack-done"))
+                    } catch { return }
+                }
             }
             #endif
     }
