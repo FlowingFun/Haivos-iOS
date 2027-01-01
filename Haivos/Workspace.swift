@@ -209,7 +209,7 @@ struct MainTabs: View {
             let pinLinks = !typeSize.isAccessibilitySize &&
                 bounds.size.height >= 340 + CGFloat(tabs.count) * max(55.5, linkSize * 1.5)
             VStack(spacing: 0) {
-                if pinLinks { sidebarLinks(tabs) }
+                if pinLinks { sidebarLinks(tabs).modifier(SidebarControls()) }
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 0) {
                         if !pinLinks { sidebarLinks(tabs) }
