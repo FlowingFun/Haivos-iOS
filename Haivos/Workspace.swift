@@ -209,7 +209,7 @@ struct MainTabs: View {
             let pinLinks = !typeSize.isAccessibilitySize &&
                 bounds.size.height >= 340 + CGFloat(tabs.count) * max(55.5, linkSize * 1.5)
             VStack(spacing: 0) {
-                if pinLinks { sidebarLinks(tabs).modifier(SidebarControls()) }
+                if pinLinks { sidebarLinks(tabs) }
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 0) {
                         if !pinLinks { sidebarLinks(tabs) }
@@ -322,6 +322,7 @@ struct MainTabs: View {
         }
         .accessibilityAddTraits(tab.id == selected ? .isSelected : [])
         .accessibilityIdentifier("sidebar-tab-\(tab.id)")
+        .modifier(SidebarControl())
         .frame(maxWidth: .infinity, minHeight: 55.5, alignment: .leading)
     }
 
@@ -342,15 +343,18 @@ struct MainTabs: View {
                     .contentShape(Capsule())
             }.buttonStyle(FloatingGlass(prominent: true))
                 .accessibilityLabel("新建聊天")
+                .modifier(SidebarControl())
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 Button { visit(.search) } label: {
                     Image(systemName: "magnifyingglass")
                 }.accessibilityLabel("搜索聊天")
+                .modifier(SidebarControl())
                 Button { visit(.preferences) } label: {
                     SidebarSettingsIcon().stroke(style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                         .frame(width: 19, height: 19)
                 }.accessibilityLabel("设置")
+                .modifier(SidebarControl())
             }.buttonStyle(WorkspaceHeaderButton())
         }.padding(.horizontal, typeSize.isAccessibilitySize ? 20 : 33)
     }

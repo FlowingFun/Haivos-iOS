@@ -66,25 +66,15 @@ private struct SidebarContents: ViewModifier {
     let open: Bool
     let reduced: Bool
 
-    @State private var fading = false
-
     func body(content: Content) -> some View {
         let progress = input.position ?? (open ? 1 : 0)
-        let active = open || input.position != nil || input.preparing
+        let alpha = input.opacity(SidebarPhases(progress: progress).content)
+        // Only animate the composite opacity. Never interpolate the history
+        // viewport, even when the very first swipe beats material preparation.
         content
-            .environment(\.sidebarControlsVisible, active || fading)
-            .opacity(input.opacity(SidebarPhases(progress: progress).content))
-            .animation(reduced ? nil : SidebarMotion.settle, value: progress)
-            .task(id: active) {
-                if active {
-                    fading = true
-                } else if fading {
-                    if !reduced {
-                        do { try await Task.sleep(for: .seconds(0.48 * SidebarMotion.scale)) }
-                        catch { return }
-                    }
-                    fading = false
-                }
+            .environment(\.sidebarControlsVisible, open)
+            .animation(reduced || input.position != nil ? nil : SidebarMotion.settle) {
+                $0.opacity(alpha)
             }
     }
 }
@@ -93,19 +83,13 @@ private extension EnvironmentValues {
     @Entry var sidebarControlsVisible = false
 }
 
-// Retain the history viewport and its scroll position, but retire the fixed
-// controls after the fade. A transparent group outside a ScrollView can
-// still expose its buttons to UI automation even when hidden from VoiceOver.
-struct SidebarControls: ViewModifier {
+// A hidden group alone does not always hide its individual SwiftUI buttons.
+// Retain the real header and footer at their intrinsic heights even at rest.
+struct SidebarControl: ViewModifier {
     @Environment(\.sidebarControlsVisible) private var visible
-    @State private var height: CGFloat = 0
 
     func body(content: Content) -> some View {
-        if visible {
-            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        } else {
-            Color.clear.frame(height: height).allowsHitTesting(false)
-        }
+        content.accessibilityHidden(!visible)
     }
 }
 
@@ -154,18 +138,17 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                         .frame(width: width, height: geometry.size.height)
                     actions
                         .frame(width: width)
-                        .modifier(SidebarControls())
                 }
                     .contentShape(Rectangle())
                     // The backdrop intercepts touches everywhere outside the panel.
                     // Scope modal accessibility to this container instead of changing
                     // hit testing and accessibility on every mounted navigation stack.
                     .accessibilityElement(children: .contain)
-                    .accessibilityAddTraits(.isModal)
-                    .accessibilityHidden(!open)
+                    .accessibilityAddTraits(open ? .isModal : [])
                     .accessibilityAction(.escape) { reveal(false) }
                     .simultaneousGesture(sidebarGesture(opening: false, width: width))
                     .modifier(SidebarContents(input: input, open: open, reduced: reduced))
+                    .accessibilityHidden(!open)
                     .allowsHitTesting(open)
                 Color.clear.frame(width: 28).contentShape(SidebarEdge())
                     .scaleEffect(x: direction, y: 1)
