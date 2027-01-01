@@ -73,12 +73,16 @@ private struct SidebarContents: ViewModifier {
         let phase = SidebarPhases(progress: progress)
         let alpha = input.opacity(phase.content)
         let x = reduced ? 0 : phase.leadingOffset * (direction == .leftToRight ? 1 : -1)
-        // Apply a drawing transform only. The first-open layout stays fixed.
+        // Use one transaction for the offset and fade. A scoped animation
+        // around offset can snap to the destination before opacity settles.
+        // Stop the transaction before it reaches any of the layout or rows.
         content
             .environment(\.sidebarControlsVisible, active || fading)
-            .animation(reduced || input.position != nil || input.preparing ? nil : SidebarMotion.settle) {
-                $0.offset(x: x).opacity(alpha)
-            }
+            .animation(nil, value: progress)
+            .offset(x: x)
+            .opacity(alpha)
+            .animation(reduced || input.position != nil || input.preparing ? nil : SidebarMotion.settle,
+                       value: progress)
             .task(id: active) {
                 if active {
                     fading = true
