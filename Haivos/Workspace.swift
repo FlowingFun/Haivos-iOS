@@ -309,25 +309,21 @@ struct MainTabs: View {
     }
 
     private func sidebarLink(_ tab: WorkspaceTab) -> some View {
-        Button {
+        HStack(spacing: 16) {
+            WorkspaceGlyph(tab: tab, sidebar: true).symbolVariant(.none)
+                .frame(width: 28).accessibilityHidden(true)
+            Text(tab.title).font(.system(size: linkSize, weight: .medium)).lineSpacing(2)
+                .multilineTextAlignment(.leading)
+                // A newly pinned tool must not inherit the compact
+                // proposal of a two-character neighbour during insertion.
+                .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
+        }
+        .frame(minHeight: 48).contentShape(Rectangle())
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(SidebarLinkControl(tab: tab, selected: tab.id == selected) {
             reveal(false)
             if selected != tab.id { selected = tab.id }
-        } label: {
-            HStack(spacing: 16) {
-                WorkspaceGlyph(tab: tab, sidebar: true).symbolVariant(.none)
-                    .frame(width: 28).accessibilityHidden(true)
-                Text(tab.title).font(.system(size: linkSize, weight: .medium)).lineSpacing(2)
-                    .multilineTextAlignment(.leading)
-                    // A newly pinned tool must not inherit the compact
-                    // proposal of a two-character neighbour during insertion.
-                    .fixedSize(horizontal: !typeSize.isAccessibilitySize, vertical: true)
-            }
-            .frame(minHeight: 48).contentShape(Rectangle())
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityAddTraits(tab.id == selected ? .isSelected : [])
-        .accessibilityIdentifier("sidebar-tab-\(tab.id)")
-        .modifier(SidebarControl())
+        })
         .frame(maxWidth: .infinity, minHeight: 55.5, alignment: .leading)
     }
 
@@ -348,18 +344,15 @@ struct MainTabs: View {
                     .contentShape(Capsule())
             }.buttonStyle(FloatingGlass(prominent: true))
                 .accessibilityLabel("新建聊天")
-                .modifier(SidebarControl())
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 Button { visit(.search) } label: {
                     Image(systemName: "magnifyingglass")
                 }.accessibilityLabel("搜索聊天")
-                .modifier(SidebarControl())
                 Button { visit(.preferences) } label: {
                     SidebarSettingsIcon().stroke(style: StrokeStyle(lineWidth: 2, lineJoin: .round))
                         .frame(width: 19, height: 19)
                 }.accessibilityLabel("设置")
-                .modifier(SidebarControl())
             }.buttonStyle(WorkspaceHeaderButton())
         }.padding(.horizontal, typeSize.isAccessibilitySize ? 20 : 33)
     }

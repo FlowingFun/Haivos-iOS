@@ -66,15 +66,29 @@ private struct SidebarContents: ViewModifier {
     let open: Bool
     let reduced: Bool
 
+    @State private var fading = false
+
     func body(content: Content) -> some View {
         let progress = input.position ?? (open ? 1 : 0)
+        let active = open || input.position != nil || input.preparing
         let alpha = input.opacity(SidebarPhases(progress: progress).content)
         // Only animate the composite opacity. Never interpolate the history
         // viewport, even when the very first swipe beats material preparation.
         content
-            .environment(\.sidebarControlsVisible, open)
+            .environment(\.sidebarControlsVisible, active || fading)
             .animation(reduced || input.position != nil ? nil : SidebarMotion.settle) {
                 $0.opacity(alpha)
+            }
+            .task(id: active) {
+                if active {
+                    fading = true
+                } else if fading {
+                    if !reduced {
+                        do { try await Task.sleep(for: .seconds(0.48 * SidebarMotion.scale)) }
+                        catch { return }
+                    }
+                    fading = false
+                }
             }
     }
 }
@@ -83,13 +97,30 @@ private extension EnvironmentValues {
     @Entry var sidebarControlsVisible = false
 }
 
-// A hidden group alone does not always hide its individual SwiftUI buttons.
-// Retain the real header and footer at their intrinsic heights even at rest.
-struct SidebarControl: ViewModifier {
+// Reserve the exact intrinsic height before first open, including after a
+// tab or Dynamic Type change. Retire only the button when the fade ends.
+struct SidebarLinkControl: ViewModifier {
+    @Environment(\.sidebarControlsVisible) private var visible
+    let tab: WorkspaceTab
+    let selected: Bool
+    let action: () -> Void
+
+    func body(content: Content) -> some View {
+        if visible {
+            Button(action: action) { content }
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("sidebar-tab-\(tab.id)")
+        } else {
+            content.hidden()
+        }
+    }
+}
+
+private struct SidebarActions: ViewModifier {
     @Environment(\.sidebarControlsVisible) private var visible
 
     func body(content: Content) -> some View {
-        content.accessibilityHidden(!visible)
+        if visible { content }
     }
 }
 
@@ -138,6 +169,7 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                         .frame(width: width, height: geometry.size.height)
                     actions
                         .frame(width: width)
+                        .modifier(SidebarActions())
                 }
                     .contentShape(Rectangle())
                     // The backdrop intercepts touches everywhere outside the panel.
