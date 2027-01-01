@@ -76,7 +76,7 @@ private struct SidebarContents: ViewModifier {
         // viewport, even when the very first swipe beats material preparation.
         content
             .environment(\.sidebarControlsVisible, active || fading)
-            .animation(reduced || input.position != nil ? nil : SidebarMotion.settle) {
+            .animation(reduced || input.position != nil || input.preparing ? nil : SidebarMotion.settle) {
                 $0.opacity(alpha)
             }
             .task(id: active) {
@@ -169,6 +169,11 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                         .frame(width: width, height: geometry.size.height)
                     actions
                         .frame(width: width)
+                        #if DEBUG
+                        .onAppear {
+                            if input.preparing { SidebarProbe.shared.didPrepareControls() }
+                        }
+                        #endif
                         .modifier(SidebarActions())
                 }
                     .contentShape(Rectangle())
@@ -187,19 +192,21 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                     .gesture(sidebarGesture(opening: true, width: width))
                     .allowsHitTesting(!open).accessibilityHidden(true)
             }
-            .task(priority: .background) {
+            // A cold launch can mount the overlay while the scene is still
+            // inactive. Start the idle pass when it actually becomes active.
+            .task(id: phase, priority: .background) {
                 #if DEBUG
                 // The slow recording covers the first open without the idle pass.
                 if ProcessInfo.processInfo.environment["GALLERY"] == "sidebarMotionSlow" { return }
                 #endif
-                guard !presentation.prepared, !lowPower, !reduced else { return }
+                guard phase == .active, !presentation.prepared, !lowPower, !reduced else { return }
                 do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
-                guard phase == .active, !presentation.prepared, !presentation.open,
+                guard !Task.isCancelled, !presentation.prepared, !presentation.open,
                       !tracking, input.position == nil else { return }
-                presentation.prepared = true
                 input.preparing = true
                 defer { input.preparing = false }
-                try? await Task.sleep(for: .milliseconds(50))
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                presentation.prepared = true
             }
             .onChange(of: phase) { if phase != .active { reset() } }
             .onChange(of: open) { reset() }

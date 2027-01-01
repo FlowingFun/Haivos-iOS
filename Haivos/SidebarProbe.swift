@@ -30,6 +30,11 @@ struct SidebarTitleCheck: ViewModifier {
     private var last: CFTimeInterval = 0
     private var phase = ""
     private var rows = ["phase,gap_ms,budget_ms,root_evaluations,panel_evaluations,layer_evaluations,stack_evaluations,card_builds"]
+    private var preparedBeforeOpening = false
+    func didPrepareControls() {
+        if restingOrigin == nil { preparedBeforeOpening = true }
+    }
+
     private var historyOrigin: CGFloat?
     private var restingOrigin: CGFloat?
     private var largestShift: CGFloat = 0
@@ -143,7 +148,7 @@ struct SidebarTitleCheck: ViewModifier {
                 try await Task.sleep(for: .milliseconds(220))
             }
         }
-        let metrics = "\(restingOrigin ?? -1) \(largestShift)\n"
+        let metrics = "\(restingOrigin ?? -1) \(largestShift) \(preparedBeforeOpening)\n"
         try metrics.write(to: URL.documentsDirectory.appendingPathComponent("sidebar-viewport.txt"),
                           atomically: true, encoding: .utf8)
         try rows.joined(separator: "\n").write(to: URL.documentsDirectory.appendingPathComponent("sidebar-frames.csv"),

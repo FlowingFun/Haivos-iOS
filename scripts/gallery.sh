@@ -180,7 +180,7 @@ PYTHON
     if [[ "$page" = sidebarProbe ]]; then
         test -s "$marker" && grep -q '^dragClose-3,' "$marker" || exit 1
         cp "$marker" "$container/Documents/sidebar-viewport.txt" build/screens/
-        awk '{print "Sidebar history top / maximum shift (pt):", $1, $2; ok=($1 > 180 && $2 <= 0.5)} END {exit !ok}' build/screens/sidebar-viewport.txt
+        awk '{print "Sidebar history top / maximum shift (pt) / prewarmed:", $1, $2, $3; ok=($1 > 180 && $2 <= 0.5)} END {exit !ok}' build/screens/sidebar-viewport.txt
         continue
     fi
     xcrun simctl io "$device" screenshot "build/screens/$page.png"
