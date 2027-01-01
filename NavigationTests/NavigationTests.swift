@@ -500,8 +500,12 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(row.frame.midY, scrolled.midY, accuracy: 1)
         capture("navSidebarCancelled")
         gutter.press(forDuration: 0.08, thenDragTo: gutter.withOffset(CGVector(dx: -160, dy: 15)))
+        let closed = header.waitForNonExistence(timeout: 5)
         capture("navSidebarReleased")
-        XCTAssertTrue(header.waitForNonExistence(timeout: 5))
+        if !closed { print(app.debugDescription) }
+        XCTAssertTrue(closed)
+        XCTAssertFalse(footer.exists)
+        XCTAssertFalse(row.exists)
     }
 
     func testSidebarSwipeAndReverse() {
@@ -513,9 +517,13 @@ final class NavigationTests: XCTestCase {
         let home = find(app, "sidebar-tab-0")
         capture("navSidebarDrag")
         start.press(forDuration: 0.08, thenDragTo: start.withOffset(CGVector(dx: -155, dy: 3)))
-        XCTAssertTrue(home.waitForNonExistence(timeout: 5))
-        _ = find(app, "recent-expand")
+        let closed = home.waitForNonExistence(timeout: 5)
+        capture("navSidebarClosed")
+        if !closed { print(app.debugDescription) }
+        XCTAssertTrue(closed)
         XCTAssertTrue(find(app, "workspace-tab-0").isSelected)
+        find(app, "recent-expand").tap()
+        _ = find(app, "recent-room-2")
     }
 
     func testRemovePinnedCard() {

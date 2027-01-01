@@ -124,8 +124,10 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                     // The backdrop intercepts touches everywhere outside the panel.
                     // Scope modal accessibility to this container instead of changing
                     // hit testing and accessibility on every mounted navigation stack.
-                    .accessibilityElement(children: .contain)
-                    .accessibilityAddTraits(.isModal)
+                    // Keep the visual tree warm without exposing the pinned
+                    // buttons above the scroll view after the panel fades out.
+                    .accessibilityElement(children: open ? .contain : .ignore)
+                    .accessibilityAddTraits(open ? .isModal : [])
                     .accessibilityHidden(!open)
                     .accessibilityAction(.escape) { reveal(false) }
                     .simultaneousGesture(sidebarGesture(opening: false, width: width))
