@@ -255,14 +255,16 @@ struct Chat: View {
                     }
                 }
                 .task {
-                    guard ProcessInfo.processInfo.environment["GALLERY"] == "flowMotion", welcoming else { return }
+                    let page = ProcessInfo.processInfo.environment["GALLERY"]
+                    let arrival = page == "haviArrival" && isHavi
+                    guard arrival || (page == "flowMotion" && welcoming) else { return }
                     let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                     while !FileManager.default.fileExists(atPath: dir.appendingPathComponent("motion-start").path) {
                         do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
                     }
                     typing = true
                     try? await Task.sleep(for: .milliseconds(1000))
-                    model.draft.text = Gallery.question
+                    model.draft.text = arrival ? "周四要验收什么？" : Gallery.question
                     try? await Task.sleep(for: .milliseconds(1500))
                     send()
                 }

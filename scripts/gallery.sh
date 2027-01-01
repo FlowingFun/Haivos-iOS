@@ -48,7 +48,7 @@ elif [[ "${1:-}" = --havi ]]; then
         pages+=(home homeKeyboard agentOpen preferences tools computerDraft dark agentDark preferencesDark toolsDark)
     fi
 elif [[ "${1:-}" = --turns ]]; then
-    pages=(home homeKeyboard flowStart flowStream flowDone flowMotion agentOpen activityOpen haviThread historyAdded questionsPermission questionsPermissionDark)
+    pages=(home homeKeyboard flowStart flowStream flowDone flowMotion agentOpen activityOpen haviThread haviArrival historyAdded questionsPermission questionsPermissionDark)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
         pages=(haviThread haviThreadLarge haviActivity haviHelloDark haviThreadDark haviActivityDark
                home homeKeyboard flowMotion agentOpen computerDraft tools preferences dark toolsDark)
@@ -189,8 +189,9 @@ PYTHON
         cp "$container/Documents/sidebar-title.txt" build/screens/
         awk '{print "Sidebar title button (pt):", $1, $2; ok=($1 >= 120 && $1 <= 156 && $2 >= 16 && $2 < 35)} END {exit !ok}' build/screens/sidebar-title.txt
     fi
-    if [[ "$page" = flowMotion || "$page" = haviStatusMotion || "$page" = sidebarMotion* || "$page" = stackCardsMotion || ( "$page" = havi && "${1:-}" != --essentials && "${1:-}" != --navigation ) ]]; then
+    if [[ "$page" = flowMotion || "$page" = haviArrival || "$page" = haviStatusMotion || "$page" = sidebarMotion* || "$page" = stackCardsMotion || ( "$page" = havi && "${1:-}" != --essentials && "${1:-}" != --navigation ) ]]; then
         movie=build/screens/havi-motion.mp4
+        if [[ "$page" = haviArrival ]]; then movie=build/screens/havi-arrival.mp4; fi
         if [[ "$page" = haviStatusMotion ]]; then movie=build/screens/havi-status.mp4; fi
         if [[ "$page" = flowMotion ]]; then movie=build/screens/home-send.mp4; fi
         if [[ "$page" = sidebarMotion* ]]; then

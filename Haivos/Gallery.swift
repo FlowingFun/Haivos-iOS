@@ -110,7 +110,7 @@
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
-                    case "haviWorking", "haviReplyDark", "haviWaiting", "haviWorkingLarge", "haviStatusMotion",
+                    case "haviArrival", "haviWorking", "haviReplyDark", "haviWaiting", "haviWorkingLarge", "haviStatusMotion",
                          "answerHavi", "answerHaviDark", "answerHaviLarge", "haviHelloDark", "haviThreadLarge", "haviThread", "haviThreadDark", "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
                     case "haviActivity", "haviActivityLarge", "haviActivityDark": PushedPreview(page: page) { Inventory(mode: .activity) }
                     case "haviTopics": MainTabs(selected: 1)
@@ -154,6 +154,22 @@
                                           "对比两份合同的修改", "评估移动端性能", "汇总本月项目进度", "分析用户反馈",
                                           "整理产品需求", "优化首页和侧栏", "核对上线清单", "记录会议结论"]
                             return JSON(titles.enumerated().map { ["id": String($0.offset + 1), "title": $0.element] })
+                        }
+                    }
+                    if page == "haviArrival" {
+                        var posted: Date?
+                        api.sampleWrite = { route, _ in
+                            guard route == "/havi/messages" else { throw Failure("未配置的预览请求") }
+                            posted = Date()
+                            return JSON(["id": "arrival", "status": "running"])
+                        }
+                        api.sample = { route in
+                            guard route.hasPrefix("/havi/messages?") else { return try Self.sample(route) }
+                            guard let posted else { return JSON([Fields]()) }
+                            let done = Date().timeIntervalSince(posted) >= 1.6
+                            return JSON([["id": "arrival", "status": done ? "completed" : "running",
+                                          "content": "周四要验收什么？",
+                                          "output": done ? "先检查离线草稿能否恢复，再上传两份附件，最后确认文件预览。" : ""]])
                         }
                     }
                     if page.hasPrefix("flow") { Self.configureFlow(&api, page: page) }
