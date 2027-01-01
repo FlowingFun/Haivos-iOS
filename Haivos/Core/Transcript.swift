@@ -226,6 +226,8 @@ struct LiveRun {
     let run: String
     var sequence = -1
     private(set) var visibleSequence = -1
+    // Continue painting the live text without rebuilding prior tool groups.
+    private(set) var activitySequence = -1
     var started = Date()
     private(set) var runningIDs = Set<String>()
     var thinking = false
@@ -307,6 +309,7 @@ struct LiveRun {
                     let commentary = commentaryBlocks.contains(id)
                     if lines[index].commentary != commentary {
                         lines[index].commentary = commentary
+                        activitySequence = seq
                         visibleSequence = seq
                     }
                 }
@@ -318,10 +321,12 @@ struct LiveRun {
             retry = nil
             visibleSequence = seq
             if let index = lines.lastIndex(where: { $0.id == id }) {
+                if lines[index].commentary || commentaryBlocks.contains(id) { activitySequence = seq }
                 lines[index].stream?.append(content)
                 lines[index].text += content
                 lines[index].commentary = commentaryBlocks.contains(id)
             } else {
+                activitySequence = seq
                 var stream = StreamingReply()
                 stream.append(content)
                 lines.append(Line(id: id, text: content, commentary: commentaryBlocks.contains(id), stream: stream))
@@ -413,6 +418,7 @@ struct LiveRun {
             finished = true
         default: return
         }
+        activitySequence = seq
         visibleSequence = seq
     }
 }

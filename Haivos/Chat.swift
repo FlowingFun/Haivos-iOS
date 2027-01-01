@@ -726,10 +726,14 @@ private struct LiveTranscript: View {
 
     var body: some View {
         if let live = model.live {
-            TranscriptRows(lines: live.lines, model: model, streaming: true)
+            TranscriptRows(lines: live.lines, model: model, streaming: true, groups: model.liveBlocks[...],
+                           activityRevision: live.activitySequence, started: live.finished ? nil : live.started,
+                           runTiming: live.timing)
         }
         if !model.haviDelta.isEmpty {
             StreamingText(text: model.haviDelta).modifier(HaviReplyBubble())
+                .modifier(MessageArrival(line: Line(id: model.run + "-result", text: ""), model: model))
+                .id(model.run)
         } else if model.room.channel == .havi, model.haviProgress == .processing {
             ThinkingDots().frame(minHeight: 20).modifier(HaviReplyBubble()).accessibilityLabel("Havi 正在回复")
         }
@@ -822,6 +826,9 @@ struct TranscriptRows: View {
     var focus: (() -> Void)?
     var position: ReadingPosition? = nil
     var groups: ArraySlice<TranscriptBlock>? = nil
+    var activityRevision: Int? = nil
+    var started: Date? = nil
+    var runTiming: ExecutionTiming? = nil
     @AppStorage("showTools") private var showTools = true
 
     private func startsTimeGroup(_ date: Date, at index: Int) -> Bool {
@@ -842,7 +849,9 @@ struct TranscriptRows: View {
                 let steps = lines[block.range]
                 if inspection || showTools || steps.contains(where: { $0.commentary || $0.id == highlight }) {
                     ActivitySummary(lines: steps, model: model, streaming: streaming, highlight: highlight,
-                                    showTools: inspection || showTools, last: block.range.upperBound == lines.count)
+                                    showTools: inspection || showTools, last: block.range.upperBound == lines.count,
+                                    revision: activityRevision, started: started, runTiming: runTiming)
+                        .equatable()
                         .background { if let position { ReadingMarker(position: position, id: block.id) } }
                         .id(block.id)
                 }

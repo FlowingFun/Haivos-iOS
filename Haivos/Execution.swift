@@ -24,22 +24,31 @@ private struct ExecutionText: ViewModifier {
 
 // One timer per live execution. Replaying history uses only the reported
 // duration, never the age of the conversation.
-struct ActivitySummary: View {
+struct ActivitySummary: View, Equatable {
     let lines: ArraySlice<Line>
     let model: ChatModel
     let streaming: Bool
     let highlight: String
     let showTools: Bool
     let last: Bool
+    let revision: Int?
+    let started: Date?
+    let runTiming: ExecutionTiming?
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        guard let revision = lhs.revision, revision >= 0 else { return false }
+        return revision == rhs.revision && lhs.model === rhs.model && lhs.started == rhs.started
+            && lhs.runTiming == rhs.runTiming && lhs.last == rhs.last && lhs.highlight == rhs.highlight
+            && lhs.showTools == rhs.showTools && lhs.lines.first?.id == rhs.lines.first?.id
+    }
     @State private var overrideOpen: Bool?
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var phase
     @ScaledMetric(relativeTo: .subheadline) private var iconSize: CGFloat = 16
 
     var body: some View {
-        let live = streaming ? model.live : nil
-        let active = last && live?.finished == false
-        let timing = lines.first?.execution ?? live?.timing
+        let active = last && started != nil
+        let timing = lines.first?.execution ?? runTiming
         let count = showTools ? lines.reduce(0) { $0 + ($1.tool.isEmpty ? 0 : 1) } : 0
         let selected = !highlight.isEmpty && lines.contains { $0.id == highlight }
         let hasHeader = showTools && (count > 0 || timing != nil)
@@ -52,7 +61,7 @@ struct ActivitySummary: View {
                     } label: {
                         HStack(spacing: 8) {
                             ExecutionGlyph(name: "Clock3", size: iconSize)
-                            if active, let start = live?.started {
+                            if active, let start = started {
                                 TimelineView(.periodic(from: .now, by: phase == .active ? 1 : 60)) { tick in
                                     Text("已处理 " + ExecutionTiming.elapsed(tick.date.timeIntervalSince(start)))
                                         .monospacedDigit()

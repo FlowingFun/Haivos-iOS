@@ -458,3 +458,22 @@ enum CodeToken: Int {
         } ?? []
     }
 }
+
+// A projection and its section boundaries must come from the same snapshot.
+// Keep the last complete frame visible while a newer rich tail is parsed.
+struct ReplyFrame {
+    let reply: StreamingReply
+    let text: String
+    let blocks: [ReplyBlock]?
+    let sources: AnswerSources
+
+    init(_ reply: StreamingReply) {
+        self.reply = reply
+        var context = reply.context
+        text = reply.projectedTail
+        blocks = reply.plainTail ? nil : ReplyBlock.project(text, context: &context, writing: true)
+        sources = context.sources
+    }
+
+    @concurrent static func prepare(_ reply: StreamingReply) async -> Self { Self(reply) }
+}

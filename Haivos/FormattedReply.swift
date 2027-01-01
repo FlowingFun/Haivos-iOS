@@ -60,34 +60,8 @@ private struct ReplyBlockView: View, Equatable {
 
     let type: ReplyTypography
 
-    @ViewBuilder private func inline(_ value: String, level: Int = 0, cell: Bool = false, bold: Bool = false) -> some View {
-        if ReplyFormula.needsTypesetting(value) {
-            FormulaText(text: value, level: level, cell: cell, bold: bold, type: type)
-        } else {
-            markdown(value, points: type.size(level: level, cell: cell))
-                .modifier(type.textStyle(level: level, cell: cell, bold: bold))
-        }
-    }
-
-    private func markdown(_ value: String, points: CGFloat) -> Text {
-        guard value.utf8.count <= 100_000,
-              var parsed = try? AttributedString(
-                markdown: value, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
-        else { return Text(verbatim: value) }
-        for run in parsed.runs {
-            if run.inlinePresentationIntent?.contains(.code) == true {
-                parsed[run.range].backgroundColor = Color.ink.opacity(0.075)
-                parsed[run.range].font = Font.system(size: points * ReplyTypography.inlineRatio, design: .monospaced)
-            } else if let url = run.link {
-                if AnswerLink.webURL(url) || url.scheme?.lowercased() == "mailto" {
-                    parsed[run.range].foregroundColor = Color.referenceLink
-                    parsed[run.range].underlineStyle = .single
-                } else {
-                    parsed[run.range].link = nil
-                }
-            }
-        }
-        return Text(parsed)
+    private func inline(_ value: String, level: Int = 0, cell: Bool = false, bold: Bool = false) -> some View {
+        ReplyInline(value: value, level: level, cell: cell, bold: bold, type: type).equatable()
     }
 
     @ViewBuilder var body: some View {
@@ -161,7 +135,7 @@ private struct ReplyCode: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 4) {
+            HStack(spacing: 0) {
                 Button {
                     withAnimation(reduced ? nil : .snappy(duration: 0.2)) { collapsed.toggle() }
                 } label: {
@@ -177,16 +151,16 @@ private struct ReplyCode: View {
                     Button {
                         viewer = CodeViewerInput(language: language, source: value, kind: preview, showPreview: true)
                     } label: {
-                        Image(systemName: "play").frame(width: 44, height: 44)
+                        Image(systemName: "play").frame(width: 32, height: 44)
                     }.accessibilityLabel("预览代码")
                 }
                 Button {
                     viewer = CodeViewerInput(language: language, source: value, kind: preview, showPreview: false)
                 } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 44, height: 44)
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 32, height: 44)
                 }.accessibilityLabel("全屏查看代码")
-                CopyControl(value: value, label: "复制代码")
-            }.font(.system(size: 16)).foregroundStyle(Color.quiet).buttonStyle(GlassPress(radius: 22))
+                CopyControl(value: value, label: "复制代码", compact: true)
+            }.font(.system(size: 16)).foregroundStyle(Color.quiet).buttonStyle(TranscriptActionStyle())
                 .frame(minHeight: 52).padding(.leading, 16).padding(.trailing, 8)
                 .background(Color.panel)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
@@ -374,5 +348,44 @@ private struct CodeViewer: View {
             .onChange(of: preview) {
                 if preview { launched = true } else { openedSource = true }
             }
+    }
+}
+
+// A growing list or table invalidates its block, but the finished cells keep
+// their parsed attributed strings and formula views.
+private struct ReplyInline: View, Equatable {
+    let value: String
+    let level: Int
+    let cell: Bool
+    let bold: Bool
+    let type: ReplyTypography
+    @ViewBuilder var body: some View {
+        if ReplyFormula.needsTypesetting(value) {
+            FormulaText(text: value, level: level, cell: cell, bold: bold, type: type)
+        } else {
+            markdown(value, points: type.size(level: level, cell: cell))
+                .modifier(type.textStyle(level: level, cell: cell, bold: bold))
+        }
+    }
+
+    private func markdown(_ value: String, points: CGFloat) -> Text {
+        guard value.utf8.count <= 100_000,
+              var parsed = try? AttributedString(
+                markdown: value, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
+        else { return Text(verbatim: value) }
+        for run in parsed.runs {
+            if run.inlinePresentationIntent?.contains(.code) == true {
+                parsed[run.range].backgroundColor = Color.ink.opacity(0.075)
+                parsed[run.range].font = Font.system(size: points * ReplyTypography.inlineRatio, design: .monospaced)
+            } else if let url = run.link {
+                if AnswerLink.webURL(url) || url.scheme?.lowercased() == "mailto" {
+                    parsed[run.range].foregroundColor = Color.referenceLink
+                    parsed[run.range].underlineStyle = .single
+                } else {
+                    parsed[run.range].link = nil
+                }
+            }
+        }
+        return Text(parsed)
     }
 }

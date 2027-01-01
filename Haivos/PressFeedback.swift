@@ -8,7 +8,7 @@ enum PressSurface {
 
     var compression: CGFloat {
         switch self {
-        case .icon: 0.94
+        case .icon: 0.90
         case .card: 0.98
         case .row, .glass: 1
         }
@@ -43,7 +43,7 @@ struct PressFeedback: ViewModifier {
             }
         }
             .opacity(enabled ? opacity : dim)
-            .animation(still ? nil : (active ? .easeOut(duration: 0.08) : .snappy(duration: 0.21)),
+            .animation(still || active ? nil : .snappy(duration: 0.21),
                        value: active)
     }
 }
@@ -64,5 +64,25 @@ struct IconPress: ButtonStyle {
 struct CardPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.modifier(PressFeedback(surface: .card, pressed: configuration.isPressed))
+    }
+}
+
+// Match the desktop action pitch while keeping the full vertical tap area.
+// Show touch-down immediately, even if the finger lifts within one frame.
+struct TranscriptActionStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let down = configuration.isPressed && enabled
+        configuration.label
+            .scaleEffect(down && !reduce ? 0.84 : 1)
+            .background {
+                Circle().fill(Color.primary.opacity(down ? 0.14 : 0))
+                    .frame(width: 30, height: 30)
+            }
+            .opacity(enabled ? 1 : 0.44)
+            .contentShape(Rectangle())
+            .animation(down || reduce ? nil : .easeOut(duration: 0.2), value: down)
     }
 }

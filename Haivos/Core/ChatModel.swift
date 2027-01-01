@@ -98,12 +98,13 @@ final class ChatModel {
     private let arrivals = Arrivals()
 
     func arriving(_ line: Line) -> Bool {
-        guard let arrival = line.mine ? arrivals.sent : arrivals.reply, arrival.id == line.id else { return false }
-        return Date().timeIntervalSince(arrival.date) < 1
+        guard let arrival = line.mine ? arrivals.sent : arrivals.reply,
+              arrival.id == line.id || (line.mine && (arrival.id == line.inputID || line.id == arrivals.submittedHaviID)) else { return false }
+        return Date().timeIntervalSince(arrival.date) < 2
     }
 
     func didPresent(_ line: Line) {
-        if line.mine, arrivals.sent?.id == line.id { arrivals.sent = nil }
+        if line.mine, arrivals.sent?.id == line.id || arrivals.sent?.id == line.inputID { arrivals.sent = nil }
         if !line.mine, arrivals.reply?.id == line.id { arrivals.reply = nil }
     }
 
@@ -120,9 +121,14 @@ final class ChatModel {
     private var received: LiveRun?
     // The composer and header only need permission changes, not every text delta.
     private(set) var liveRequests = [JSON]()
+    private(set) var liveBlocks = [TranscriptBlock]()
     var live: LiveRun? {
         didSet {
             received = live
+            if live?.activitySequence != oldValue?.activitySequence || live?.run != oldValue?.run ||
+               live?.lines.count != oldValue?.lines.count {
+                liveBlocks = live.map { TranscriptBlock.group($0.lines) } ?? []
+            }
             if !liveRequests.isEmpty || live?.requests.isEmpty == false {
                 liveRequests = live?.requests ?? []
             }
@@ -146,9 +152,12 @@ final class ChatModel {
     var selectedTools = [JSON]()
     var fastMode = false
     var forked: Room?
+    private(set) var forkingID = ""
     func fork(_ id: String) {
-        guard room.channel == .cloud, !room.id.isEmpty else { return }
+        guard room.channel == .cloud, !room.id.isEmpty, !sending else { return }
+        forkingID = id
         perform { [self] in
+            defer { forkingID = "" }
             let response = try await api.call(
                 "/haivos/conversations/" + room.id.escaped + "/fork", ["target_message_id": id])
             forked = Room(
@@ -259,6 +268,10 @@ final class ChatModel {
         current.applyBatch(events)
         guard current.sequence != previous else { return }
         if current.visibleSequence != live?.visibleSequence {
+            if let tail = current.lines.last, !tail.isActivity, !tail.text.isEmpty,
+               tail.id != live?.lines.last?.id, live?.lines.contains(where: { $0.id == tail.id }) != true {
+                arrivals.reply = (tail.id, Date())
+            }
             live = current
             if current.finished {
                 if !current.issue.isEmpty { warning = current.issue }
@@ -274,7 +287,9 @@ final class ChatModel {
         publishTask = nil
         guard !buffered.isEmpty else { return }
         if room.channel == .havi {
-            haviDelta += buffered.map { $0.content.string }.joined()
+            let delta = buffered.map { $0.content.string }.joined()
+            if haviDelta.isEmpty && !delta.isEmpty { arrivals.reply = (run + "-result", Date()) }
+            haviDelta += delta
             if !haviDelta.isEmpty && (haviProgress == .processing || haviProgress == .queued) {
                 showHavi(.replying)
             }
@@ -411,6 +426,11 @@ final class ChatModel {
         if !previousRun.isEmpty, run.isEmpty,
            let last = rows.last, last.runID == previousRun, !last.mine, !last.isActivity {
             completion = (last.id, Date())
+            // An immediate completion can replace the stream before its first frame.
+            if live?.lines.contains(where: { !$0.isActivity && !$0.text.isEmpty }) != true ||
+                (arrivals.reply?.id == live?.lines.last?.id && arrivals.reply != nil) {
+                arrivals.reply = completion
+            }
         }
         replaceHistory(rows, cursor: value.history.next_before.string)
         if let input = activeInput, run != previousRun || run.isEmpty || value.messages.items.contains(where: {
@@ -559,6 +579,7 @@ final class ChatModel {
         }
         if !arrivals.submittedHaviID.isEmpty, turns.containsID(arrivals.submittedHaviID) {
             activeInput = nil
+            if arrivals.sent != nil { arrivals.sent?.id = arrivals.submittedHaviID }
             arrivals.submittedHaviID = ""
         }
         // Reconnecting may return an older prefix of the active stream.

@@ -24,33 +24,65 @@ struct AssistantReply: View {
 // Keep completed Markdown on screen when generation resumes after a pause.
 struct StreamingText: View {
     let text: String
-    @State private var reply = StreamingReply()
     var body: some View {
-        StreamParagraphs(reply: reply).onChange(of: text, initial: true) { reply.update(text) }
+        StreamParagraphs(reply: nil, source: text)
     }
 }
 
+// One consumer per visible answer, at most one newer snapshot waiting.
+// A slow parse never builds an unbounded queue or cancels the current frame.
 struct StreamParagraphs: View {
-    let reply: StreamingReply
-
+    let reply: StreamingReply?
+    let source: String
     var summary = JSON()
+    @State private var frame: ReplyFrame?
+    @State private var updates: AsyncStream<Input>.Continuation?
 
-    private func live() -> (String, [ReplyBlock]?, AnswerSources) {
-        var context = reply.context
-        let text = reply.projectedTail
-        let blocks = reply.plainTail ? nil : ReplyBlock.project(text, context: &context, writing: true)
-        context.sources.merge(summary)
-        return (text, blocks, context.sources)
+    private struct Input {
+        let reply: StreamingReply?
+        let source: String
     }
 
     var body: some View {
-        let (tail, blocks, sources) = live()
-        VStack(alignment: .leading, spacing: 0) {
+        Group {
+            if let frame {
+                paragraphs(frame)
+            } else if let reply, reply.plainTail {
+                paragraphs(ReplyFrame(reply))
+            } else {
+                Color.clear.frame(height: 1).accessibilityHidden(true)
+            }
+        }
+        .onChange(of: source) { _, text in
+            updates?.yield(Input(reply: reply, source: text))
+        }
+        .task {
+            let (stream, continuation) = AsyncStream<Input>.makeStream(bufferingPolicy: .bufferingNewest(1))
+            updates = continuation
+            defer { continuation.finish() }
+            continuation.yield(Input(reply: reply, source: source))
+            var snapshot = StreamingReply()
+            for await input in stream {
+                guard !Task.isCancelled else { return }
+                if let ready = input.reply { snapshot = ready }
+                else { snapshot.update(input.source) }
+                let next = await ReplyFrame.prepare(snapshot)
+                guard !Task.isCancelled else { return }
+                frame = next
+            }
+        }
+    }
+
+    private func paragraphs(_ frame: ReplyFrame) -> some View {
+        let reply = frame.reply
+        var sources = frame.sources
+        sources.merge(summary)
+        return VStack(alignment: .leading, spacing: 0) {
             ForEach(0..<reply.visibleCount, id: \.self) { index in
                 let writing = index == reply.sections.count
-                FormattedReply(source: writing ? tail : reply.sections[index],
+                FormattedReply(source: writing ? frame.text : reply.sections[index],
                                plain: reply.isPlain(index), preceding: reply.boundary(before: index),
-                               writing: writing, prepared: writing ? blocks : reply.prepared[index]).equatable()
+                               writing: writing, prepared: writing ? frame.blocks : reply.prepared[index]).equatable()
             }
             if !sources.isEmpty { References(sources: sources).padding(.top, 12) }
         }
@@ -237,7 +269,7 @@ struct MessageRow: View {
                             Label("未完成", systemImage: "exclamationmark.circle").font(.subheadline).foregroundStyle(Color.quiet)
                         }
                         if streaming, let reply = line.stream {
-                            StreamParagraphs(reply: reply, summary: line.sources)
+                            StreamParagraphs(reply: reply, source: line.text, summary: line.sources)
                         } else {
                             AssistantReply(text: line.text + output, summary: line.sources, writing: streaming)
                         }
@@ -331,18 +363,23 @@ struct MessageRow: View {
             if !line.mine && canFork && !line.id.isEmpty && model.room.channel == .cloud &&
                 !model.room.id.isEmpty && model.run.isEmpty {
                 Button { model.fork(line.id) } label: {
-                    Image("ConversationFork").resizable().scaledToFit().frame(width: 16, height: 16)
-                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                    Group {
+                        if model.forkingID == line.id {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image("ConversationFork").resizable().scaledToFit().frame(width: 16, height: 16)
+                        }
+                    }.frame(width: 32, height: 44)
                 }
-                .buttonStyle(IconPress()).accessibilityLabel("从此处创建新会话")
+                .buttonStyle(TranscriptActionStyle()).accessibilityLabel("从此处创建新会话")
                 .accessibilityIdentifier("fork-answer")
                 .disabled(!model.writable || model.sending)
             }
             if !line.mine { messageTime }
         }
         .foregroundStyle(Color.quiet)
-        .padding(line.mine ? .trailing : .leading, -14)
-        .padding(.vertical, -8)
+        .padding(line.mine ? .trailing : .leading, -8)
+        .padding(.vertical, -10)
     }
 
     @ViewBuilder private var messageTime: some View {
@@ -626,6 +663,7 @@ struct ConversationDocument: View {
 struct CopyControl: View {
     let value: String
     var label = "复制回复"
+    var compact = false
     var inline = false
     var assistant = false
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -648,10 +686,10 @@ struct CopyControl: View {
                     Image(systemName: "doc.on.doc")
                 }
             }
-            .foregroundStyle(inline ? Color.quiet : (copied ? Color.positive : Color.subtext))
-            .frame(width: 44, height: 44).contentShape(Rectangle())
+            .foregroundStyle(copied ? Color.positive : (inline ? Color.quiet : Color.subtext))
+            .frame(width: inline || compact ? 32 : 44, height: 44).contentShape(Rectangle())
             .animation(reduced ? nil : .easeOut(duration: 0.15), value: copied)
-        }.buttonStyle(IconPress()).accessibilityLabel(copied ? "已复制" : label)
+        }.buttonStyle(TranscriptActionStyle()).accessibilityLabel(copied ? "已复制" : label)
             .onDisappear { copied = false }
             .sensoryFeedback(.success, trigger: copies)
             .task(id: copies) {
@@ -728,26 +766,31 @@ private struct SelectableReply: UIViewRepresentable {
     func updateUIView(_ view: UITextView, context: Context) {}
 }
 
-// Animate the rendered bubble only. Its measured height and scroll anchor stay fixed.
-private struct MessageArrival: ViewModifier {
+// Reserve the final layout from the start. Wait for a committed frame before
+// moving the bubble, so keyboard dismissal cannot consume its initial position.
+struct MessageArrival: ViewModifier {
     let line: Line
     let model: ChatModel
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var presented = false
+    @State private var released = false
 
     func body(content: Content) -> some View {
-        let entering = !presented && !reduced && model.arriving(line)
-        content
-            .opacity(entering ? (line.mine ? 0.36 : 0.12) : 1)
-            .scaleEffect(entering ? (line.mine ? 0.94 : 0.985) : 1,
-                         anchor: line.mine ? .bottomTrailing : .topLeading)
-            .offset(y: entering ? (line.mine ? 18 : 9) : 0)
-            .onAppear {
-                guard !presented else { return }
-                if entering {
-                    withAnimation(line.mine ? .snappy(duration: 0.28) : .easeOut(duration: 0.32)) {
-                        presented = true
-                    }
+        let pending = !released && model.arriving(line)
+        let entering = pending && !reduced
+        let mine = line.mine
+        return content
+            .opacity(entering ? 0.18 : 1)
+            .scaleEffect(entering ? (mine ? 0.86 : 0.95) : 1,
+                         anchor: mine ? .bottomTrailing : .topLeading)
+            .offset(x: entering && mine ? 8 : 0, y: entering ? (mine ? 32 : 16) : 0)
+            .task(id: pending) {
+                guard pending else { return }
+                if !reduced {
+                    do { try await Task.sleep(for: .milliseconds(mine ? 70 : 34)) } catch { return }
+                }
+                guard !Task.isCancelled else { return }
+                withAnimation(reduced ? nil : (mine ? .snappy(duration: 0.4) : .easeOut(duration: 0.36))) {
+                    released = true
                 }
                 model.didPresent(line)
             }

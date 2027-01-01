@@ -214,6 +214,10 @@ import Foundation
         chat.send()
         chat.send()
         precondition(chat.submission?.text == question && chat.sending && !chat.loading)
+        let outgoing = chat.submission!
+        precondition(chat.arriving(outgoing))
+        chat.didPresent(outgoing)
+        precondition(!chat.arriving(outgoing))
         while chat.sending { await Task.yield() }
         precondition(chat.submission == nil && chat.activeInput?.text == question && chat.draft.text.isEmpty)
         precondition(chat.shownQueue.isEmpty && chat.processStatus == "正在处理")
@@ -229,11 +233,15 @@ import Foundation
         precondition(chat.live?.lines.first?.text == "第一段\n\n第二段")
         precondition(chat.live?.lines.first?.stream?.sections == ["第一段"])
         precondition(chat.live?.lines.first?.stream?.tail == "第二段")
+        precondition(chat.liveBlocks == TranscriptBlock.group(chat.live!.lines))
+        precondition(chat.arriving(chat.live!.lines[0]))
+        chat.didPresent(chat.live!.lines[0])
         try await chat.agent()
         precondition(chat.activeInput == nil && chat.run.isEmpty && chat.live == nil)
         precondition(chat.timeline.rows.map(\.id) == ["q", "a"])
         precondition(chat.sentTurn?.historyStart(in: chat.timeline) == 0)
         precondition(chat.justCompleted("a") && !chat.justCompleted("q"))
+        precondition(!chat.arriving(chat.timeline.rows.last!) && chat.liveBlocks.isEmpty)
         var failing = api
         failing.sampleWrite = { _, _ in throw Failure("创建失败") }
         let retry = ChatModel(room: Room(channel: .cloud), initial: question)
@@ -675,6 +683,26 @@ import Foundation
         print("Havi status, interruption, completion, attention and conversation isolation passed")
     }
 
+    @MainActor private static func testRenderFrames() async {
+        var run = LiveRun(conversation: "c", run: "render")
+        func event(_ seq: Int, _ kind: String, _ data: Fields) -> JSON {
+            JSON(["conversation_id": "c", "run_id": "render", "sequence": seq, "type": kind, "data": data] as Fields)
+        }
+        run.apply(event(1, "tool_call", ["tool_name": "WebSearch", "call_id": "a"]))
+        run.apply(event(2, "tool_result", ["call_id": "a", "result": "完成"]))
+        run.apply(event(3, "text_delta", ["block_id": "b", "content": "摘要\n\n**进度"]))
+        let revision = run.activitySequence
+        let before = await ReplyFrame.prepare(run.lines.last!.stream!)
+        run.apply(event(4, "text_delta", ["block_id": "b", "content": "**\n\n最后一段"]))
+        let after = await ReplyFrame.prepare(run.lines.last!.stream!)
+        precondition(before.text == "**进度**" && before.reply.sections == ["摘要"])
+        precondition(after.text == "最后一段" && after.reply.sections == ["摘要", "**进度**"])
+        precondition(after.blocks == nil && before.blocks != nil && run.activitySequence == revision)
+        run.apply(event(5, "text_phase", ["block_id": "b", "phase": "commentary"]))
+        precondition(run.activitySequence == 5 && TranscriptBlock.group(run.lines).count == 1)
+        print("Stream frame snapshots, Markdown boundaries and execution revision isolation passed")
+    }
+
     private static func testApprovalsAndBatch() {
         func choices(_ tool: String, _ action: String = "", cloud: Bool = false, call: String = "c") -> [ApprovalChoice] {
             let args = ["action": action, "grant_scope": action]
@@ -927,6 +955,7 @@ import Foundation
 
     @MainActor static func main() async throws {
         testAnswerUI()
+        await testRenderFrames()
         testApprovalsAndBatch()
         testQuestions()
         testPageDetails()
