@@ -26,7 +26,7 @@ struct SheetClose: View {
     var body: some View {
         Button { dismiss() } label: {
             // The toolbar or the floating button style owns the hit area.
-            Image(systemName: "xmark").font(.body.weight(.medium))
+            Image(systemName: "xmark")
         }.accessibilityLabel("关闭")
     }
 }
@@ -42,7 +42,7 @@ struct PageSearch: ViewModifier {
         content
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                HeaderControl(placement: .topBarTrailing) {
                     Button {
                         withAnimation(reduced ? nil : .snappy(duration: 0.2)) {
                             searching.toggle()

@@ -377,7 +377,11 @@ private struct AnswerProgram: View {
                         }
                     }
                 }.navigationTitle(model.title).navigationBarTitleDisplayMode(.inline)
-                    .toolbar { Button("完成") { opened = false } }
+                    .toolbar {
+                        HeaderControl(placement: .topBarTrailing, text: true) {
+                            Button("完成") { opened = false }
+                        }
+                    }
             }
         }
     }

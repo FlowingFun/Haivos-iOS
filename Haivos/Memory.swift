@@ -95,7 +95,13 @@ struct MemoryList: View {
                 }
             }
         }.navigationTitle(havi ? "Havi 记忆" : "用户与项目记忆").searchable(text: $query)
-            .toolbar { if havi { Button("添加", systemImage: "plus") { editing = JSON() } } }
+            .toolbar {
+                if havi {
+                    HeaderControl(placement: .topBarTrailing) {
+                        Button("添加", systemImage: "plus") { editing = JSON() }
+                    }
+                }
+            }
             .task { if !havi { projects = (try? await session.api.call("/haivos/projects").rows()) ?? [] } }
             .task(id: scope) {
                 data = JSON()
@@ -185,8 +191,8 @@ private struct MemoryEditor: View {
                     detail = doc.description.string
                     bodyText = doc.content.string
                 }.toolbar {
-                    ToolbarItem(placement: .cancellationAction) { SheetClose() }
-                    ToolbarItem(placement: .confirmationAction) {
+                    HeaderControl(placement: .cancellationAction) { SheetClose() }
+                    HeaderControl(placement: .confirmationAction, text: true) {
                         Button("保存") { save() }.disabled(
                             title.trimmed.isEmpty || detail.trimmed.isEmpty || bodyText.trimmed.isEmpty)
                     }

@@ -949,7 +949,7 @@ private struct ConversationSearch: View {
             }.navigationTitle("搜索此会话")
                 .safeAreaInset(edge: .top, spacing: 0) { GlassSearchField(text: $query, prompt: "搜索消息内容", autofocus: true) }
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) { SheetClose() }
+                    HeaderControl(placement: .topBarTrailing) { SheetClose() }
                 }
                 .task(id: pageRequest) {
                     if pageRequest > 0 { await loadEarlier() }
@@ -1298,7 +1298,7 @@ struct Composer: View {
                             .frame(maxWidth: .infinity, alignment: .leading).padding(20)
                     }.background { GlassCanvas(context: .reading) }
                         .navigationTitle("引用内容").navigationBarTitleDisplayMode(.inline)
-                        .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose() } }
+                        .toolbar { HeaderControl(placement: .topBarTrailing) { SheetClose() } }
                 }.presentationDetents([.medium, .large])
             }
             .sensoryFeedback(.selection, trigger: model.files.count)
@@ -1438,7 +1438,7 @@ struct ModelOptions: View {
             }
             .navigationTitle("选择模型").navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .top, spacing: 0) { GlassSearchField(text: $search, prompt: "查找模型或提供商") }
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose() } }
+            .toolbar { HeaderControl(placement: .topBarTrailing) { SheetClose() } }
             .task { do { try await model.catalog() } catch { self.error = error.localizedDescription } }
         }.presentationDetents([.medium, .large])
     }
@@ -1456,7 +1456,7 @@ private struct DraftEditor: View {
                 .background { GlassCanvas(context: .reading) }
                 .navigationTitle("编辑消息").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) { SheetClose() }
+                    HeaderControl(placement: .topBarTrailing) { SheetClose() }
                 }.onAppear { focused = true }
         }
     }

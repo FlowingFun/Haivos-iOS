@@ -79,7 +79,7 @@ struct ApprovalPicker: View {
             }
             .disabled(busy)
             .navigationTitle("审批模式").navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose().disabled(busy) } }
+            .toolbar { HeaderControl(placement: .topBarTrailing) { SheetClose().disabled(busy) } }
             .confirmationDialog("允许直接修改文件和执行命令？", isPresented: $confirming, titleVisibility: .visible) {
                 Button("开启完全访问", role: .destructive) { choose(.bypass) }
             }

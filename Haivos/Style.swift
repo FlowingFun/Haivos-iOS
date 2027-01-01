@@ -368,7 +368,7 @@ struct SettingsList<Rows: View>: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 15, bottom: 4, trailing: 15))
         }
         .listStyle(.insetGrouped).listSectionSpacing(24)
-        .environment(\.defaultMinListRowHeight, 52)
+        .environment(\.defaultMinListRowHeight, ControlMetrics.settingsRow)
         .scrollContentBackground(.hidden).background(GlassCanvas(context: .grouped))
         .preference(key: HideWorkspaceTabs.self, value: true)
         .navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)

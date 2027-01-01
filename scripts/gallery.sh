@@ -62,7 +62,9 @@ elif [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesLarge preferencesSearch preferencesGeneral preferencesAbout profile reading memories haviMemories
            tools computerOpen haviThread agentOpen preferencesDark preferencesColorsDark memoriesDark toolsDark stackProbe sidebarProbe)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
-        pages=(preferences preferencesLarge preferencesDark homeKeyboard flowMotion sidebarProbe)
+        pages=(home haviThread preferences preferencesLarge preferencesGeneral profile homeKeyboard preferencesSearch
+               questions computer sidebar sidebarFull sidebarLarge sidebarProbe sidebarMotion
+               preferencesDark profileDark questionsDark sidebarDark)
     fi
 elif [[ "${1:-}" = --sessions ]]; then
     pages=(home homeKeyboard flowMotion flowStart flowStream flowDone agent agentOpen activityOpen haviReduced haviThread dark composeDark agentDark activityOpenDark haviThreadDark)
@@ -313,7 +315,13 @@ elif [[ "${1:-}" = --havi ]]; then
     fi
     run_checks "${checks[@]}"
 elif [[ "${1:-}" = --settings ]]; then
-    run_checks -only-testing:NavigationTests/NavigationTests/testSettingsSections \
+    run_checks -only-testing:NavigationTests/NavigationTests/testWorkspaceHeader \
+        -only-testing:NavigationTests/NavigationTests/testProfileDraft \
+        -only-testing:NavigationTests/NavigationTests/testQuestionQueue \
+        -only-testing:NavigationTests/NavigationTests/testFocusAndDismiss \
+        -only-testing:NavigationTests/NavigationTests/testSidebarKeepsControlsFixed \
+        -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
+        -only-testing:NavigationTests/NavigationTests/testSettingsSections \
         -only-testing:NavigationTests/NavigationTests/testSettingsSearchAndProfile \
         -only-testing:NavigationTests/NavigationTests/testHomeStackSwipes \
         -only-testing:NavigationTests/NavigationTests/testStableTurn \

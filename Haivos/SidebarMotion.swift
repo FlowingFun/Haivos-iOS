@@ -17,7 +17,7 @@ private enum SidebarMotion {
     static let scale = 1.0
     #endif
 
-    // Drive slide, fade and touch cancellation with a single response.
+    // One stationary presentation, including when reversing an edge swipe.
     static let settle = Animation.spring(response: 0.265 * scale, dampingFraction: 1, blendDuration: 0)
 }
 
@@ -33,6 +33,7 @@ private enum SidebarMotion {
     // render pass below one display code value, then drop it back to zero.
     // This does not change position, open, hit testing or accessibility.
     var preparing = false
+    var lockingHistory = false
     func opacity(_ normal: Double) -> Double {
         normal == 0 && preparing ? 1.0 / 4096 : normal
     }
@@ -59,16 +60,16 @@ private struct SidebarCover: ViewModifier {
     }
 }
 
-private struct SidebarSlide: ViewModifier {
+// The title, history viewport and footer share screen coordinates. On a
+// dismiss gesture the panel stays put until the swipe is committed.
+private struct SidebarContents: ViewModifier {
     let input: SidebarTracking
     let open: Bool
     let reduced: Bool
-    let travel: CGFloat
 
     func body(content: Content) -> some View {
         let progress = input.position ?? (open ? 1 : 0)
         content.opacity(input.opacity(SidebarPhases(progress: progress).content))
-            .offset(x: reduced ? 0 : (progress - 1) * travel)
             .animation(reduced ? nil : SidebarMotion.settle, value: progress)
     }
 }
@@ -84,20 +85,6 @@ private struct SidebarEdge: Shape {
                                 width: rect.width - 16, height: rect.height - 188))
         }
         return path
-    }
-}
-
-// Keep the three live glass lenses out of the translating scroll layer.
-// Their backdrop stays in screen coordinates, including on a cancelled drag.
-private struct SidebarFooter: ViewModifier {
-    let input: SidebarTracking
-    let open: Bool
-    let reduced: Bool
-
-    func body(content: Content) -> some View {
-        let progress = input.position ?? (open ? 1 : 0)
-        content.opacity(input.opacity(SidebarPhases(progress: progress).content))
-            .animation(reduced ? nil : SidebarMotion.settle, value: progress)
     }
 }
 
@@ -130,12 +117,11 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                 ZStack(alignment: .bottom) {
                     sidebarPanel
                         .frame(width: width, height: geometry.size.height)
-                        .modifier(SidebarSlide(input: input, open: open, reduced: reduced,
-                                               travel: direction * SidebarDrag.travel(width: width)))
+                        .scrollDisabled(input.lockingHistory)
                     actions
                         .frame(width: width)
-                        .modifier(SidebarFooter(input: input, open: open, reduced: reduced))
                 }
+                    .modifier(SidebarContents(input: input, open: open, reduced: reduced))
                     .contentShape(Rectangle())
                     // The backdrop intercepts touches everywhere outside the panel.
                     // Scope modal accessibility to this container instead of changing
@@ -161,6 +147,8 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                 defer { input.preparing = false }
                 try? await Task.sleep(for: .milliseconds(50))
             }
+            .onChange(of: phase) { if phase != .active { reset() } }
+            .onChange(of: open) { reset() }
             .onChange(of: tracking) {
                 // iOS can cancel a drag without delivering onEnded.
                 if !tracking { reset() }
@@ -196,8 +184,10 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
 
     private func move(_ opening: Bool, horizontal: CGFloat, vertical: CGFloat, width: CGFloat) {
         input.swipe.update(horizontal: horizontal, vertical: vertical)
-        guard !reduced, input.swipe.distance > 0 || input.position != nil else { return }
-        let next = input.swipe.progress(open: !opening, width: width, reduced: false)
+        if !opening && input.swipe.horizontalLocked && !input.lockingHistory {
+            input.lockingHistory = true
+        }
+        guard let next = input.swipe.preview(opening: opening, width: width, reduced: reduced) else { return }
         guard input.position != next else { return }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -211,10 +201,11 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
 
     private func reset(destination: Bool? = nil) {
         input.swipe = SidebarDrag()
+        if input.lockingHistory { input.lockingHistory = false }
         guard input.position != nil || destination != nil else { return }
         // Change the destination and discard the absolute override atomically.
         // Subtracting the last drag from the new endpoint produces a one-frame jump.
-        // Animate only the three display properties, never the TabView,
+        // Animate only the two opacity values, never the TabView,
         // keyboard or accessibility tree when hit testing changes hands.
         input.set(nil)
         if let destination { reveal(destination) }

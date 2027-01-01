@@ -50,11 +50,11 @@ struct ProfileEditor: View {
             .background(GlassCanvas(context: .grouped))
             .navigationTitle("编辑个人资料").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
+                HeaderControl(placement: .cancellationAction) {
                     Button { dismiss() } label: { Image(systemName: "xmark") }
                         .disabled(saving).accessibilityLabel("取消编辑")
                 }
-                ToolbarItem(placement: .confirmationAction) {
+                HeaderControl(placement: .confirmationAction) {
                     Button { Task { await save() } } label: {
                         if saving { ProgressView() } else { Image(systemName: "checkmark") }
                     }

@@ -27,9 +27,11 @@ struct WorkspaceNotes: View {
             }
         }.navigationTitle("办公记忆").disabled(busy)
             .toolbar {
-                Button("添加", systemImage: "plus") {
-                    text = ""
-                    edit = JSON()
+                HeaderControl(placement: .topBarTrailing) {
+                    Button("添加", systemImage: "plus") {
+                        text = ""
+                        edit = JSON()
+                    }
                 }
             }
             .alert("办公记忆", isPresented: Binding(get: { edit != nil }, set: { if !$0 { edit = nil } }), presenting: edit)
@@ -89,7 +91,11 @@ struct Matters: View {
                     FeatureRow(title: row.title.string, detail: row.shortDate, icon: "list.bullet.clipboard")
                 }
             }
-        }.navigationTitle("事项与进度").toolbar { Button("新建", systemImage: "plus") { creating = true }.disabled(busy) }
+        }.navigationTitle("事项与进度").toolbar {
+            HeaderControl(placement: .topBarTrailing) {
+                Button("新建", systemImage: "plus") { creating = true }.disabled(busy)
+            }
+        }
             .alert("新建事项", isPresented: $creating) {
                 TextField("事项名称", text: $title)
                 Button("新建") {

@@ -57,7 +57,7 @@ struct Preferences: View {
             HStack(spacing: 8) {
                 SettingLabel(item.rawValue, icon: item.symbol, query: query.trimmed)
                 arrow
-            }.frame(minHeight: 52).contentShape(Rectangle())
+            }.frame(minHeight: ControlMetrics.settingsRow).contentShape(Rectangle())
         }.accessibilityIdentifier("settings-\(item.id)")
     }
 
@@ -69,7 +69,7 @@ struct Preferences: View {
             HStack(spacing: 8) {
                 SettingLabel(stats ? "模型用量" : "个人资料", icon: stats ? "chart.bar" : "person.crop.circle", query: query.trimmed)
                 arrow
-            }.frame(minHeight: 52).contentShape(Rectangle())
+            }.frame(minHeight: ControlMetrics.settingsRow).contentShape(Rectangle())
         }.accessibilityIdentifier(stats ? "settings-usage" : "settings-edit-profile")
     }
 
@@ -98,7 +98,7 @@ struct Preferences: View {
                         .lineLimit(type.isAccessibilitySize ? nil : 1).truncationMode(.middle)
                         .padding(.leading, type.isAccessibilitySize ? 37 : 0)
                         .padding(.bottom, type.isAccessibilitySize ? 12 : 0)
-                }.frame(maxWidth: .infinity, minHeight: 52, alignment: .leading).accessibilityElement(children: .combine)
+                }.frame(maxWidth: .infinity, minHeight: ControlMetrics.settingsRow, alignment: .leading).accessibilityElement(children: .combine)
                 separator
             }
             accountLink(.usage)
@@ -162,7 +162,7 @@ struct Preferences: View {
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden().toolbar(.visible, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
+            HeaderControl(placement: .topBarLeading) {
                 Button {
                     withAnimation(reduced ? nil : .snappy(duration: 0.2)) {
                         searching.toggle()
@@ -172,7 +172,7 @@ struct Preferences: View {
                     Image(systemName: searching ? "chevron.backward" : "magnifyingglass")
                 }.accessibilityLabel(searching ? "退出搜索" : "搜索设置")
             }
-            ToolbarItem(placement: .topBarTrailing) {
+            HeaderControl(placement: .topBarTrailing) {
                 Button { dismiss() } label: { Image(systemName: "xmark") }
                     .accessibilityLabel("关闭设置").accessibilityIdentifier("settings-close")
             }
@@ -291,7 +291,7 @@ private struct SettingsControls: View {
                     }
                     .foregroundStyle(Color.subtext).padding(.leading, stacked ? 37 : 0)
                     .padding(.bottom, stacked ? 12 : 0)
-                }.frame(minHeight: 52).contentShape(Rectangle())
+                }.frame(minHeight: ControlMetrics.settingsRow).contentShape(Rectangle())
             }.tint(Color.ink).accessibilityIdentifier("settings-appearance")
         }
         if entries.contains(.accent) { AccentSetting(query: query) }

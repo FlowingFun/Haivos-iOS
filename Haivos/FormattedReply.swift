@@ -319,7 +319,7 @@ private struct CodeViewer: View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
                 Button { dismiss() } label: {
-                    Image(systemName: "xmark").frame(width: 48, height: 48)
+                    Image(systemName: "xmark").frame(width: ControlMetrics.hit, height: ControlMetrics.hit)
                 }.accessibilityLabel("关闭")
                 if input.kind != nil && !separatePicker {
                     modePicker
@@ -333,7 +333,7 @@ private struct CodeViewer: View {
                         loading = true
                         revision += 1
                     } label: {
-                        Image(systemName: "arrow.clockwise").frame(width: 48, height: 48)
+                        Image(systemName: "arrow.clockwise").frame(width: ControlMetrics.hit, height: ControlMetrics.hit)
                     }.accessibilityLabel("重新运行")
                         .opacity(preview ? 1 : 0).disabled(!preview).accessibilityHidden(!preview)
                 }

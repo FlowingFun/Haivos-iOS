@@ -184,7 +184,15 @@ final class NavigationTests: XCTestCase {
 
     func testSettingsSearchAndProfile() {
         let app = launch("preferences")
-        find(app, "搜索设置").tap()
+        let searchButton = find(app, "搜索设置")
+        let close = find(app, "settings-close")
+        for item in [searchButton, close] {
+            print("Settings control \(item.label) \(item.frame)")
+            XCTAssertGreaterThanOrEqual(item.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(item.frame.height, 44)
+        }
+        XCTAssertEqual(searchButton.frame.midY, close.frame.midY, accuracy: 1)
+        searchButton.tap()
         let search = find(app, "搜索设置内容")
         search.tap()
         search.typeText("Havi")
@@ -470,6 +478,29 @@ final class NavigationTests: XCTestCase {
         choose(find(app, "从底部导航移除"), in: app)
         XCTAssertTrue(app.buttons["workspace-tab-7"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(find(app, "workspace-tab-2").isSelected)
+    }
+
+    func testSidebarKeepsControlsFixed() {
+        let app = launch("sidebar")
+        let header = find(app, "sidebar-tab-0")
+        let footer = find(app, "新建聊天")
+        let row = find(app, "sidebar-history-9")
+        let initial = (header.frame, footer.frame, row.frame)
+        let gutter = app.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.71))
+        gutter.press(forDuration: 0.08, thenDragTo: gutter.withOffset(CGVector(dx: -8, dy: -160)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        capture("navSidebarScroll")
+        XCTAssertEqual(header.frame, initial.0)
+        XCTAssertEqual(footer.frame, initial.1)
+        XCTAssertLessThan(row.frame.midY, initial.2.midY - 40)
+        let scrolled = row.frame
+        gutter.press(forDuration: 0.08, thenDragTo: gutter.withOffset(CGVector(dx: -25, dy: 2)),
+                     withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertEqual(header.frame, initial.0)
+        XCTAssertEqual(footer.frame, initial.1)
+        XCTAssertEqual(row.frame.midY, scrolled.midY, accuracy: 1)
+        capture("navSidebarCancelled")
+        gutter.press(forDuration: 0.08, thenDragTo: gutter.withOffset(CGVector(dx: -160, dy: 15)))
+        XCTAssertTrue(header.waitForNonExistence(timeout: 5))
     }
 
     func testSidebarSwipeAndReverse() {

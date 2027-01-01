@@ -63,11 +63,11 @@ struct SettingLabel: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: 20))
+            Image(systemName: icon).font(.system(size: ControlMetrics.glyph))
                 .frame(width: 23, height: 24).accessibilityHidden(true)
             SearchMatchText(text: title, query: query).interfaceText(.row)
                 .multilineTextAlignment(.leading)
-        }.frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        }.frame(maxWidth: .infinity, minHeight: ControlMetrics.settingsRow, alignment: .leading)
             .contentShape(Rectangle())
     }
 }

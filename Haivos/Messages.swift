@@ -674,7 +674,7 @@ struct TextSelectionSheet: View {
                 .background { GlassCanvas(context: .reading) }
                 .navigationTitle("选择文本").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .topBarTrailing) { SheetClose() }
+                    HeaderControl(placement: .topBarTrailing) { SheetClose() }
                 }
                 .safeAreaInset(edge: .bottom) {
                     HStack(spacing: 10) {

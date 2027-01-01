@@ -275,7 +275,7 @@ extension View {
     func glassButton(primary: Bool = false) -> some View {
         // Primary and secondary actions in a row share one silhouette and
         // minimum target. GlassTile applies the native material once.
-        buttonStyle(GlassTile(radius: 23, padded: true, prominent: primary, clear: false))
+        buttonStyle(GlassTile(radius: 19, padded: true, prominent: primary, clear: false))
     }
 }
 
@@ -318,13 +318,15 @@ struct GlassTile: ButtonStyle {
         let color = configuration.role == .destructive ? Color.issue : Color.ink
         return configuration.label
             .foregroundStyle(prominent ? Palette.foreground(accent) : color)
-            .padding(.horizontal, padded ? 13 : 0)
+            .font(padded ? .subheadline.weight(.medium) : nil)
+            .padding(.horizontal, padded ? 12 : 0)
             .padding(.vertical, padded ? 8 : 0)
-            .frame(minWidth: padded ? 44 : nil, minHeight: padded ? 44 : nil)
+            .frame(minWidth: padded ? ControlMetrics.hit : nil, minHeight: padded ? ControlMetrics.hit : nil)
             .contentShape(shape)
             .glassPanel(
                 radius, interactive: enabled, tint: pressed ? Color.graphite.opacity(0.12) : tint,
-                pressed: pressed, clear: clear && !prominent, dye: prominent ? Palette.fill(accent) : nil
+                pressed: pressed, clear: clear && !prominent, dye: prominent ? Palette.fill(accent) : nil,
+                inset: padded ? ControlMetrics.actionInset : 0
             )
             .modifier(PressFeedback(surface: .glass, pressed: pressed))
     }

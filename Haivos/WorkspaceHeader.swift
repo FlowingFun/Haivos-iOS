@@ -1,11 +1,50 @@
 import SwiftUI
 
+enum ControlMetrics {
+    static let hit: CGFloat = 44
+    static let lens: CGFloat = 42
+    static let glyph: CGFloat = 17
+    static let settingsRow: CGFloat = 48
+    static let actionInset: CGFloat = 3
+}
+
 struct WorkspaceHeaderButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.font(.body.weight(.medium)).foregroundStyle(Color.ink)
-            .frame(width: 42, height: 42).contentShape(Circle())
-            .floatingLens().modifier(PressFeedback(surface: .glass, pressed: configuration.isPressed))
-            .frame(width: 44, height: 44).contentShape(Rectangle())
+        configuration.label
+            .font(.system(size: ControlMetrics.glyph, weight: .medium))
+            .imageScale(.medium)
+            .foregroundStyle(Color.ink.opacity(enabled ? 1 : 0.4))
+            .frame(width: ControlMetrics.lens, height: ControlMetrics.lens).contentShape(Circle())
+            .floatingLens(interactive: enabled)
+            .modifier(PressFeedback(surface: .glass, pressed: configuration.isPressed))
+            .frame(width: ControlMetrics.hit, height: ControlMetrics.hit).contentShape(Rectangle())
+    }
+}
+
+// A single toolbar action owns its lens. Suppress the extra system group on
+// iOS 26, while retaining the toolbar placement and the original button action.
+struct HeaderControl<Content: View>: ToolbarContent {
+    let placement: ToolbarItemPlacement
+    var text = false
+    @ViewBuilder var content: () -> Content
+
+    var body: some ToolbarContent {
+        if #available(iOS 26.0, *) {
+            item.sharedBackgroundVisibility(.hidden)
+        } else {
+            item
+        }
+    }
+
+    private var item: some ToolbarContent {
+        ToolbarItem(placement: placement) {
+            if text {
+                content().glassButton()
+            } else {
+                content().labelStyle(.iconOnly).buttonStyle(WorkspaceHeaderButton())
+            }
+        }
     }
 }
 
@@ -14,7 +53,7 @@ struct MenuGlyph: View {
         VStack(alignment: .leading, spacing: 6) {
             Capsule().frame(width: 18, height: 2)
             Capsule().frame(width: 12, height: 2)
-        }.foregroundStyle(Color.ink).frame(width: 42, height: 42).contentShape(Circle())
+        }.foregroundStyle(Color.ink).frame(width: ControlMetrics.lens, height: ControlMetrics.lens).contentShape(Circle())
     }
 }
 
@@ -70,6 +109,6 @@ struct WorkspaceHeader: ToolbarContent {
     }
 
     private var avatar: some View {
-        AccountAvatar(size: 42).frame(width: 44, height: 44).contentShape(Circle())
+        AccountAvatar(size: ControlMetrics.lens).frame(width: ControlMetrics.hit, height: ControlMetrics.hit).contentShape(Circle())
     }
 }

@@ -203,37 +203,59 @@ struct MainTabs: View {
         #if DEBUG
         SidebarProbe.panel()
         #endif
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(tabs) { tab in sidebarLink(tab) }
-                Text("聊天").font(.system(size: historySize, weight: .medium))
-                    .frame(minHeight: 47.5).padding(.top, 21.5)
-                    .accessibilityAddTraits(.isHeader)
-                if !error.isEmpty { Notice(error) }
-                if loading {
-                    ProgressView().accessibilityLabel("正在加载聊天")
-                } else if index.history.isEmpty && error.isEmpty {
-                    Text("暂无会话").font(.callout).foregroundStyle(Color.quiet)
+        return GeometryReader { bounds in
+            // Reserve space for at least three titles and the fixed actions.
+            // On short screens keep all links reachable in a single vertical list.
+            let pinLinks = !typeSize.isAccessibilitySize &&
+                bounds.size.height >= 340 + CGFloat(tabs.count) * max(55.5, linkSize * 1.5)
+            VStack(spacing: 0) {
+                if pinLinks { sidebarLinks(tabs) }
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !pinLinks { sidebarLinks(tabs) }
+                        sidebarHistory.padding(.horizontal, 25.5).padding(.bottom, 108)
+                    }
                 }
-                // Lay out one phone viewport while the drawer is at rest. Avoid
-                // instantiating rows as the leading edge crosses the screen.
-                ForEach(index.history.prefix(12)) { historyRow($0) }
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(index.history.dropFirst(12)) { historyRow($0) }
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollIndicators(.hidden)
+                .refreshable { await load() }
+                .overlay(alignment: .bottom) {
+                    LinearGradient(colors: [.clear, Color.canvas.opacity(0.64), Color.canvas.opacity(0.94)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 106).allowsHitTesting(false)
                 }
-            }.padding(.horizontal, 25.5).padding(.top, 17).padding(.bottom, 108)
-                .buttonStyle(RowPress())
-        }
-        .refreshable { await load() }
-        .scrollIndicators(.hidden)
-        // A small footer scrim avoids an offscreen alpha mask over the full
-        // scrolling list. Keep it out of the scroll view's hit-test region.
-        .overlay(alignment: .bottom) {
-            LinearGradient(colors: [.clear, Color.canvas.opacity(0.64), Color.canvas.opacity(0.94)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: 106).allowsHitTesting(false)
+            }
+            .buttonStyle(RowPress())
         }
         .ignoresSafeArea(.container, edges: .bottom)
+    }
+
+    private func sidebarLinks(_ tabs: [WorkspaceTab]) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(tabs) { tab in sidebarLink(tab) }
+            Text("聊天").font(.system(size: historySize, weight: .medium))
+                .frame(minHeight: 47.5).padding(.top, 21.5)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .padding(.horizontal, 25.5).padding(.top, 17)
+    }
+
+    private var sidebarHistory: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !error.isEmpty { Notice(error) }
+            if loading {
+                ProgressView().accessibilityLabel("正在加载聊天")
+            } else if index.history.isEmpty && error.isEmpty {
+                Text("暂无会话").font(.callout).foregroundStyle(Color.quiet)
+            }
+            // Lay out one phone viewport while the drawer is at rest. Avoid
+            // instantiating rows as the leading edge crosses the screen.
+            ForEach(index.history.prefix(12)) { historyRow($0) }
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(index.history.dropFirst(12)) { historyRow($0) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func historyRow(_ item: JSON) -> some View {
@@ -257,6 +279,7 @@ struct MainTabs: View {
             .buttonStyle(RowPress())
             #if DEBUG
             .modifier(SidebarTitleCheck(id: item.id))
+            .accessibilityIdentifier("sidebar-history-" + item.id)
             #endif
             .accessibilityValue(pinned ? (running ? "已置顶，执行中" : "已置顶") : (running ? "执行中" : ""))
             .contextMenu {
@@ -321,13 +344,13 @@ struct MainTabs: View {
             Spacer(minLength: 0)
             HStack(spacing: 10) {
                 Button { visit(.search) } label: {
-                    Image(systemName: "magnifyingglass").frame(width: 45, height: 45).contentShape(Circle())
+                    Image(systemName: "magnifyingglass")
                 }.accessibilityLabel("搜索聊天")
                 Button { visit(.preferences) } label: {
                     SidebarSettingsIcon().stroke(style: StrokeStyle(lineWidth: 2, lineJoin: .round))
-                        .frame(width: 22, height: 22).frame(width: 45, height: 45).contentShape(Circle())
+                        .frame(width: 19, height: 19)
                 }.accessibilityLabel("设置")
-            }.font(.system(size: 20, weight: .medium)).buttonStyle(FloatingGlass())
+            }.buttonStyle(WorkspaceHeaderButton())
         }.padding(.horizontal, typeSize.isAccessibilitySize ? 20 : 33)
     }
 
@@ -754,7 +777,7 @@ struct Directory: View {
         .sensoryFeedback(.selection, trigger: session.pins)
         .toolbar {
             if !project.isEmpty && device.isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
+                HeaderControl(placement: .topBarTrailing) {
                     Button("项目设置", systemImage: "slider.horizontal.3") { settings = true }
                 }
             }
@@ -932,12 +955,14 @@ struct Projects: View {
             }
         }.navigationTitle("项目").searchable(text: $query, prompt: "搜索项目")
             .toolbar {
-                Menu {
-                    Button("新建项目", systemImage: "folder.badge.plus") { creating = true }
-                    Button("从 GitHub 导入", systemImage: "arrow.down.circle") { importing = true }
-                } label: {
-                    Label("添加项目", systemImage: "plus")
-                }.disabled(busy)
+                HeaderControl(placement: .topBarTrailing) {
+                    Menu {
+                        Button("新建项目", systemImage: "folder.badge.plus") { creating = true }
+                        Button("从 GitHub 导入", systemImage: "arrow.down.circle") { importing = true }
+                    } label: {
+                        Label("添加项目", systemImage: "plus")
+                    }.disabled(busy)
+                }
             }
             .appSheet(isPresented: $importing, onDismiss: { Task { await load() } }) { ImportRepository() }
             .alert("新建云端项目", isPresented: $creating) {

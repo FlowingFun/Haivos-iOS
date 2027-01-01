@@ -78,7 +78,7 @@ struct UsagePage: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .font(.body).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: ControlMetrics.settingsRow, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }

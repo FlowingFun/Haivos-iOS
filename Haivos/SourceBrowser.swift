@@ -45,14 +45,16 @@ struct SourceTree: View {
         }.navigationTitle("项目文件")
             .searchable(text: $query, prompt: mode == "path" ? "搜索文件名" : "搜索文件内容")
             .toolbar {
-                Menu {
-                    Picker("搜索范围", selection: $mode) {
-                        Text("文件名").tag("path")
-                        Text("文件内容").tag("text")
+                HeaderControl(placement: .topBarTrailing) {
+                    Menu {
+                        Picker("搜索范围", selection: $mode) {
+                            Text("文件名").tag("path")
+                            Text("文件内容").tag("text")
+                        }
+                        Toggle("区分大小写", isOn: $sensitive)
+                    } label: {
+                        Label("搜索选项", systemImage: "line.3.horizontal.decrease.circle")
                     }
-                    Toggle("区分大小写", isOn: $sensitive)
-                } label: {
-                    Label("搜索选项", systemImage: "line.3.horizontal.decrease.circle")
                 }
             }
             .task(id: query) {
@@ -131,14 +133,14 @@ private struct SourceViewer: View {
             .navigationBarBackButtonHidden(editor)
             .toolbar {
                 if editor {
-                    ToolbarItem(placement: .cancellationAction) {
+                    HeaderControl(placement: .cancellationAction, text: true) {
                         Button("取消") { if changed { discard = true } else { editor = false } }.disabled(busy)
                     }
-                    ToolbarItem(placement: .confirmationAction) {
+                    HeaderControl(placement: .confirmationAction, text: true) {
                         Button("保存") { Task { await save() } }.disabled(!changed || busy)
                     }
                 } else if let file, file.reason.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    HeaderControl(placement: .topBarTrailing, text: true) {
                         Button("编辑") {
                             draft = file.text
                             editor = true

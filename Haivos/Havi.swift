@@ -38,7 +38,7 @@ struct HaviHub: View {
                         topicQuery = ""
                     }) {
                         NavigationStack {
-                            panel.toolbar { ToolbarItem(placement: .topBarLeading) { SheetClose() } }
+                            panel.toolbar { HeaderControl(placement: .topBarLeading) { SheetClose() } }
                         }
                     }
             } else if !boot.missing {
@@ -449,7 +449,7 @@ struct Inventory: View {
                     }
                     Toggle("隐藏定时任务", isOn: $hideScheduled)
                 } label: {
-                    Image(systemName: "ellipsis").frame(width: 42, height: 42)
+                    Image(systemName: "ellipsis").frame(width: ControlMetrics.lens, height: ControlMetrics.lens)
                         .accessibilityLabel("活动操作")
                 }
             }.buttonStyle(WorkspaceHeaderButton()).padding(.horizontal, 16)
@@ -578,7 +578,7 @@ struct Inventory: View {
         }.navigationTitle(mode.rawValue).searchable(text: $query)
             .toolbar {
                 if mode == .commitments {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    HeaderControl(placement: .topBarTrailing) {
                         Button("新建", systemImage: "plus") { compose = true }
                     }
                 }
@@ -939,8 +939,8 @@ struct HaviAssignment: View {
                 Notice(error)
             }.navigationTitle(recurring ? "新建长期委托" : "新建后台任务").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { SheetClose() }
-                    ToolbarItem(placement: .confirmationAction) {
+                    HeaderControl(placement: .cancellationAction) { SheetClose() }
+                    HeaderControl(placement: .confirmationAction, text: true) {
                         Button(recurring ? "创建" : "开始") { submit() }
                             .disabled(content.trimmed.isEmpty || (recurring && title.trimmed.isEmpty))
                     }

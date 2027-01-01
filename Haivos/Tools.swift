@@ -202,7 +202,7 @@ struct Devices: View {
         .task(id: phase) { if phase == .active { await update() } }
         .appSheet(isPresented: $managing) {
             NavigationStack {
-                manager.toolbar { ToolbarItem(placement: .topBarLeading) { SheetClose() } }
+                manager.toolbar { HeaderControl(placement: .topBarLeading) { SheetClose() } }
             }
         }
     }
@@ -258,7 +258,7 @@ struct Devices: View {
             }
         }.navigationTitle("电脑会话")
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                HeaderControl(placement: .topBarTrailing) {
                     if !rows.isEmpty || waiting || !error.isEmpty {
                         Button("添加电脑", systemImage: "plus") { pairing = true }.disabled(busy)
                     }
@@ -369,7 +369,7 @@ private struct PairComputer: View {
                 }.buttonStyle(FloatingGlass(prominent: true))
                     .disabled(normalized.count != 8 || busy)
             }.navigationTitle("连接电脑")
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose().disabled(busy) } }
+                .toolbar { HeaderControl(placement: .topBarTrailing) { SheetClose().disabled(busy) } }
                 .onAppear { focused = true }
         }.interactiveDismissDisabled(busy).presentationDetents([.medium, .large])
     }
@@ -480,7 +480,7 @@ struct DeviceSpace: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
+            HeaderControl(placement: .topBarTrailing) {
                 NavigationLink { Directory(title: device.name.string, device: device.id, focusSearch: true,
                                    seed: rooms, remoteProjects: directory.projectNames) } label: {
                     Label("搜索电脑会话", systemImage: "magnifyingglass")
@@ -917,7 +917,11 @@ struct Management: View {
                 }
             }
         }.navigationTitle(kind.rawValue).searchable(text: $query, prompt: kind == .library ? "搜索知识库" : "搜索定时任务")
-            .toolbar { Button("新建", systemImage: "plus") { creating = true } }
+            .toolbar {
+                HeaderControl(placement: .topBarTrailing) {
+                    Button("新建", systemImage: "plus") { creating = true }
+                }
+            }
             .task { await load() }.refreshable { await load() }
             .appSheet(isPresented: $creating, onDismiss: { Task { await load() } }) {
                 Editor(manager: manager, kind: kind)
@@ -987,7 +991,7 @@ struct Editor: View {
                 ActionButton(title: "保存", busy: busy) { save() }.disabled(
                     name.trimmed.isEmpty || ((kind == .schedule || importing) && text.trimmed.isEmpty))
             }.navigationTitle(importing ? "导入资料" : (item.id.isEmpty ? "新建" : "编辑") + kind.rawValue)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { SheetClose().disabled(busy) } }
+                .toolbar { HeaderControl(placement: .topBarTrailing) { SheetClose().disabled(busy) } }
                 .task {
                     if !importing {
                         name = item.name.string
@@ -1287,7 +1291,9 @@ struct DocumentPage: View {
             RichText(text).frame(maxWidth: 720, alignment: .leading).padding(22)
         }.overlay { if loading { PageLoading() } }.background { GlassCanvas(context: .reading) }.navigationBarTitleDisplayMode(.inline).navigationTitle(name)
             .toolbar {
-                ShareLink(item: text)
+                HeaderControl(placement: .topBarTrailing) {
+                    ShareLink(item: text)
+                }
             }.task {
                 defer { loading = false }
                 do {

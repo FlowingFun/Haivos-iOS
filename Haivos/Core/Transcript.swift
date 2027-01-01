@@ -889,7 +889,7 @@ struct RecentSearches {
     mutating func remove(_ term: String) { terms.removeAll { $0 == term } }
 }
 
-// The glass reaches full opacity early. Let text track the finger from the
+// The glass reaches full opacity early. Reveal the fixed content from the
 // first accepted sample instead of waiting for a 24 pt dead zone.
 struct SidebarPhases {
     let backdrop: Double
@@ -908,27 +908,34 @@ struct SidebarPhases {
 // A drag that began as vertical scrolling must not take over the drawer
 // when the finger moves sideways later in the same gesture.
 struct SidebarDrag: Equatable {
-    private var accepted: Bool?
+    private enum Axis { case forward, backward, vertical }
+    private var axis: Axis?
+    var horizontalLocked: Bool { axis == .forward || axis == .backward }
     private(set) var distance: CGFloat = 0
 
+    private func direction(horizontal: CGFloat, vertical: CGFloat) -> Axis {
+        guard abs(horizontal) > 1.35 * abs(vertical) else { return .vertical }
+        return horizontal > 0 ? .forward : .backward
+    }
+
     mutating func update(horizontal: CGFloat, vertical: CGFloat) {
-        if accepted == nil { accepted = horizontal > abs(vertical) }
-        guard accepted == true else { return }
+        if axis == nil { axis = direction(horizontal: horizontal, vertical: vertical) }
+        guard axis == .forward else { return }
         distance = max(0, horizontal)
     }
 
-    // The panel travels a third of its width. A point of finger travel
-    // should move it one point, including on the way back.
+    // Distance to fully reveal the glass from the edge. Dismissal only
+    // changes visibility on release, never the panel's frame or opacity.
     static func travel(width: CGFloat) -> CGFloat { max(1, width / 3) }
 
-    func progress(open: Bool, width: CGFloat, reduced: Bool) -> CGFloat {
-        guard !reduced, width > 0 else { return open ? 1 : 0 }
-        let portion = min(1, distance / Self.travel(width: width))
-        return open ? 1 - portion : portion
+    func preview(opening: Bool, width: CGFloat, reduced: Bool) -> CGFloat? {
+        guard opening, axis == .forward, !reduced, width > 0 else { return nil }
+        return min(1, distance / Self.travel(width: width))
     }
 
     func commits(horizontal: CGFloat, vertical: CGFloat, projected: CGFloat, width: CGFloat) -> Bool {
-        guard (accepted ?? (horizontal > abs(vertical))), horizontal > 0, width > 0 else { return false }
+        guard (axis ?? direction(horizontal: horizontal, vertical: vertical)) == .forward,
+              horizontal > 0, width > 0 else { return false }
         // A deliberate reversal near the release point cancels the swipe.
         if projected < horizontal - width * 0.12 && projected < width * 0.5 { return false }
         let travel = Self.travel(width: width)
