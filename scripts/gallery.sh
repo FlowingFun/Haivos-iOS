@@ -54,7 +54,7 @@ elif [[ "${1:-}" = --turns ]]; then
                home homeKeyboard flowMotion agentOpen computerDraft tools preferences dark toolsDark)
     fi
 elif [[ "${1:-}" = --gestures ]]; then
-    pages=(home sidebarProbe stackProbe haviThread)
+    pages=(home sidebarProbe stackProbe haviThread sidebarMotion)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
         pages+=(typedHome inputRefold computerDismissed login search questions sidebarFull sidebarLarge sidebarFullDark)
     fi
@@ -351,7 +351,8 @@ elif [[ "${1:-}" = --gestures && "${PREVIEW_FOCUSED:-}" = true ]]; then
         -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening \
         -only-testing:NavigationTests/NavigationTests/testRemoveImmediatelyAfterPin
 elif [[ "${1:-}" = --gestures ]]; then
-    run_checks -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
+    run_checks -only-testing:NavigationTests/NavigationTests/testSidebarKeepsControlsFixed \
+        -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
         -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove \
         -only-testing:NavigationTests/NavigationTests/testUnpinSelectedTab \
         -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \

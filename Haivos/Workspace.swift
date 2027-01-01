@@ -215,6 +215,7 @@ struct MainTabs: View {
                         if !pinLinks { sidebarLinks(tabs) }
                         sidebarHistory.padding(.horizontal, 25.5).padding(.bottom, 108)
                     }
+                    .background { SidebarHistoryAxisLock().allowsHitTesting(false) }
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollIndicators(.hidden)

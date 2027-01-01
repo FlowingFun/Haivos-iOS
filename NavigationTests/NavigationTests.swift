@@ -500,6 +500,7 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(row.frame.midY, scrolled.midY, accuracy: 1)
         capture("navSidebarCancelled")
         gutter.press(forDuration: 0.08, thenDragTo: gutter.withOffset(CGVector(dx: -160, dy: 15)))
+        capture("navSidebarReleased")
         XCTAssertTrue(header.waitForNonExistence(timeout: 5))
     }
 

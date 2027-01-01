@@ -33,7 +33,6 @@ private enum SidebarMotion {
     // render pass below one display code value, then drop it back to zero.
     // This does not change position, open, hit testing or accessibility.
     var preparing = false
-    var lockingHistory = false
     func opacity(_ normal: Double) -> Double {
         normal == 0 && preparing ? 1.0 / 4096 : normal
     }
@@ -117,7 +116,6 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                 ZStack(alignment: .bottom) {
                     sidebarPanel
                         .frame(width: width, height: geometry.size.height)
-                        .scrollDisabled(input.lockingHistory)
                     actions
                         .frame(width: width)
                 }
@@ -184,9 +182,6 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
 
     private func move(_ opening: Bool, horizontal: CGFloat, vertical: CGFloat, width: CGFloat) {
         input.swipe.update(horizontal: horizontal, vertical: vertical)
-        if !opening && input.swipe.horizontalLocked && !input.lockingHistory {
-            input.lockingHistory = true
-        }
         guard let next = input.swipe.preview(opening: opening, width: width, reduced: reduced) else { return }
         guard input.position != next else { return }
         var transaction = Transaction(animation: nil)
@@ -201,7 +196,6 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
 
     private func reset(destination: Bool? = nil) {
         input.swipe = SidebarDrag()
-        if input.lockingHistory { input.lockingHistory = false }
         guard input.position != nil || destination != nil else { return }
         // Change the destination and discard the absolute override atomically.
         // Subtracting the last drag from the new endpoint produces a one-frame jump.
@@ -242,6 +236,27 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
         } catch { return }
     }
     #endif
+}
+
+// Keep the scroll recognizer alive for the whole swipe. Toggling
+// scrollDisabled while it tracks can also cancel the simultaneous dismissal.
+struct SidebarHistoryAxisLock: UIViewRepresentable {
+    final class Marker: UIView {
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil else { return }
+            var parent = superview
+            while let view = parent {
+                if let history = view as? UIScrollView {
+                    history.isDirectionalLockEnabled = true
+                    return
+                }
+                parent = view.superview
+            }
+        }
+    }
+    func makeUIView(context: Context) -> Marker { Marker() }
+    func updateUIView(_ uiView: Marker, context: Context) {}
 }
 
 private struct SidebarBackdrop: View {
