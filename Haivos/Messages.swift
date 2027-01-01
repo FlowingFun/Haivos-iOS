@@ -783,16 +783,69 @@ struct MessageArrival: ViewModifier {
             .scaleEffect(entering ? (mine ? 0.86 : 0.95) : 1,
                          anchor: mine ? .bottomTrailing : .topLeading)
             .offset(x: entering && mine ? 8 : 0, y: entering ? (mine ? 32 : 16) : 0)
-            .task(id: pending) {
-                guard pending else { return }
-                if !reduced {
-                    do { try await Task.sleep(for: .milliseconds(mine ? 70 : 34)) } catch { return }
+            .overlay {
+                if entering {
+                    BubbleDisplayGate {
+                        withAnimation(mine ? .snappy(duration: 0.4) : .easeOut(duration: 0.36)) {
+                            released = true
+                        }
+                        model.didPresent(line)
+                    }
+                    .allowsHitTesting(false).accessibilityHidden(true)
+                } else if pending {
+                    Color.clear.allowsHitTesting(false).onAppear { model.didPresent(line) }
                 }
-                guard !Task.isCancelled else { return }
-                withAnimation(reduced ? nil : (mine ? .snappy(duration: 0.4) : .easeOut(duration: 0.36))) {
-                    released = true
-                }
-                model.didPresent(line)
             }
+    }
+}
+
+// Only an arriving bubble installs a clock. Waiting for two consecutive
+// refreshes after attachment lets the initial transform reach the display.
+private struct BubbleDisplayGate: UIViewRepresentable {
+    let start: () -> Void
+
+    final class Marker: UIView {
+        var start: (() -> Void)?
+        private var clock: CADisplayLink?
+        private var primed = false
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            stop()
+            guard window != nil, start != nil else { return }
+            let display = CADisplayLink(target: self, selector: #selector(tick))
+            clock = display
+            display.add(to: .main, forMode: .common)
+        }
+
+        @objc private func tick() {
+            guard primed else { primed = true; return }
+            stop()
+            let action = start
+            start = nil
+            action?()
+        }
+
+        func stop() {
+            clock?.invalidate()
+            clock = nil
+            primed = false
+        }
+    }
+
+    func makeUIView(context: Context) -> Marker {
+        let marker = Marker()
+        marker.isUserInteractionEnabled = false
+        marker.start = start
+        return marker
+    }
+
+    func updateUIView(_ view: Marker, context: Context) {
+        if view.start != nil { view.start = start }
+    }
+
+    static func dismantleUIView(_ view: Marker, coordinator: ()) {
+        view.stop()
+        view.start = nil
     }
 }
