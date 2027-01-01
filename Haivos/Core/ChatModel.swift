@@ -1,6 +1,8 @@
 import Foundation
 
-import Observation
+#if canImport(SwiftUI)
+    import Observation
+#endif
 
 // Stable identity is independent of picker order and survives deleting a
 // neighbor. Even two selections of the same JPEG own different previews.
@@ -87,18 +89,22 @@ final class ChatModel {
     var haviDelta = ""
     private(set) var haviProgress = HaviProgress.idle
     private var postingHavi = false
-    @ObservationIgnored private var submittedHaviID = ""
-    @ObservationIgnored private var sentArrival: (id: String, date: Date)?
-    @ObservationIgnored private var replyArrival: (id: String, date: Date)?
+    // One-shot rendering hints. Consuming one must not invalidate other rows.
+    private final class Arrivals {
+        var submittedHaviID = ""
+        var sent: (id: String, date: Date)?
+        var reply: (id: String, date: Date)?
+    }
+    private let arrivals = Arrivals()
 
     func arriving(_ line: Line) -> Bool {
-        guard let arrival = line.mine ? sentArrival : replyArrival, arrival.id == line.id else { return false }
+        guard let arrival = line.mine ? arrivals.sent : arrivals.reply, arrival.id == line.id else { return false }
         return Date().timeIntervalSince(arrival.date) < 1
     }
 
     func didPresent(_ line: Line) {
-        if line.mine, sentArrival?.id == line.id { sentArrival = nil }
-        if !line.mine, replyArrival?.id == line.id { replyArrival = nil }
+        if line.mine, arrivals.sent?.id == line.id { arrivals.sent = nil }
+        if !line.mine, arrivals.reply?.id == line.id { arrivals.reply = nil }
     }
 
     private func showHavi(_ state: HaviProgress) {
@@ -545,15 +551,15 @@ final class ChatModel {
         let snapshot = lines.first(where: { $0.id == liveID })?.text ?? ""
         // A completed turn can arrive in the POST receipt or after a live run.
         // Do not replay cached history or fade text that was already streamed.
-        let completedID = previousRun.isEmpty ? submittedHaviID : previousRun
+        let completedID = previousRun.isEmpty ? arrivals.submittedHaviID : previousRun
         if !completedID.isEmpty, completedID != run, haviDelta.isEmpty,
            let answer = lines.last(where: { $0.id == completedID + "-result" }),
            !timeline.rows.contains(where: { $0.id == answer.id }) {
-            replyArrival = (answer.id, Date())
+            arrivals.reply = (answer.id, Date())
         }
-        if !submittedHaviID.isEmpty, turns.containsID(submittedHaviID) {
+        if !arrivals.submittedHaviID.isEmpty, turns.containsID(arrivals.submittedHaviID) {
             activeInput = nil
-            submittedHaviID = ""
+            arrivals.submittedHaviID = ""
         }
         // Reconnecting may return an older prefix of the active stream.
         if run.isEmpty || previousRun != run || !haviDelta.hasPrefix(snapshot) {
@@ -776,7 +782,7 @@ final class ChatModel {
             let preceding = timeline.lastPrompt.map { timeline.blocks[$0].id }
             sentTurn = room.channel.agent && run.isEmpty && activeInput == nil
                 ? SentTurn(input: key, previous: preceding, text: input) : nil
-            sentArrival = (key, Date())
+            arrivals.sent = (key, Date())
             submission = Line(id: key, text: preview, mine: true)
             loading = false
         }
@@ -897,7 +903,7 @@ final class ChatModel {
                 if let model = draft.taskModel { body["task_model"] = model }
                 let receipt = try await postMessage("/havi/messages", body, id: key)
                 if !receipt.id.isEmpty {
-                    submittedHaviID = receipt.id
+                    arrivals.submittedHaviID = receipt.id
                     if !timeline.rows.contains(where: { $0.id == receipt.id }) { activeInput = submission }
                 }
                 // Havi returns the turn itself. A short request may already

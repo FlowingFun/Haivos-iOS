@@ -108,6 +108,7 @@ private struct DecisionSheet: View {
                         .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { questionHeight = $0 }
                 } else {
                     confirmation.padding(20)
+                        .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { questionHeight = $0 }
                 }
             }.scrollDismissesKeyboard(.interactively).id(draft.page)
             if !warning.isEmpty {
@@ -130,6 +131,7 @@ private struct DecisionSheet: View {
 
     private func detents(asking: Bool) -> Set<PresentationDetent> {
         if typeSize.isAccessibilitySize { return [.large] }
+        if item.needsPermission { return [.height(max(360, questionHeight + 96)), .large] }
         guard asking else { return [.medium, .large] }
         // Measure the scroll content, independent of the available sheet height.
         // Keep a large detent for long answers, keyboard editing and small phones.
@@ -233,6 +235,18 @@ private struct DecisionSheet: View {
         withAnimation(reduced ? nil : .easeInOut(duration: 0.18)) { draft.page += delta }
     }
 
+    private func approvalTitle(_ info: JSON) -> String {
+        switch info.tool_name.string {
+        case "Bash": "是否运行以下命令？"
+        case "Edit", "Write": "是否修改以下文件？"
+        case "Read": "是否读取以下文件？"
+        case "Computer": "是否在以下 macOS 应用执行操作？"
+        case "RequestPermissions": "是否允许读取以下本机路径？"
+        case "Extension": "是否执行以下扩展操作？"
+        default: info.tool_name.string.isEmpty ? "是否执行以下操作？" : "确认操作 · " + info.tool_name.string
+        }
+    }
+
     private var confirmation: some View {
         VStack(alignment: .leading, spacing: 14) {
             if item.kind.string == "browser" {
@@ -247,13 +261,18 @@ private struct DecisionSheet: View {
                     }
             } else if item.needsPermission {
                 let info = item.data.missing ? item.approval : item.data
-                Label(info.tool_name.string.isEmpty ? "确认操作" : "确认操作 · " + info.tool_name.string,
-                      systemImage: "lock.shield").font(.headline)
+                Text(verbatim: approvalTitle(info)).font(.headline)
                 if !info.action.string.isEmpty { Text(verbatim: info.action.string) }
-                if !info.reason.string.isEmpty { Text(verbatim: info.reason.string) }
-                if !info.arguments.missing {
-                    Text(verbatim: info.arguments.pretty).reading(code: true)
+                let args = info.arguments
+                let command = info.tool_name.string == "Bash" ? args.command.string : ""
+                if !info.reason.string.isEmpty && info.reason.string != command {
+                    Text(verbatim: info.reason.string).font(.subheadline).foregroundStyle(Color.subtext)
+                }
+                if !args.missing {
+                    let onlyCommand = !command.isEmpty && (args.raw as? Fields)?.count == 1
+                    Text(verbatim: onlyCommand ? command : args.pretty).reading(code: true)
                         .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
+                        .padding(12).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
                 }
                 VStack(spacing: 6) {
                     ForEach(ApprovalChoice.options(item, cloud: cloud), id: \.rawValue) { choice in
