@@ -258,27 +258,30 @@ struct LiveRun {
         while i < events.count {
             let first = events[i]
             i += 1
-            guard i < events.count, first.type.string == "text_delta",
-                  first.conversation_id.string == conversation, first.run_id.string == run,
-                  var seq = first.sequence.raw as? Int, seq > sequence,
-                  var text = first.data.content.raw as? String, !text.isEmpty else {
+            guard i < events.count, var fields = first.raw as? Fields,
+                  fields["type"] as? String == "text_delta",
+                  fields["conversation_id"] as? String == conversation, fields["run_id"] as? String == run,
+                  var seq = fields["sequence"] as? Int, seq > sequence,
+                  var data = fields["data"] as? Fields,
+                  var text = data["content"] as? String, !text.isEmpty else {
                 apply(first)
                 continue
             }
             let start = i
-            let payload = first.data
+            let block = data["block_id"] as? String
+            let phase = data["phase"] as? String
             while i < events.count {
-                let next = events[i]
-                guard next.type.string == "text_delta", next.conversation_id.string == conversation,
-                      next.run_id.string == run, let n = next.sequence.raw as? Int, n > seq,
-                      next.data.block_id.string == payload.block_id.string,
-                      next.data.phase.string == payload.phase.string,
-                      let delta = next.data.content.raw as? String, !delta.isEmpty else { break }
+                guard let next = events[i].raw as? Fields, next["type"] as? String == "text_delta",
+                      next["conversation_id"] as? String == conversation, next["run_id"] as? String == run,
+                      let n = next["sequence"] as? Int, n > seq,
+                      let payload = next["data"] as? Fields, payload["block_id"] as? String == block,
+                      payload["phase"] as? String == phase,
+                      let delta = payload["content"] as? String, !delta.isEmpty else { break }
                 text += delta
                 seq = n
                 i += 1
             }
-            if i > start, var fields = first.raw as? Fields, var data = payload.raw as? Fields {
+            if i > start {
                 fields["sequence"] = seq
                 data["content"] = text
                 fields["data"] = data
