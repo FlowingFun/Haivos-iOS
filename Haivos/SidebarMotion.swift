@@ -27,14 +27,7 @@ private enum SidebarMotion {
     @ObservationIgnored var swipe = SidebarDrag()
     private(set) var position: CGFloat?
 
-    // A zero-alpha SwiftUI subtree can defer creating both the material
-    // and its text layers until the first gesture. Give it a single idle
-    // render pass below one display code value, then drop it back to zero.
-    // This does not change position, open, hit testing or accessibility.
     var preparing = false
-    func opacity(_ normal: Double) -> Double {
-        normal == 0 && preparing ? 1.0 / 4096 : normal
-    }
 
     func set(_ progress: CGFloat?) {
         guard position != progress else { return }
@@ -42,19 +35,49 @@ private enum SidebarMotion {
     }
 }
 
-// Read progress inside the two drawing modifiers only. The gesture, layout
-// and conversation list do not need an update on each movement.
-private struct SidebarCover: ViewModifier {
+// Interpolate one scalar rather than asking SwiftUI to animate offset and
+// opacity independently (the layout transform can otherwise snap on release).
+private struct SidebarTransition: ViewModifier, Animatable {
+    var animatableData: CGFloat
+    let layer: Layer
+    let preparing: Bool
+
+    enum Layer {
+        case glass
+        case panel(direction: CGFloat)
+    }
+
+    func body(content: Content) -> some View {
+        let phase = SidebarPhases(progress: animatableData)
+        switch layer {
+        case .glass:
+            content.opacity(alpha(phase.backdrop))
+        case .panel(let direction):
+            content.offset(x: direction * phase.leadingOffset).opacity(alpha(phase.content))
+        }
+    }
+
+    private func alpha(_ value: Double) -> Double {
+        // Give the glass one idle render below a single display code value.
+        value == 0 && preparing ? 1.0 / 4096 : value
+    }
+}
+
+// Limit observation to the two drawing layers. Keep idle preparation and
+// direct manipulation unanimated, and settle from the last finger sample.
+private struct SidebarDrawing: ViewModifier {
     let input: SidebarTracking
     let open: Bool
     let reduced: Bool
+    let layer: SidebarTransition.Layer
 
     func body(content: Content) -> some View {
-        let phase = SidebarPhases(progress: input.position ?? (open ? 1 : 0))
-        let alpha = input.opacity(phase.backdrop)
-        content.animation(reduced || input.position != nil || input.preparing ? nil : SidebarMotion.settle) {
-            $0.opacity(alpha)
-        }
+        let progress = input.position ?? (open ? 1 : 0)
+        let immediate = reduced || input.position != nil || input.preparing
+        content
+            .animation(nil, value: progress)
+            .modifier(SidebarTransition(animatableData: progress, layer: layer, preparing: input.preparing))
+            .animation(immediate ? nil : SidebarMotion.settle, value: progress)
     }
 }
 
@@ -68,21 +91,11 @@ private struct SidebarContents: ViewModifier {
     @State private var fading = false
 
     func body(content: Content) -> some View {
-        let progress = input.position ?? (open ? 1 : 0)
         let active = open || input.position != nil || input.preparing
-        let phase = SidebarPhases(progress: progress)
-        let alpha = input.opacity(phase.content)
-        let x = reduced ? 0 : phase.leadingOffset * (direction == .leftToRight ? 1 : -1)
-        // Use one transaction for the offset and fade. A scoped animation
-        // around offset can snap to the destination before opacity settles.
-        // Stop the transaction before it reaches any of the layout or rows.
+        let sign: CGFloat = reduced ? 0 : (direction == .leftToRight ? 1 : -1)
         content
             .environment(\.sidebarControlsVisible, active || fading)
-            .animation(nil, value: progress)
-            .offset(x: x)
-            .opacity(alpha)
-            .animation(reduced || input.position != nil || input.preparing ? nil : SidebarMotion.settle,
-                       value: progress)
+            .modifier(SidebarDrawing(input: input, open: open, reduced: reduced, layer: .panel(direction: sign)))
             .task(id: active) {
                 if active {
                     fading = true
@@ -165,7 +178,7 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
             ZStack(alignment: .leading) {
                 SidebarBackdrop()
                     .ignoresSafeArea(.container)
-                    .modifier(SidebarCover(input: input, open: open, reduced: reduced))
+                    .modifier(SidebarDrawing(input: input, open: open, reduced: reduced, layer: .glass))
                     .contentShape(Rectangle()).onTapGesture { reveal(false) }
                     .accessibilityHidden(true).allowsHitTesting(open)
                 ZStack(alignment: .bottom) {
@@ -175,7 +188,7 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                         .frame(width: width)
                         #if DEBUG
                         .onAppear {
-                            if input.preparing { SidebarProbe.shared.didPrepareControls() }
+                            if !open { SidebarProbe.shared.didPrepareControls() }
                         }
                         #endif
                         .modifier(SidebarActions())
@@ -209,7 +222,7 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                       !tracking, input.position == nil else { return }
                 input.preparing = true
                 defer { input.preparing = false }
-                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+                do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
                 presentation.prepared = true
             }
             .onChange(of: phase) { if phase != .active { reset() } }
