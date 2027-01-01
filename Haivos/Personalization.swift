@@ -1,18 +1,23 @@
 import SwiftUI
 
 extension Shortcut {
-    var symbol: String {
+    // Cards and both navigation surfaces use exactly the same artwork.
+    // The surrounding selection capsule carries the selected state.
+    @MainActor var glyph: CardGlyph {
         switch self {
-        case .none: "minus.circle"
-        case .projects: "folder"
-        case .extensions: "puzzlepiece.extension"
-        case .memories: "brain"
-        case .models: "cpu"
-        case .computers: "desktopcomputer"
-        case .library: "books.vertical"
-        case .schedule: "calendar"
+        case .none: CardGlyph(symbol: "minus.circle", tone: .slate)
+        case .projects: CardGlyph(symbol: "folder", tone: .sky)
+        case .extensions: CardGlyph(symbol: "puzzlepiece.extension", tone: .mint)
+        case .memories: CardGlyph(symbol: "brain", tone: .violet)
+        case .models: CardGlyph(symbol: "cpu", tone: .rose)
+        case .computers: CardGlyph(symbol: "terminal", tone: .indigo)
+        case .library: CardGlyph(symbol: "books.vertical", tone: .amber)
+        case .schedule: CardGlyph(symbol: "clock", tone: .violet, round: true)
         }
     }
+
+    @MainActor var symbol: String { glyph.symbol }
+
     @ViewBuilder var screen: some View {
         switch self {
         case .none: EmptyView()

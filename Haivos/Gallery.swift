@@ -87,7 +87,8 @@
                          "preferencesColors", "preferencesColorsDark":
                         PushedPreview(page: page) { Preferences() }
                     case "projects", "projectsDark": PushedPreview(page: page) { Projects() }
-                    case "toolsPinnedStart", "tools", "toolsAvatar", "toolsSearch", "toolsLarge", "toolsDark", "toolsPin", "toolsFull", "toolsReplace", "toolsUnpin":
+                    case "toolsPinnedStart", "tools", "toolsAvatar", "toolsSearch", "toolsLarge", "toolsDark", "toolsPin", "toolsFull", "toolsFullDark", "toolsReplace", "toolsUnpin",
+                         "toolsLibraryClock", "toolsExtensionModel":
                         MainTabs(selected: 2)
                     case "pinnedComputer": MainTabs(selected: Shortcut.computers.tabID)
                     default: MainTabs()
@@ -160,7 +161,9 @@
                     // Each gallery launch has its own fixture, independent of the previous pin test.
                     let initialPins = switch page {
                     case "toolsPinnedStart", "toolsFull", "pinnedComputer", "sidebarPin": Shortcut.computers.rawValue
-                    case "toolsUnpin", "toolsReplace", "sidebarFull", "sidebarLarge", "sidebarFullDark": "电脑会话|项目"
+                    case "toolsLibraryClock": "知识库|定时任务"
+                    case "toolsExtensionModel": "扩展|模型"
+                    case "toolsUnpin", "toolsReplace", "toolsFullDark", "sidebarFull", "sidebarLarge", "sidebarFullDark": "电脑会话|项目"
                     case "sidebarReplace": "知识库|项目"
                     case "sidebarUnpin": "项目"
                     default: Shortcut.none.rawValue

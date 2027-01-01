@@ -108,7 +108,7 @@ struct Tools: View {
                     .interfaceText(.metadata).foregroundStyle(Color.subtext).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 6)
-            CardGlyph(symbol: item.cardIcon, tone: item.cardTone, round: item == .schedule)
+            item.glyph
         }.padding(16).frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
             .foregroundStyle(Color.ink).multilineTextAlignment(.leading)
             .contentShape(shape)
@@ -139,29 +139,6 @@ struct Tools: View {
 }
 
 extension Shortcut {
-    fileprivate var cardIcon: String {
-        switch self {
-        case .library: "books.vertical"
-        case .schedule: "clock"
-        case .computers: "terminal"
-        case .extensions: "puzzlepiece.extension"
-        case .models: "cpu"
-        default: symbol
-        }
-    }
-
-    fileprivate var cardTone: CardGlyph.Tone {
-        switch self {
-        case .projects: .sky
-        case .library: .amber
-        case .schedule: .violet
-        case .computers: .indigo
-        case .extensions: .mint
-        case .models: .rose
-        default: .slate
-        }
-    }
-
     fileprivate var detail: String {
         switch self {
         case .projects: "管理项目、仓库和分支"

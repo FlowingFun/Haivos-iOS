@@ -64,6 +64,7 @@ elif [[ "${1:-}" = --settings ]]; then
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
         pages=(home haviThread preferences preferencesLarge preferencesGeneral profile homeKeyboard preferencesSearch
                questions computer sidebar sidebarFull sidebarLarge sidebarProbe sidebarMotion
+               toolsFull toolsLibraryClock toolsExtensionModel pinnedComputer toolsFullDark sidebarFullDark
                preferencesDark profileDark questionsDark sidebarDark)
     fi
 elif [[ "${1:-}" = --sessions ]]; then
@@ -315,7 +316,9 @@ elif [[ "${1:-}" = --havi ]]; then
     fi
     run_checks "${checks[@]}"
 elif [[ "${1:-}" = --settings ]]; then
-    run_checks -only-testing:NavigationTests/NavigationTests/testWorkspaceHeader \
+    run_checks -only-testing:NavigationTests/NavigationTests/testRemoveImmediatelyAfterPin \
+        -only-testing:NavigationTests/NavigationTests/testUnpinSelectedTab \
+        -only-testing:NavigationTests/NavigationTests/testWorkspaceHeader \
         -only-testing:NavigationTests/NavigationTests/testProfileDraft \
         -only-testing:NavigationTests/NavigationTests/testQuestionQueue \
         -only-testing:NavigationTests/NavigationTests/testFocusAndDismiss \

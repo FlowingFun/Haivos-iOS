@@ -313,7 +313,7 @@ private struct WorkspaceTabStrip: View {
         let active = selected == tab.id
         let control = Button { selected = tab.id } label: {
             WorkspaceGlyph(tab: tab, active: active)
-                .symbolVariant(active ? .fill : .none)
+                .symbolVariant(active && tab == .more ? .fill : .none)
                 .contentTransition(reduced ? .identity : .opacity)
                 .animation(reduced ? nil : .easeOut(duration: 0.15), value: active)
                 .foregroundStyle(active ? Color.ink : Color.subtext.opacity(contrast == .increased ? 1 : 0.86))
@@ -357,7 +357,7 @@ struct WorkspaceGlyph: View {
             Image("HaviMark").renderingMode(.original).resizable().scaledToFit()
                 .frame(width: sidebar ? 28 : 24, height: sidebar ? 28 : 24)
         case .tool(let item):
-            Image(systemName: item.symbol).font(.system(size: sidebar ? 22 : 18, weight: .medium))
+            item.glyph
         case .more:
             Image(systemName: "circle.grid.2x2").font(.system(size: sidebar ? 23 : 19, weight: .semibold))
         }
