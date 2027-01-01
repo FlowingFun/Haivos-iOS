@@ -263,14 +263,14 @@ private struct SidebarBackdrop: View {
             Color.paper
         } else {
             // One system backdrop. Let more of the live page show at the trailing
-            // edge; the leading tint reaches zero at 60% of the viewport.
+            // edge; fade the silver wash instead of stacking blur layers.
             Rectangle().fill(.ultraThinMaterial)
                 .overlay {
                     LinearGradient(
                         stops: [
-                            .init(color: Color.primary.opacity(0.064), location: 0),
-                            .init(color: Color(uiColor: .systemBackground).opacity(0.44), location: 0.60),
-                            .init(color: Color(uiColor: .systemBackground).opacity(0.60), location: 1)
+                            .init(color: Color.adaptive(0xe3e6ef, 0x1a1d26).opacity(0.83), location: 0),
+                            .init(color: Color.adaptive(0xf5f6fa, 0x14161d).opacity(0.68), location: 0.60),
+                            .init(color: Color.paper.opacity(0.61), location: 1)
                         ], startPoint: .leading, endPoint: .trailing)
                 }
         }

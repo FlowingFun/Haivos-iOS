@@ -88,10 +88,10 @@ struct HaviStatus: View {
 
     @ViewBuilder private var lens: some View {
         if #available(iOS 26.0, *), !solid, contrast != .increased {
-            Color.clear.glassEffect(.regular.tint(Color.black.opacity(active ? 0.94 : 0))
+            Color.clear.glassEffect(.regular.tint(active ? Color.statusSurface.opacity(0.96) : Color.glassTint.opacity(0.12))
                 .interactive(motion), in: Capsule())
         } else {
-            Capsule().fill(active ? Color.black : Color.sheetSurface)
+            Capsule().fill(active ? Color.statusSurface : Color.sheetSurface)
                 .overlay { Capsule().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.75) }
                 .shadow(color: Color.black.opacity(0.09), radius: 6, y: 2)
         }

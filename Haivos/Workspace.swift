@@ -7,14 +7,14 @@ struct MainTabs: View {
         _selected = State(initialValue: selected)
     }
 
-    @ScaledMetric(relativeTo: .title2) private var linkSize: CGFloat = 23
+    @ScaledMetric(relativeTo: .title2) private var linkSize: CGFloat = 22
     @ScaledMetric(relativeTo: .body) private var historySize: CGFloat = 17
     @Environment(Session.self) var session
     @State private var index = HomeIndex()
     @State private var fetching = false
     @State private var error = ""
     @State private var loading = true
-    @ScaledMetric(relativeTo: .body) private var greetingSize: CGFloat = 20
+    @ScaledMetric(relativeTo: .body) private var greetingSize: CGFloat = 18
     @Environment(\.dynamicTypeSize) private var typeSize
     private enum Place: Hashable { case search, preferences }
     @Environment(\.accessibilityReduceMotion) private var reduced
@@ -185,8 +185,8 @@ struct MainTabs: View {
     private var welcome: some View {
         VStack(spacing: 0) {
             VStack(spacing: 5) {
-                Text(greeting).fontWeight(.medium)
-                Text("今天想做些什么？").foregroundStyle(Color.quiet)
+                Text(greeting).fontWeight(.semibold)
+                Text("今天想做些什么？").foregroundStyle(Color.subtext)
             }.font(.system(size: greetingSize)).lineSpacing(3).multilineTextAlignment(.center)
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.isHeader)
@@ -196,7 +196,7 @@ struct MainTabs: View {
                     target = Room(channel: .cloud, id: item.id, title: item.title.string, context: projectName(item))
                 }
             }
-        }.foregroundStyle(.primary)
+        }.foregroundStyle(Color.ink)
     }
 
     private func sidebarPanel(_ tabs: [WorkspaceTab]) -> some View {
@@ -453,6 +453,7 @@ private struct RecentCard: View, Equatable {
     let name: String
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .subheadline) private var textSize: CGFloat = 15
+    @ScaledMetric(relativeTo: .footnote) private var metadataSize: CGFloat = 13.5
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.name == rhs.name && lhs.item.title.string == rhs.item.title.string
@@ -470,7 +471,7 @@ private struct RecentCard: View, Equatable {
         return HStack(alignment: typeSize.isAccessibilitySize ? .top : .center, spacing: 11) {
             RecentBadge(running: running, project: !name.isEmpty || !item.project_id.string.isEmpty)
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.title.string.or("新会话")).fontWeight(.medium)
+                Text(item.title.string.or("新会话")).fontWeight(.semibold)
                     .lineLimit(typeSize.isAccessibilitySize ? 3 : (typeSize >= .xxLarge ? 2 : 1))
                     .fixedSize(horizontal: false, vertical: true)
                 let metadata = typeSize.isAccessibilitySize || (running && typeSize >= .xxLarge)
@@ -485,12 +486,12 @@ private struct RecentCard: View, Equatable {
                             Text("执行中").lineLimit(1)
                         }.layoutPriority(1)
                     }
-                }.font(.system(size: textSize)).foregroundStyle(Color.quiet)
+                }.font(.system(size: metadataSize)).foregroundStyle(Color.subtext)
             }.font(.system(size: textSize)).lineSpacing(3).multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12).padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 72, alignment: .leading)
+        .padding(.horizontal, 11).padding(.vertical, 9)
+        .frame(maxWidth: .infinity, minHeight: 66, alignment: .leading)
         .background { RecentPlate() }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -539,14 +540,8 @@ private struct RecentBadge: View {
 }
 
 private struct RecentPlate: View {
-    @Environment(\.colorScheme) private var scheme
-    private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-
     var body: some View {
-        shape.fill(Color.sheetSurface)
-            .overlay { shape.strokeBorder(Color.primary.opacity(scheme == .dark ? 0.15 : 0.085), lineWidth: 0.5) }
-            .shadow(color: .black.opacity(scheme == .dark ? 0.14 : 0.05), radius: 8, y: 2)
-            .allowsHitTesting(false)
+        CardSurface(radius: 22, stacked: true)
     }
 }
 

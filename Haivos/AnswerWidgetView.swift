@@ -25,8 +25,8 @@ struct AnswerWidgetView: View {
             }.font(.subheadline)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(14)
-                .background(Color.adaptive(0xffffff, 0x191919), in: RoundedRectangle(cornerRadius: 18))
-                .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Color.primary.opacity(0.11), lineWidth: 0.75) }
+                .background(Color.sheetSurface, in: RoundedRectangle(cornerRadius: 18))
+                .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(Color.ink.opacity(0.13), lineWidth: 0.75) }
                 .accessibilityElement(children: .contain).accessibilityLabel(card.summary)
                 .accessibilityIdentifier("answer-widget-" + card.id)
         }
@@ -373,7 +373,7 @@ private struct AnswerProgram: View {
                                 ProgressView("正在打开离线预览")
                                 Text(verbatim: summary).font(.subheadline).foregroundStyle(Color.quiet)
                             }.padding().frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .background(Color(uiColor: .systemBackground))
+                                .background(Color.paper)
                         }
                     }
                 }.navigationTitle(model.title).navigationBarTitleDisplayMode(.inline)

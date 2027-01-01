@@ -158,7 +158,7 @@ private struct DecisionSheet: View {
                 get: { draft.notes[key] ?? "" }, set: { draft.write($0, for: prompt) }), axis: .vertical)
                 .textFieldStyle(.plain).font(.body).lineSpacing(3).lineLimit(1...5).focused($writing)
                 .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 48)
-                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 16))
+                .background(Color.panel, in: RoundedRectangle(cornerRadius: 16))
                 .overlay {
                     RoundedRectangle(cornerRadius: 16)
                         .strokeBorder(writing ? Palette.color(accent) : Color.ink.opacity(contrast == .increased ? 0.45 : 0.1),
@@ -187,8 +187,8 @@ private struct DecisionSheet: View {
                 .accessibilityHidden(true)
         }
         .padding(14).frame(minHeight: 52)
-        .background(shape.fill(selected ? tint.opacity(0.09) : Color.primary.opacity(0.035)))
-        .overlay { shape.strokeBorder(selected ? tint : Color.primary.opacity(0.09), lineWidth: selected ? 1.5 : 0.75) }
+        .background(shape.fill(selected ? tint.opacity(0.09) : Color.panel.opacity(0.78)))
+        .overlay { shape.strokeBorder(selected ? tint : Color.line, lineWidth: selected ? 1.5 : 0.75) }
         .contentShape(shape)
         .animation(reduced ? nil : .easeOut(duration: 0.14), value: selected)
     }

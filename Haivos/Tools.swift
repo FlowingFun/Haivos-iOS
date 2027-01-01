@@ -31,12 +31,7 @@ struct Tools: View {
                             pinAction(item)
                         } label: {
                             card(item, search: search)
-                                .glassPanel(24, interactive: true)
-                                .overlay {
-                                    RoundedRectangle(cornerRadius: 24, style: .continuous)
-                                        .strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.5)
-                                        .allowsHitTesting(false)
-                                }
+                                .background { CardSurface(radius: 24) }
                         } primaryAction: {
                             if let selectPinned, session.shortcuts.items.contains(item) {
                                 selectPinned(item)
@@ -114,11 +109,17 @@ struct Tools: View {
             }
             Spacer(minLength: 6)
             Image(systemName: item.cardIcon)
-                .font(.system(size: 24, weight: .semibold)).symbolRenderingMode(.hierarchical)
-                .foregroundStyle(item.cardColor.gradient).frame(width: 28, height: 28)
+                .font(.system(size: 16, weight: .semibold)).symbolRenderingMode(.monochrome)
+                .foregroundStyle(.white).frame(width: 27, height: 27)
+                .background {
+                    let shape = RoundedRectangle(cornerRadius: item == .schedule ? 14 : 9, style: .continuous)
+                    shape.fill(item.cardGradient)
+                        .overlay { shape.strokeBorder(.white.opacity(0.22), lineWidth: 0.6) }
+                        .shadow(color: Color.cardShade.opacity(0.17), radius: 3, y: 2)
+                }
                 .accessibilityHidden(true)
         }.padding(16).frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
-            .foregroundStyle(.primary).multilineTextAlignment(.leading)
+            .foregroundStyle(Color.ink).multilineTextAlignment(.leading)
             .contentShape(shape)
     }
 
@@ -149,25 +150,27 @@ struct Tools: View {
 extension Shortcut {
     fileprivate var cardIcon: String {
         switch self {
-        case .library: "books.vertical.fill"
-        case .schedule: "clock.fill"
-        case .computers: "terminal.fill"
-        case .extensions: "puzzlepiece.extension.fill"
-        case .models: "cpu.fill"
+        case .library: "books.vertical"
+        case .schedule: "clock"
+        case .computers: "terminal"
+        case .extensions: "puzzlepiece.extension"
+        case .models: "cpu"
         default: symbol
         }
     }
 
-    fileprivate var cardColor: Color {
-        switch self {
-        case .projects: .adaptive(0x02adeb, 0x35c9ff)
-        case .library: .adaptive(0xf39a09, 0xffb139)
-        case .schedule: .adaptive(0x8849e6, 0xb083ff)
-        case .computers: .adaptive(0x2369fa, 0x588dff)
-        case .extensions: .adaptive(0x00aca1, 0x2ed4b7)
-        case .models: .adaptive(0xf33c70, 0xff6895)
-        default: .primary
+    fileprivate var cardGradient: LinearGradient {
+        let pair: (UInt32, UInt32) = switch self {
+        case .projects: (0x75d8ff, 0x2287df)
+        case .library: (0xffda83, 0xe89b28)
+        case .schedule: (0xb899ff, 0x7452dc)
+        case .computers: (0x8eabff, 0x495ad8)
+        case .extensions: (0x76ebc7, 0x199d8a)
+        case .models: (0xff94bc, 0xcc457f)
+        default: (0x9097ab, 0x535865)
         }
+        return LinearGradient(colors: [.adaptive(pair.0, pair.0), .adaptive(pair.1, pair.1)],
+                              startPoint: .topLeading, endPoint: .bottomTrailing)
     }
 
     fileprivate var detail: String {

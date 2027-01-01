@@ -14,7 +14,7 @@ struct MenuGlyph: View {
         VStack(alignment: .leading, spacing: 6) {
             Capsule().frame(width: 18, height: 2)
             Capsule().frame(width: 12, height: 2)
-        }.foregroundStyle(.primary).frame(width: 42, height: 42).contentShape(Circle())
+        }.foregroundStyle(Color.ink).frame(width: 42, height: 42).contentShape(Circle())
     }
 }
 

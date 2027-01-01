@@ -5,16 +5,16 @@ struct PreferenceGroup<Rows: View>: View {
     @ViewBuilder let rows: () -> Rows
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             if !title.isEmpty {
-                Text(title).font(.body.weight(.semibold)).foregroundStyle(Color.quiet)
+                Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Color.subtext)
                     .padding(.horizontal, 16).accessibilityAddTraits(.isHeader)
             }
             VStack(spacing: 0) {
                 rows()
             }
-            .padding(.horizontal, 18)
-            .background(Color.sheetSurface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            .padding(.horizontal, 15)
+            .background(Color.sheetSurface, in: RoundedRectangle(cornerRadius: 23, style: .continuous))
         }
     }
 }
@@ -151,14 +151,14 @@ struct Preferences: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 24) {
                 if query.trimmed.isEmpty { groups } else { results(query.trimmed) }
             }.padding(.horizontal, 16).padding(.top, 2).padding(.bottom, 24)
                 .frame(maxWidth: 620).frame(maxWidth: .infinity)
         }
         .buttonStyle(RowPress()).foregroundStyle(Color.ink)
         .scrollDismissesKeyboard(.interactively)
-        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .background(GlassCanvas(context: .grouped))
         .navigationTitle("").navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden().toolbar(.visible, for: .navigationBar)
         .toolbar {

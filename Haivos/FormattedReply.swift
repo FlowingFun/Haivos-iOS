@@ -80,6 +80,7 @@ private struct ReplyBlockView: View, Equatable {
                 parsed[run.range].font = Font.system(size: points * ReplyTypography.inlineRatio, design: .monospaced)
             } else if let url = run.link {
                 if AnswerLink.webURL(url) || url.scheme?.lowercased() == "mailto" {
+                    parsed[run.range].foregroundColor = Color.referenceLink
                     parsed[run.range].underlineStyle = .single
                 } else {
                     parsed[run.range].link = nil
@@ -187,7 +188,7 @@ private struct ReplyCode: View {
                 CopyControl(value: value, label: "复制代码")
             }.font(.system(size: 16)).foregroundStyle(Color.quiet).buttonStyle(GlassPress(radius: 22))
                 .frame(minHeight: 52).padding(.leading, 16).padding(.trailing, 8)
-                .background(Color.adaptive(0xf7f7f7, 0x212121))
+                .background(Color.panel)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                 .offset(y: collapsed ? 0 : headerOffset).zIndex(1)
             if !collapsed {
@@ -196,7 +197,7 @@ private struct ReplyCode: View {
                         .padding(.horizontal, 16).padding(.bottom, 16)
                 }.transition(reduced ? .identity : .opacity)
             }
-        }.background(Color.adaptive(0xf7f7f7, 0x212121))
+        }.background(Color.panel)
             .clipShape(RoundedRectangle(cornerRadius: 16))
             .onGeometryChange(for: CGFloat.self) { proxy in
                 guard let bounds = proxy.bounds(of: .scrollView(axis: .vertical)) else { return 0 }
@@ -369,7 +370,7 @@ private struct CodeViewer: View {
                 Label("离线预览 · 已限制外部资源", systemImage: "lock")
                     .font(.caption).foregroundStyle(Color.quiet).padding(8)
             }
-        }.background(Color(uiColor: .systemBackground))
+        }.background(Color.paper)
             .onChange(of: preview) {
                 if preview { launched = true } else { openedSource = true }
             }

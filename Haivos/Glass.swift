@@ -11,39 +11,57 @@ extension Color {
                     blue: CGFloat(code & 255) / 255, alpha: 1)
             })
     }
-    // Keep surfaces neutral so the backdrop and semantic icons supply the color.
-    static let ink = adaptive(0x101010, 0xf7f7f7)
-    static let subtext = adaptive(0x525252, 0xbdbdbd, increased: (0x262626, 0xe6e6e6))
-    static let quiet = adaptive(0x636363, 0xababad, increased: (0x393939, 0xd5d5d5))
-    static let graphite = adaptive(0x212121, 0xededed)
-    static let slate = adaptive(0x585858, 0xb8b8b8)
-    static let positive = adaptive(0x206853, 0x91d7bb)
-    static let caution = adaptive(0x864c1b, 0xeec294)
-    static let issue = adaptive(0xad3046, 0xffa2af)
-    static let paper = adaptive(0xffffff, 0x000000)
-    static let panel = adaptive(0xf2f2f2, 0x1f1f1f)
-    static let mist = adaptive(0xe8e8e8, 0x242424)
-    static let inset = adaptive(0xebebeb, 0x303030)
-    static let line = adaptive(0xe0e0e0, 0x424242, increased: (0xa1a1a1, 0x828282))
+    // Shared by SwiftUI controls, attributed replies and UIKit bridges.
+    static let ink = adaptive(0x202129, 0xf2f3f7, increased: (0x090a0d, 0xffffff))
+    static let subtext = adaptive(0x626570, 0xadb0bc, increased: (0x272934, 0xe8e9f1))
+    static let quiet = adaptive(0x6a6e7c, 0x9da1b0, increased: (0x373b48, 0xd9dbe8))
+    static let graphite = adaptive(0x2d2f39, 0xe4e6ee)
+    static let slate = subtext
+    static let positive = adaptive(0x27765d, 0x95d7b9)
+    static let caution = adaptive(0xa8561f, 0xf4bc88)
+    static let issue = adaptive(0xb4364d, 0xffa1ae)
+    static let referenceLink = adaptive(0x305688, 0xaccdfa, increased: (0x173969, 0xe1efff))
+    static let paper = adaptive(0xfafafc, 0x101115, increased: (0xffffff, 0x000000))
+    static let panel = adaptive(0xeef0f5, 0x272a32)
+    static let mist = adaptive(0xe2e5f2, 0x282b36)
+    static let inset = adaptive(0xe6e9f2, 0x333642)
+    static let line = adaptive(0xdbdce5, 0x393c46, increased: (0x999ca9, 0x858997))
     static let canvas = paper
-    static let sheetSurface = adaptive(0xffffff, 0x1f1f1f)
+    static let groupedCanvas = adaptive(0xedf0f7, 0x15161c)
+    static let sheetSurface = adaptive(0xffffff, 0x1b1d23)
+    static let glassTint = adaptive(0xe4ebfc, 0x32374a)
+    static let silverEdge = adaptive(0x707eaa, 0xb8c5ed)
+    static let cardShade = adaptive(0x46527d, 0x000000)
+    static let statusSurface = adaptive(0x171921, 0x0b0e14)
 }
 
 struct GlassCanvas: View {
-    enum Context { case workspace, welcome, reading, havi }
+    enum Context {
+        case workspace, home, reading, welcome, welcomeCompact, grouped, havi
+
+        var asset: String {
+            switch self {
+            case .workspace, .reading: "ReadingCanvas"
+            case .home: "HomeCanvas"
+            case .welcome: "WelcomeBackdrop"
+            case .welcomeCompact: "WelcomeCompact"
+            case .grouped: "GroupCanvas"
+            case .havi: "HaviCanvas"
+            }
+        }
+    }
     var context: Context = .workspace
     @Environment(\.accessibilityReduceTransparency) private var solid
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         ZStack {
-            if context == .welcome && !solid && contrast != .increased {
-                Color.canvas
-                Image("LaunchBackdrop").resizable().opacity(0.54)
-            } else if context == .workspace {
-                Color.canvas
+            if solid || contrast == .increased {
+                context == .grouped ? Color.groupedCanvas : Color.paper
             } else {
-                Color.paper
+                // Only the static lighting is baked. Glass and all controls remain live.
+                Image(context.asset)
+                    .renderingMode(.original).resizable()
             }
         }.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
             .preference(key: ReadingPage.self, value: context == .reading)
@@ -63,7 +81,7 @@ private struct LensRim<Contour: InsettableShape>: View {
     var body: some View {
         let dark = scheme == .dark
         let width = max(1 / scale, focused ? 0.9 : 0.67)
-        let edge = dark ? Color.white : Color.black
+        let edge = Color.silverEdge
         let hot = pressed || focused
         let glint = Color.white.opacity(dark ? (hot ? 0.68 : 0.45) : 0.95)
         let border = LinearGradient(
@@ -160,7 +178,7 @@ private struct GlassPanel: ViewModifier {
             } else if clear {
                 shape.fill(tint).glassEffect(.clear.interactive(interactive && !reduced), in: shape)
             } else {
-                shape.fill(tint).glassEffect(.regular.interactive(interactive && !reduced), in: shape)
+                shape.fill(tint).glassEffect(.regular.tint(Color.glassTint.opacity(0.10)).interactive(interactive && !reduced), in: shape)
             }
         } else {
             if let dye {
@@ -201,8 +219,8 @@ struct ComposerGlass: ViewModifier {
                     .overlay { shape.strokeBorder(Color.ink.opacity(0.4), lineWidth: 1) }
             }
         } else if #available(iOS 26.0, *) {
-            content.glassEffect(.regular.interactive(!reduced), in: shape)
-                .overlay { LensRim(shape: shape, focused: focused, subtle: true) }
+            content.glassEffect(.regular.tint(Color.glassTint.opacity(focused ? 0.18 : 0.12)).interactive(!reduced), in: shape)
+                .overlay { LensRim(shape: shape, focused: focused, subtle: !focused) }
         } else {
             content.background {
                 shape.fill(.thinMaterial)
@@ -306,7 +324,7 @@ private struct FloatingLens: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *), !solid, contrast != .increased {
-            content.glassEffect(.regular.interactive(interactive && !reduced), in: Capsule())
+            content.glassEffect(.regular.tint(Color.glassTint.opacity(0.10)).interactive(interactive && !reduced), in: Capsule())
         } else {
             content.glassPanel(100, interactive: interactive)
         }
@@ -339,7 +357,7 @@ struct FloatingGlass: ButtonStyle {
                 label.glassEffect(.regular.tint(Palette.fill(accent)).interactive(enabled && !reduced), in: Capsule())
                     .modifier(PressFeedback(surface: .glass, pressed: configuration.isPressed))
             } else {
-                label.glassEffect(.regular.interactive(enabled && !reduced), in: Capsule())
+                label.glassEffect(.regular.tint(Color.glassTint.opacity(0.10)).interactive(enabled && !reduced), in: Capsule())
                     .modifier(PressFeedback(surface: .glass, pressed: configuration.isPressed))
             }
         } else {
@@ -378,7 +396,7 @@ struct ComposerAction: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(stopping || enabled ? Palette.fill(accent) : Color.primary.opacity(0.10))
+            Circle().fill(stopping || enabled ? Palette.fill(accent) : Color.ink.opacity(0.10))
                 .frame(width: 32, height: 32).allowsHitTesting(false)
             switch action {
             case .stop(let model):
@@ -391,7 +409,7 @@ struct ComposerAction: View {
                 Button(action: send) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 17, weight: .bold))
-                        .foregroundStyle(enabled ? Palette.foreground(accent) : Color.ink)
+                        .foregroundStyle(enabled ? Palette.foreground(accent) : Color.quiet)
                 }.accessibilityLabel("发送").keyboardShortcut(.return, modifiers: .command)
                     .transition(reduced ? .identity : .opacity)
             }
@@ -399,5 +417,35 @@ struct ComposerAction: View {
         .buttonStyle(ComposerActionStyle())
         .frame(width: 44, height: 44)
         .animation(reduced ? nil : .easeInOut(duration: 0.15), value: stopping)
+    }
+}
+
+// Static cards keep their shadow on the silhouette, without blurring every row
+// during a stack drag. Interactive lenses still use the system glass material.
+struct CardSurface: View {
+    let radius: CGFloat
+    var stacked = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var solid
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let dark = scheme == .dark
+        let opaque = solid || contrast == .increased
+        let end = stacked ? Color.adaptive(0xedf1ff, 0x21232d) : Color.adaptive(0xf3f6ff, 0x21232b)
+        let surface = LinearGradient(
+            colors: [Color.adaptive(0xffffff, 0x303440), Color.sheetSurface, end],
+            startPoint: .topLeading, endPoint: .bottomTrailing)
+        shape.fill(opaque ? AnyShapeStyle(Color.sheetSurface) : AnyShapeStyle(surface))
+            .overlay {
+                if opaque {
+                    shape.strokeBorder(Color.line, lineWidth: 1)
+                } else {
+                    LensRim(shape: shape, subtle: !stacked)
+                }
+            }
+            .shadow(color: Color.cardShade.opacity(dark ? 0.24 : 0.105), radius: stacked ? 11 : 8, y: 5)
+            .allowsHitTesting(false).accessibilityHidden(true)
     }
 }

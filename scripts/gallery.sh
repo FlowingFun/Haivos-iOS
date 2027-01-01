@@ -17,12 +17,12 @@ container=$(xcrun simctl get_app_container "$device" app.haivos.ios data)
 pages=(launch login register loginKeyboard registerKeyboard home avatar picker havi haviChat agent quote tools keyboard homeKeyboard office
        preferences projects directory reading devices models haviReduced search selection largeType dark pickerDark launchDark composeDark loginDark long haviDark toolsDark agentDark preferencesDark officeDark)
 if [[ "${1:-}" = --sweep ]]; then
-    pages=(cardColors homeOpen sidebar tools toolsFull typedHome inputRefold login registerKeyboard
-           computerOpen computerDraft computerLongDraft computerDismissed agentOpen activityOpen
+    pages=(launch login register loginKeyboard registerKeyboard cardColors homeOpen sidebar tools toolsFull typedHome inputRefold
+           computerOpen computerDraft computerLongDraft computerDismissed agentOpen activityOpen haviThread
            answerHavi answerCalc answerCompare answerFlow richReply questions haviWorking haviWaiting haviActivity
            preferences preferencesGeneral preferencesSearch profile usage reading memories projects library
            homeLarge toolsLarge computerLarge preferencesLarge questionsLarge haviWorkingLarge
-           homeOpenDark sidebarDark toolsDark computerDraftDark preferencesColorsDark haviReplyDark questionsDark)
+           launchDark loginDark registerDark dark homeOpenDark sidebarDark toolsDark computerDark computerDraftDark preferencesDark preferencesColorsDark haviThreadDark haviReplyDark haviActivityDark answerHaviDark agentDark questionsDark)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
         pages=(avatar cardColors toolsAvatar toolsFull haviThread haviWorking typedHome inputRefold computer computerDismissed
                agentOpen answerCompare questions login profile preferences preferencesLarge sidebarAccent sendAccent

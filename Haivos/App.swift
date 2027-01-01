@@ -156,6 +156,7 @@ struct HaivosApp: App {
                 session.attachments = AttachmentCache()
             }
             .environment(\.defaultMinListRowHeight, 46)
+            .foregroundStyle(Color.ink)
             .buttonStyle(GlassPress())
             .tint(Palette.color(accent))
             .environment(
@@ -275,7 +276,8 @@ private struct WorkspaceTabStrip: View {
 
     var body: some View {
         let count = CGFloat(tabs.count)
-        let step = min(78, max(44, (width - 48) / count))
+        let preferredStep: CGFloat = tabs.count == 3 ? 78 : (tabs.count == 4 ? 73 : 68)
+        let step = min(preferredStep, max(44, (width - 48) / count))
         let position = CGFloat(tabs.firstIndex(where: { $0.id == selected }) ?? 0) - (count - 1) / 2
         ZStack {
             selection
@@ -294,7 +296,7 @@ private struct WorkspaceTabStrip: View {
     }
 
     @ViewBuilder private var selection: some View {
-        let shade = Color.ink.opacity(scheme == .dark ? 0.14 : 0.085)
+        let shade = Color.adaptive(0xabb3ce, 0xc3cae2).opacity(scheme == .dark ? 0.14 : 0.20)
         if solid || contrast == .increased {
             Capsule().fill(Color.inset)
                 .overlay { Capsule().strokeBorder(Color.ink.opacity(contrast == .increased ? 0.55 : 0.15), lineWidth: 1) }
@@ -312,7 +314,7 @@ private struct WorkspaceTabStrip: View {
                 .symbolVariant(active ? .fill : .none)
                 .contentTransition(reduced ? .identity : .opacity)
                 .animation(reduced ? nil : .easeOut(duration: 0.15), value: active)
-                .foregroundStyle(active ? Color.ink : Color.ink.opacity(contrast == .increased ? 0.76 : 0.56))
+                .foregroundStyle(active ? Color.ink : Color.subtext.opacity(contrast == .increased ? 1 : 0.86))
                 .frame(width: step, height: 48)
                 .contentShape(Rectangle())
         }

@@ -47,7 +47,7 @@ struct ProfileEditor: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+            .background(GlassCanvas(context: .grouped))
             .navigationTitle("编辑个人资料").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -97,7 +97,7 @@ struct ProfileEditor: View {
         }
         .padding(.horizontal, 18).padding(.vertical, 14)
         .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(Color.sheetSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .contentShape(Rectangle()).onTapGesture { editing = true }
     }
 

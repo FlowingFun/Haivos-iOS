@@ -34,7 +34,7 @@ struct UsagePage: View {
             .frame(maxWidth: 620).frame(maxWidth: .infinity)
             .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
         }
-        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .background(GlassCanvas(context: .grouped))
         .preference(key: HideWorkspaceTabs.self, value: true)
         .navigationTitle("模型用量").navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)

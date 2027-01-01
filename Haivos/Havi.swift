@@ -336,7 +336,7 @@ private struct HaviActivityRow: View {
         let fallback = [status, date].filter { !$0.isEmpty }.joined(separator: " · ")
         if item.state == .attention {
             let tail = item.detail.or(date)
-            let label = Text("需要关注").foregroundColor(Color.adaptive(0xad4604, 0xffac69))
+            let label = Text("需要关注").foregroundColor(Color.caution)
             return Text("\(label)\(tail.isEmpty ? "" : " · " + tail)")
         }
         return Text(verbatim: item.detail.or(fallback))
@@ -502,7 +502,7 @@ struct Inventory: View {
                     }
                 }.buttonStyle(RowPress()).padding(.horizontal, 22).padding(.bottom, 24)
             }.scrollDismissesKeyboard(.interactively)
-        }.background(Color.adaptive(0xefefef, 0x141414).ignoresSafeArea())
+        }.background(GlassCanvas(context: .grouped))
             .toolbar(.hidden, for: .navigationBar)
     }
 

@@ -153,7 +153,7 @@ struct Chat: View {
                 transcript.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .background { GlassCanvas(context: isHavi ? .havi : (tabRoot ? .workspace : .reading)) }
+            .background { GlassCanvas(context: isHavi ? .havi : (tabRoot ? .home : .reading)) }
             .overlay(alignment: .top) { if isHavi { haviHeader } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 composerDock.padding(.bottom, typing ? 0 : 4).background {

@@ -36,7 +36,7 @@ extension View {
 
 // Keep native list selection, swipe actions, VoiceOver and keyboard navigation.
 extension View {
-    fileprivate func workspacePage() -> some View {
+    fileprivate func workspacePage(grouped: Bool = false) -> some View {
         self.scrollContentBackground(.hidden)
             .listSectionSpacing(14)
             .contentMargins(.top, 10, for: .scrollContent)
@@ -44,7 +44,7 @@ extension View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.visible, for: .navigationBar)
             .scrollDismissesKeyboard(.interactively)
-            .background { GlassCanvas() }
+            .background { GlassCanvas(context: grouped ? .grouped : .workspace) }
     }
 
     func surface(_ radius: CGFloat = 20) -> some View {
@@ -97,7 +97,7 @@ struct ListPlaceholder: View {
                 if delayed && phase == .active && !reduced && !lowPower {
                     TimelineView(.animation(minimumInterval: 1.0 / 24)) { tick in
                         let t = tick.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.6) / 1.6
-                        LinearGradient(colors: [.clear, Color(uiColor: .systemBackground).opacity(0.65), .clear],
+                        LinearGradient(colors: [.clear, Color.paper.opacity(0.65), .clear],
                                        startPoint: UnitPoint(x: t * 2 - 1, y: 0.5),
                                        endPoint: UnitPoint(x: t * 2, y: 0.5))
                     }.blendMode(.sourceAtop)
@@ -149,12 +149,12 @@ struct GlassForm<Rows: View>: View {
     @ViewBuilder var rows: () -> Rows
     var body: some View {
         Form {
-            rows().listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
+            rows().listRowBackground(Color.sheetSurface)
+                .listRowSeparatorTint(Color.line)
                 .listSectionSeparator(.hidden)
         }
         .opacity(loading ? 0 : 1).allowsHitTesting(!loading).accessibilityHidden(loading)
-        .workspacePage()
+        .workspacePage(grouped: true)
         .overlay { if loading { PageLoading() } }
     }
 }
@@ -364,12 +364,12 @@ struct SettingsList<Rows: View>: View {
     var body: some View {
         List {
             rows().listRowBackground(Color.sheetSurface)
-                .listRowSeparatorTint(Color.primary.opacity(0.10))
-                .listRowInsets(EdgeInsets(top: 4, leading: 18, bottom: 4, trailing: 18))
+                .listRowSeparatorTint(Color.ink.opacity(0.10))
+                .listRowInsets(EdgeInsets(top: 4, leading: 15, bottom: 4, trailing: 15))
         }
-        .listStyle(.insetGrouped).listSectionSpacing(28)
+        .listStyle(.insetGrouped).listSectionSpacing(24)
         .environment(\.defaultMinListRowHeight, 52)
-        .scrollContentBackground(.hidden).background(Color(uiColor: .systemGroupedBackground))
+        .scrollContentBackground(.hidden).background(GlassCanvas(context: .grouped))
         .preference(key: HideWorkspaceTabs.self, value: true)
         .navigationBarTitleDisplayMode(.inline).toolbar(.visible, for: .navigationBar)
         .scrollDismissesKeyboard(.interactively)

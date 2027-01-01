@@ -124,10 +124,10 @@ struct HaviReplyBubble: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if enabled {
             BubbleLayout(fraction: typeSize.isAccessibilitySize ? 1 : 0.85) {
-                content.tint(Color.ink)
-                    .padding(.horizontal, 14).padding(.vertical, 11)
-                    .background(Color.adaptive(0xf2f2f2, 0x242424),
-                                in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+                content.tint(Color.referenceLink)
+                    .padding(.horizontal, 15).padding(.vertical, 12)
+                    .background(Color.panel,
+                                in: RoundedRectangle(cornerRadius: 23, style: .continuous))
             }
         } else {
             content
@@ -213,15 +213,16 @@ struct MessageRow: View {
                                             .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                                     }.font(.subheadline.weight(.medium)).buttonStyle(RowPress()).foregroundStyle(Color.quiet)
                                 }
-                            }.foregroundStyle(.primary)
+                            }.foregroundStyle(Color.ink)
                                 .padding(.horizontal, model.room.channel == .havi ? 14 : 16)
                                 .padding(.vertical, 11)
                                 .frame(minHeight: 44)
                                 .background(
                                     accent == "默认"
-                                        ? Color.mist
-                                        : Palette.color(accent).opacity(scheme == .dark ? 0.20 : 0.08),
-                                    in: RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                        ? AnyShapeStyle(LinearGradient(colors: [Color.panel, Color.mist],
+                                                                      startPoint: .topLeading, endPoint: .bottomTrailing))
+                                        : AnyShapeStyle(Palette.color(accent).opacity(scheme == .dark ? 0.20 : 0.08)),
+                                    in: RoundedRectangle(cornerRadius: 23, style: .continuous)
                                 )
                         }
                     } else {

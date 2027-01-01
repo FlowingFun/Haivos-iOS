@@ -43,7 +43,7 @@
                     switch page {
                     case "launch", "launchDark": LaunchPreview().ignoresSafeArea()
                     case "login", "loginDark", "loginKeyboard": SignIn()
-                    case "register", "registerKeyboard": SignIn(register: true)
+                    case "register", "registerDark", "registerKeyboard": SignIn(register: true)
                     case "directory": PushedPreview(page: page) { Directory() }
                     case "computerSearch":
                         PushedPreview(page: page) {

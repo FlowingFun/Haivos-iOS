@@ -5,7 +5,7 @@ struct SignIn: View {
     @Environment(Session.self) private var session
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .largeTitle) private var wordmark: CGFloat = 37
+    @ScaledMetric(relativeTo: .title) private var titleSize: CGFloat = 27
     @AppStorage("accent") private var accent = "默认"
     @FocusState private var field: Field?
     @State private var user = ""
@@ -21,22 +21,26 @@ struct SignIn: View {
     var body: some View {
         GeometryReader { proxy in
             let compact = proxy.size.height < 560
+            // Both forms share an anchor. An extra field or an error only grows down.
+            let top = min(300, proxy.size.height * (compact ? 0.15 : 0.36))
             ScrollView {
-                VStack(spacing: compact ? 18 : 43) {
-                    heading(height: proxy.size.height, compact: compact)
+                VStack(alignment: .leading, spacing: compact ? 16 : 25) {
+                    heading(compact: compact)
                     credentials(compact: compact)
                 }
                 .frame(maxWidth: 404)
                 .padding(.horizontal, 28)
-                .padding(.top, compact ? 8 : 20)
-                .padding(.bottom, compact ? 8 : 54)
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                .padding(.top, typeSize.isAccessibilitySize ? 12 : top)
+                .padding(.bottom, compact ? 12 : 32)
+                .frame(maxWidth: .infinity, alignment: .top)
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
             .scrollIndicators(.hidden)
+            .background {
+                GlassCanvas(context: compact ? .welcomeCompact : .welcome)
+            }
         }
-        .background { GlassCanvas(context: .welcome) }
         .onChange(of: register) {
             error = ""
             invitation = ""
@@ -58,44 +62,41 @@ struct SignIn: View {
         .sensoryFeedback(.error, trigger: error) { _, next in !next.isEmpty }
     }
 
-    private func heading(height: CGFloat, compact: Bool) -> some View {
-        let inline = !typeSize.isAccessibilitySize && height < (register ? 485 : 410)
-        let stack = inline ? AnyLayout(HStackLayout(spacing: 10)) : AnyLayout(VStackLayout(spacing: compact ? 6 : 14))
-        let size: CGFloat = inline ? 48 : compact ? 64 : min(96, height * 0.136)
-        return stack {
-            ChannelMark(channel: .cloud, size: size)
-                .shadow(color: .black.opacity(0.11), radius: 10, y: 5)
-            Text(register ? "创建 Haivos 账号" : "Haivos")
-                .font(
-                    register
-                        ? (compact ? .title3.bold() : .title.bold())
-                        : .system(size: compact ? wordmark * 0.76 : wordmark, weight: .semibold, design: .default)
-                )
-                .tracking(register ? -0.6 : -1.2)
+    private func heading(compact: Bool) -> some View {
+        let mark: CGFloat = compact ? 33 : 37
+        return HStack(spacing: 6) {
+            Image("LaunchMark").renderingMode(.original).resizable().scaledToFit()
+                .frame(width: mark, height: mark)
+                .shadow(color: Color.cardShade.opacity(0.18), radius: 2, y: 1.5)
+                .accessibilityHidden(true)
+            Text(register ? "创建账号" : "欢迎回来")
+                .font(.system(size: compact ? titleSize * 24 / 27 : titleSize, weight: .semibold))
+                .foregroundStyle(Color.ink)
                 .fixedSize(horizontal: false, vertical: true)
-                .foregroundStyle(Color.ink).multilineTextAlignment(.center)
-                .accessibilityLabel(register ? "创建 Haivos 账号" : "登录 Haivos")
-                .accessibilityAddTraits(.isHeader)
         }
+        .frame(minHeight: 37).padding(.leading, 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(register ? "创建 Haivos 账号" : "登录 Haivos")
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func credentials(compact: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 0) {
-                input(.username, "person") {
-                    TextField("用户名", text: $user, prompt: Text("用户名").foregroundColor(.quiet)).textContentType(
+                input(.username, "person", compact: compact) {
+                    TextField("用户名", text: $user, prompt: Text("用户名").foregroundColor(.subtext)).textContentType(
                         .username
                     )
                     .focused($field, equals: .username).submitLabel(.next)
                     .onSubmit { field = .password }
                 }
-                Divider().padding(.leading, 52)
-                input(.password, "lock") {
+                Divider().padding(.leading, 52).padding(.trailing, 17)
+                input(.password, "lock", compact: compact) {
                     Group {
                         if reveal {
-                            TextField("密码", text: $password, prompt: Text("密码").foregroundColor(.quiet))
+                            TextField("密码", text: $password, prompt: Text("密码").foregroundColor(.subtext))
                         } else {
-                            SecureField("密码", text: $password, prompt: Text("密码").foregroundColor(.quiet))
+                            SecureField("密码", text: $password, prompt: Text("密码").foregroundColor(.subtext))
                         }
                     }.textContentType(register ? .newPassword : .password)
                         .focused($field, equals: .password).submitLabel(register ? .next : .go)
@@ -109,37 +110,37 @@ struct SignIn: View {
                     }.buttonStyle(IconPress()).accessibilityLabel(reveal ? "隐藏密码" : "显示密码")
                 }
                 if register {
-                    Divider().padding(.leading, 52)
-                    input(.invitation, "ticket") {
-                        TextField("邀请码", text: $invitation, prompt: Text("邀请码").foregroundColor(.quiet)).focused(
+                    Divider().padding(.leading, 52).padding(.trailing, 17)
+                    input(.invitation, "ticket", compact: compact) {
+                        TextField("邀请码", text: $invitation, prompt: Text("邀请码").foregroundColor(.subtext)).focused(
                             $field, equals: .invitation
                         )
                         .submitLabel(.go).onSubmit(submit)
                     }.transition(.opacity)
                 }
-            }.glassPanel(24, clear: true, focused: field != nil)
+            }.glassPanel(25, tint: Color.sheetSurface.opacity(0.42), clear: true, focused: field != nil)
             .autocorrectionDisabled().textInputAutocapitalization(.never).disabled(busy)
             if !error.isEmpty { Notice(error).padding(.top, 12) }
             Button(action: submit) {
                 HStack(spacing: 10) {
                     if busy { ProgressView().tint(Palette.foreground(accent)) }
                     Text(register ? "注册并登录" : "登录").interfaceText(.input).fontWeight(.semibold)
-                }.frame(maxWidth: .infinity, minHeight: 56)
-            }.buttonStyle(GlassTile(radius: 28, prominent: true))
-                .disabled(busy).padding(.top, compact ? 16 : 21)
+                }.frame(maxWidth: .infinity, minHeight: 54)
+            }.buttonStyle(GlassTile(radius: 27, prominent: true))
+                .disabled(busy).padding(.top, compact ? 17 : 20)
                 .accessibilityIdentifier("authenticate")
             Button {
                 field = nil
                 withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { register.toggle() }
             } label: {
                 Text(register ? "返回登录" : "使用邀请码注册")
-                    .interfaceText(.detail).fontWeight(.medium).foregroundStyle(Color.graphite)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-            }.disabled(busy).padding(.top, compact ? 5 : 12)
+                    .interfaceText(.detail).fontWeight(.medium).foregroundStyle(Color.subtext)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }.disabled(busy).padding(.top, 12)
         }
     }
 
-    private func input<Content: View>(_ key: Field, _ icon: String, @ViewBuilder content: () -> Content) -> some View {
+    private func input<Content: View>(_ key: Field, _ icon: String, compact: Bool, @ViewBuilder content: () -> Content) -> some View {
         let selected = field == key
         let shape = RoundedRectangle(cornerRadius: 25, style: .continuous)
         return HStack(spacing: 13) {
@@ -147,7 +148,7 @@ struct SignIn: View {
                 .foregroundStyle(selected ? Color.graphite : Color.subtext).accessibilityHidden(true)
             content().textFieldStyle(.plain).interfaceText(.input)
         }.foregroundStyle(Color.ink).padding(.leading, 17).padding(.trailing, key == .password ? 7 : 17)
-            .frame(minHeight: 58)
+            .frame(minHeight: compact ? 54 : 58)
             .background(selected ? Color.graphite.opacity(0.05) : .clear, in: shape)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selected)
             .contentShape(shape).onTapGesture { field = key }
