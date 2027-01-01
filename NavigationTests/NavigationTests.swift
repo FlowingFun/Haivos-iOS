@@ -303,6 +303,20 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["inline-sidebar"].waitForNonExistence(timeout: 5))
     }
 
+    func testApprovalScopes() async throws {
+        let app = launch("questionsPermission")
+        let once = find(app, "approval-allow_once")
+        let session = find(app, "approval-allow_always")
+        let deny = find(app, "approval-deny")
+        try await Task.sleep(for: .milliseconds(500))
+        XCTAssertLessThanOrEqual(once.frame.maxY, session.frame.minY)
+        XCTAssertLessThanOrEqual(session.frame.maxY, deny.frame.minY)
+        XCTAssertTrue(once.isHittable && session.isHittable && deny.isHittable)
+        capture("approvalChoices")
+        deny.tap()
+        XCTAssertTrue(deny.waitForNonExistence(timeout: 5))
+    }
+
     func testExecutionSummary() async throws {
         let app = launch("agent")
         let timing = find(app, "execution-summary")

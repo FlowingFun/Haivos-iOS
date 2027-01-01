@@ -340,6 +340,7 @@ elif [[ "${1:-}" = --settings ]]; then
         -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove
 elif [[ "${1:-}" = --turns ]]; then
     checks=(-only-testing:NavigationTests/NavigationTests/testStableTurn
+            -only-testing:NavigationTests/NavigationTests/testApprovalScopes
             -only-testing:NavigationTests/NavigationTests/testHomeInputClearance
             -only-testing:NavigationTests/NavigationTests/testInlineSend
             -only-testing:NavigationTests/NavigationTests/testExecutionSummary
