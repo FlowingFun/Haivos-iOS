@@ -54,9 +54,11 @@ elif [[ "${1:-}" = --turns ]]; then
                home homeKeyboard flowMotion agentOpen computerDraft tools preferences dark toolsDark)
     fi
 elif [[ "${1:-}" = --gestures ]]; then
-    pages=(home sidebarProbe stackProbe haviThread sidebarMotion)
+    pages=(home sidebarProbe stackProbe haviThread sidebarMotion sidebarMotionSlow
+           toolsFull toolsLibraryClock toolsExtensionModel pinnedComputer sidebarFull navigationMarks
+           toolsFullDark sidebarFullDark navigationMarksDark)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
-        pages+=(typedHome inputRefold computerDismissed login search questions sidebarFull sidebarLarge sidebarFullDark)
+        pages+=(typedHome inputRefold computerDismissed login search questions sidebarLarge)
     fi
 elif [[ "${1:-}" = --settings ]]; then
     pages=(preferences preferencesLarge preferencesSearch preferencesGeneral preferencesAbout profile reading memories haviMemories
@@ -177,7 +179,8 @@ PYTHON
     fi
     if [[ "$page" = sidebarProbe ]]; then
         test -s "$marker" && grep -q '^dragClose-3,' "$marker" || exit 1
-        cp "$marker" build/screens/
+        cp "$marker" "$container/Documents/sidebar-viewport.txt" build/screens/
+        awk '{print "Sidebar history top / maximum shift (pt):", $1, $2; ok=($1 > 180 && $2 <= 0.5)} END {exit !ok}' build/screens/sidebar-viewport.txt
         continue
     fi
     xcrun simctl io "$device" screenshot "build/screens/$page.png"

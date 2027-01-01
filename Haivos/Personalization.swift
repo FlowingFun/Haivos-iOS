@@ -1,9 +1,24 @@
 import SwiftUI
 
 extension Shortcut {
-    // Cards and both navigation surfaces use exactly the same artwork.
-    // The surrounding selection capsule carries the selected state.
-    @MainActor var glyph: CardGlyph {
+    // The grid keeps its enamel tiles. Both navigation surfaces share
+    // a pair of monochrome template drawings on HomeMark's 26 pt grid.
+    @MainActor func navigationImage(active: Bool) -> Image {
+        let name: String
+        switch self {
+        case .none: return Image(systemName: "minus.circle")
+        case .projects: name = "NavProjects"
+        case .extensions: name = "NavExtensions"
+        case .memories: name = "NavMemory"
+        case .models: name = "NavModels"
+        case .computers: name = "NavComputer"
+        case .library: name = "NavLibrary"
+        case .schedule: name = "NavSchedule"
+        }
+        return Image(active ? name + "Filled" : name)
+    }
+
+    @MainActor var cardGlyph: CardGlyph {
         switch self {
         case .none: CardGlyph(symbol: "minus.circle", tone: .slate)
         case .projects: CardGlyph(symbol: "folder", tone: .sky)
@@ -16,7 +31,7 @@ extension Shortcut {
         }
     }
 
-    @MainActor var symbol: String { glyph.symbol }
+    @MainActor var symbol: String { cardGlyph.symbol }
 
     @ViewBuilder var screen: some View {
         switch self {

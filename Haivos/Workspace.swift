@@ -217,6 +217,11 @@ struct MainTabs: View {
                     }
                     .background { SidebarHistoryAxisLock().allowsHitTesting(false) }
                 }
+                #if DEBUG
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: {
+                    SidebarProbe.shared.historyTop($0)
+                }
+                #endif
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollIndicators(.hidden)
                 .refreshable { await load() }

@@ -34,6 +34,39 @@
         }
     }
 
+    // Exercise both variants of each template, including the ones that
+    // do not fit in the two customizable positions at the same time.
+    private struct NavigationMarks: View {
+        private let tabs: [WorkspaceTab] = [
+            .home, .tool(.projects), .tool(.library), .tool(.schedule),
+            .tool(.computers), .tool(.extensions), .tool(.models)
+        ]
+
+        var body: some View {
+            Grid(horizontalSpacing: 22, verticalSpacing: 24) {
+                GridRow {
+                    Text("入口").gridColumnAlignment(.leading)
+                    Text("未选中")
+                    Text("选中")
+                    Text("侧栏")
+                }.font(.subheadline).foregroundStyle(Color.subtext)
+                ForEach(tabs) { tab in
+                    GridRow {
+                        Text(tab.title)
+                        WorkspaceGlyph(tab: tab).foregroundStyle(Color.subtext.opacity(0.86))
+                        WorkspaceGlyph(tab: tab, active: true)
+                            .frame(width: 62, height: 38)
+                            .background(Color.subtext.opacity(0.1), in: Capsule())
+                        WorkspaceGlyph(tab: tab, sidebar: true)
+                    }
+                }
+            }
+            .foregroundStyle(Color.ink)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { GlassCanvas() }
+        }
+    }
+
     struct Gallery: View {
         let page: String
         @Environment(Session.self) var session
@@ -90,6 +123,7 @@
                     case "toolsPinnedStart", "tools", "toolsAvatar", "toolsSearch", "toolsLarge", "toolsDark", "toolsPin", "toolsFull", "toolsFullDark", "toolsReplace", "toolsUnpin",
                          "toolsLibraryClock", "toolsExtensionModel":
                         MainTabs(selected: 2)
+                    case "navigationMarks", "navigationMarksDark": NavigationMarks()
                     case "pinnedComputer": MainTabs(selected: Shortcut.computers.tabID)
                     default: MainTabs()
                     }

@@ -156,6 +156,10 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                     .allowsHitTesting(!open).accessibilityHidden(true)
             }
             .task(priority: .background) {
+                #if DEBUG
+                // The slow recording covers the first open without the idle pass.
+                if ProcessInfo.processInfo.environment["GALLERY"] == "sidebarMotionSlow" { return }
+                #endif
                 guard !presentation.prepared, !lowPower, !reduced else { return }
                 do { try await Task.sleep(for: .milliseconds(850)) } catch { return }
                 guard phase == .active, !presentation.prepared, !presentation.open,

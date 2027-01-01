@@ -108,7 +108,7 @@ struct Tools: View {
                     .interfaceText(.metadata).foregroundStyle(Color.subtext).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 6)
-            item.glyph
+            item.cardGlyph
         }.padding(16).frame(maxWidth: .infinity, minHeight: 104, alignment: .leading)
             .foregroundStyle(Color.ink).multilineTextAlignment(.leading)
             .contentShape(shape)

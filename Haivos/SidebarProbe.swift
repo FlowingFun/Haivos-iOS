@@ -30,6 +30,17 @@ struct SidebarTitleCheck: ViewModifier {
     private var last: CFTimeInterval = 0
     private var phase = ""
     private var rows = ["phase,gap_ms,budget_ms,root_evaluations,panel_evaluations,layer_evaluations,stack_evaluations,card_builds"]
+    private var historyOrigin: CGFloat?
+    private var restingOrigin: CGFloat?
+    private var largestShift: CGFloat = 0
+
+    func historyTop(_ top: CGFloat) {
+        historyOrigin = top
+        if let restingOrigin {
+            largestShift = max(largestShift, abs(top - restingOrigin))
+        }
+    }
+
     private var stacks = 0
     private var cards = 0
     static func stack() { if shared.link != nil { shared.stacks += 1 } }
@@ -102,6 +113,9 @@ struct SidebarTitleCheck: ViewModifier {
             try await Task.sleep(for: .milliseconds(100))
             if rows.count - startupRows >= 60 { break }
         }
+        // Start with the closed viewport. The first reveal must not move
+        // the history list down by the height of the fixed navigation.
+        restingOrigin = historyOrigin
         for i in 1...4 {
             for open in [true, false] {
                 phase = open ? "open-\(i)" : "close-\(i)"
@@ -129,6 +143,9 @@ struct SidebarTitleCheck: ViewModifier {
                 try await Task.sleep(for: .milliseconds(220))
             }
         }
+        let metrics = "\(restingOrigin ?? -1) \(largestShift)\n"
+        try metrics.write(to: URL.documentsDirectory.appendingPathComponent("sidebar-viewport.txt"),
+                          atomically: true, encoding: .utf8)
         try rows.joined(separator: "\n").write(to: URL.documentsDirectory.appendingPathComponent("sidebar-frames.csv"),
                                               atomically: true, encoding: .utf8)
     }
