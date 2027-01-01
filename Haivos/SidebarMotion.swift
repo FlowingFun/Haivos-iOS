@@ -66,18 +66,33 @@ private struct SidebarContents: ViewModifier {
     let open: Bool
     let reduced: Bool
 
+    let width: CGFloat
+    @State private var parked = true
+
     func body(content: Content) -> some View {
         let progress = input.position ?? (open ? 1 : 0)
-        // A transparent, retained scroll container can still expose buttons
-        // to accessibility. Retire the subtree with the fade, leaving only
-        // the edge gesture and the prewarmed material while closed.
-        ZStack {
-            if open || input.position != nil || input.preparing {
-                content.opacity(input.opacity(SidebarPhases(progress: progress).content))
-                    .transition(.opacity)
+        let active = open || input.position != nil || input.preparing
+        // Retain the measured rows and their scroll position. Once the fade
+        // has finished, keep the invisible controls outside the viewport as
+        // well as hiding them from VoiceOver. Never translate a visible panel.
+        let outside = parked && !active
+        content
+            .opacity(input.opacity(SidebarPhases(progress: progress).content))
+            .animation(reduced ? nil : SidebarMotion.settle, value: progress)
+            .offset(x: outside ? -width - 1 : 0)
+            .animation(nil, value: outside)
+            .clipped()
+            .task(id: active) {
+                if active {
+                    parked = false
+                } else if !parked {
+                    if !reduced {
+                        do { try await Task.sleep(for: .seconds(0.48 * SidebarMotion.scale)) }
+                        catch { return }
+                    }
+                    parked = true
+                }
             }
-        }
-        .animation(reduced ? nil : SidebarMotion.settle, value: progress)
     }
 }
 
@@ -136,7 +151,7 @@ struct SidebarLayer<Panel: View, Actions: View>: View {
                     .accessibilityHidden(!open)
                     .accessibilityAction(.escape) { reveal(false) }
                     .simultaneousGesture(sidebarGesture(opening: false, width: width))
-                    .modifier(SidebarContents(input: input, open: open, reduced: reduced))
+                    .modifier(SidebarContents(input: input, open: open, reduced: reduced, width: width))
                     .allowsHitTesting(open)
                 Color.clear.frame(width: 28).contentShape(SidebarEdge())
                     .scaleEffect(x: direction, y: 1)
