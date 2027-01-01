@@ -106,7 +106,7 @@
                     case "models", "modelsOpen", "modelsDark": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
-                    case "answerCompare", "answerFlow", "answerProgram", "questions", "questionsDark", "questionsLarge", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
+                    case "answerCompare", "answerFlow", "answerProgram", "questions", "questionsDark", "questionsLarge", "questionsPermission", "questionsPermissionDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
@@ -209,7 +209,7 @@
                     // Let the search results and keyboard scenes signal readiness.
                     if ["cardColors", "typedHome", "inputRefold", "home", "homeLarge", "homeOpen", "dark", "homeOpenDark"].contains(page)
                         || ["computer", "computerDark", "computerOpen", "computerOpenDark", "computerLarge", "computerDraft", "computerLongDraft", "computerDraftDark", "computerFocus", "computerDismissed", "computerLoading"].contains(page)
-                        || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "questions", "questionsDark", "questionsLarge", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
+                        || page.hasPrefix("flow") || ["activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "questions", "questionsDark", "questionsLarge", "questionsPermission", "questionsPermissionDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "quote", "keyboard", "search", "homeKeyboard", "composeDark", "picker", "pickerDark", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded"]
                         .contains(page)
                     {
                         for _ in 0..<160 {

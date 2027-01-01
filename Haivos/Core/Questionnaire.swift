@@ -50,3 +50,37 @@ struct AnswerDraft {
         return result
     }
 }
+
+// Match PermissionPanel's scope exclusions. Havi has a separate task-only API.
+enum ApprovalChoice: String {
+    case once = "allow_once", session = "allow_always", task = "allow_task", deny
+
+    var title: String {
+        switch self {
+        case .once: "是，仅本次允许"
+        case .session: "是，本会话不再询问此操作"
+        case .task: "是，本次任务内不再询问"
+        case .deny: "否，不执行"
+        }
+    }
+
+    static func options(_ item: JSON, cloud: Bool) -> [Self] {
+        let single: [Self] = [.once, .deny]
+        if item.kind.string == "permission" {
+            return item.approval.allow_task.flag ? [.once, .task, .deny] : single
+        }
+        let data = item.data
+        let tool = data.tool_name.string
+        let args = data.arguments
+        let action = args.action.string
+        guard item.type.string == "permission_request", !tool.isEmpty, !data.call_id.string.isEmpty,
+              !data.call_id.string.hasPrefix("external:"), tool != "Extension", tool != "Loop" else { return single }
+        switch tool {
+        case "Browser" where action == "webmcp_call" || (cloud && action.isEmpty): return single
+        case "Computer" where action == "batch" || action.isEmpty: return single
+        case "Conversation" where action == "delete" || action.isEmpty: return single
+        case "RequestPermissions" where cloud || args.grant_scope.string == "next_bash" || args.missing: return single
+        default: return [.once, .session, .deny]
+        }
+    }
+}

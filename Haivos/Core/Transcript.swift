@@ -59,6 +59,7 @@ struct Line: Identifiable {
     var inputID = ""
 
     var execution: ExecutionTiming?
+    var approvalArguments = JSON()
     var operation: ToolOperation?
     var running = false
     var created: Date?
@@ -250,6 +251,42 @@ struct LiveRun {
         return thinking ? "正在思考" : "正在处理"
     }
 
+    // Join only contiguous, ordered text for the same block and phase.
+    // All boundaries and replayed events use the ordinary reducer.
+    mutating func applyBatch(_ events: [JSON]) {
+        var i = 0
+        while i < events.count {
+            let first = events[i]
+            i += 1
+            guard i < events.count, first.type.string == "text_delta",
+                  first.conversation_id.string == conversation, first.run_id.string == run,
+                  var seq = first.sequence.raw as? Int, seq > sequence,
+                  var text = first.data.content.raw as? String, !text.isEmpty else {
+                apply(first)
+                continue
+            }
+            let start = i
+            let payload = first.data
+            while i < events.count {
+                let next = events[i]
+                guard next.type.string == "text_delta", next.conversation_id.string == conversation,
+                      next.run_id.string == run, let n = next.sequence.raw as? Int, n > seq,
+                      next.data.block_id.string == payload.block_id.string,
+                      next.data.phase.string == payload.phase.string,
+                      let delta = next.data.content.raw as? String, !delta.isEmpty else { break }
+                text += delta
+                seq = n
+                i += 1
+            }
+            if i > start, var fields = first.raw as? Fields, var data = payload.raw as? Fields {
+                fields["sequence"] = seq
+                data["content"] = text
+                fields["data"] = data
+                apply(JSON(fields))
+            } else { apply(first) }
+        }
+    }
+
     mutating func apply(_ event: JSON) {
         guard !finished, let fields = event.raw as? Fields,
             fields["conversation_id"] as? String == conversation, fields["run_id"] as? String == run,
@@ -315,10 +352,20 @@ struct LiveRun {
             }
         case "permission_request", "ask_user_request":
             guard !call.isEmpty else { return }
+            var request = event
+            if type == "permission_request", data.tool_name.missing || data.arguments.missing,
+               let parent = lines.last(where: { $0.id == "tool-" + data.parent_call_id.string.or(call) }) {
+                var details = payload
+                if data.tool_name.missing && parent.tool != "工具" { details["tool_name"] = parent.tool }
+                if data.arguments.missing { details["arguments"] = parent.approvalArguments.raw }
+                var enriched = fields
+                enriched["data"] = details
+                request = JSON(enriched)
+            }
             if let index = requests.firstIndex(where: { $0.data.call_id.string == call }) {
-                requests[index] = event
+                requests[index] = request
             } else {
-                requests.append(event)
+                requests.append(request)
             }
         case "subagent_start":
             runningIDs.insert("agent-" + data.instance_id.string)
@@ -330,6 +377,7 @@ struct LiveRun {
             runningIDs.remove("agent-" + data.instance_id.string)
             if let index = lines.lastIndex(where: { $0.id == "agent-" + data.instance_id.string }) {
                 lines[index].running = false
+                lines[index].approvalArguments = JSON()
                 lines[index].failed = Line.failedStep(data)
                 lines[index].text +=
                     "\n" + data.result.string.or(data.summary.string.or(statusName(data.status.string)))
@@ -340,13 +388,14 @@ struct LiveRun {
             retry = nil
             let name = data.tool_name.string.or("工具")
             lines.append(Line(id: "tool-" + call, text: Line.detail(data), tool: name,
-                              operation: ToolOperation(name, data.arguments), running: true))
+                              approvalArguments: data.arguments, operation: ToolOperation(name, data.arguments), running: true))
         case "tool_result":
             runningIDs.remove("tool-" + call)
             requests.removeAll { $0.data.call_id.string == call }
             if let index = lines.lastIndex(where: { $0.id == "tool-" + call }) {
                 lines[index].text += "\n" + Line.detail(data)
                 lines[index].running = false
+                lines[index].approvalArguments = JSON()
                 lines[index].failed = Line.failedStep(data)
                 lines[index].operation?.receive(data)
                 lines[index].changes = data.diff

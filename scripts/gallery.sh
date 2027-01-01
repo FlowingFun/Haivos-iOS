@@ -48,7 +48,7 @@ elif [[ "${1:-}" = --havi ]]; then
         pages+=(home homeKeyboard agentOpen preferences tools computerDraft dark agentDark preferencesDark toolsDark)
     fi
 elif [[ "${1:-}" = --turns ]]; then
-    pages=(home homeKeyboard flowStart flowStream flowDone flowMotion agentOpen activityOpen haviThread historyAdded)
+    pages=(home homeKeyboard flowStart flowStream flowDone flowMotion agentOpen activityOpen haviThread historyAdded questionsPermission questionsPermissionDark)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
         pages=(haviThread haviThreadLarge haviActivity haviHelloDark haviThreadDark haviActivityDark
                home homeKeyboard flowMotion agentOpen computerDraft tools preferences dark toolsDark)

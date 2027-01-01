@@ -1,8 +1,6 @@
 import Foundation
 
-#if canImport(SwiftUI)
-    import Observation
-#endif
+import Observation
 
 // Stable identity is independent of picker order and survives deleting a
 // neighbor. Even two selections of the same JPEG own different previews.
@@ -89,6 +87,19 @@ final class ChatModel {
     var haviDelta = ""
     private(set) var haviProgress = HaviProgress.idle
     private var postingHavi = false
+    @ObservationIgnored private var submittedHaviID = ""
+    @ObservationIgnored private var sentArrival: (id: String, date: Date)?
+    @ObservationIgnored private var replyArrival: (id: String, date: Date)?
+
+    func arriving(_ line: Line) -> Bool {
+        guard let arrival = line.mine ? sentArrival : replyArrival, arrival.id == line.id else { return false }
+        return Date().timeIntervalSince(arrival.date) < 1
+    }
+
+    func didPresent(_ line: Line) {
+        if line.mine, sentArrival?.id == line.id { sentArrival = nil }
+        if !line.mine, replyArrival?.id == line.id { replyArrival = nil }
+    }
 
     private func showHavi(_ state: HaviProgress) {
         // Avoid subscribing the header to the growing delta string itself.
@@ -101,9 +112,14 @@ final class ChatModel {
     private var publishTask: Task<Void, Never>?
     // Receipt cursors and phase metadata can advance without invalidating the transcript.
     private var received: LiveRun?
+    // The composer and header only need permission changes, not every text delta.
+    private(set) var liveRequests = [JSON]()
     var live: LiveRun? {
         didSet {
             received = live
+            if !liveRequests.isEmpty || live?.requests.isEmpty == false {
+                liveRequests = live?.requests ?? []
+            }
             if oldValue?.finished != live?.finished { terminal = live?.finished == true }
         }
     }
@@ -234,7 +250,7 @@ final class ChatModel {
     private func consumeBatch(_ events: [JSON]) {
         guard var current = received else { return }
         let previous = current.sequence
-        for event in events { current.apply(event) }
+        current.applyBatch(events)
         guard current.sequence != previous else { return }
         if current.visibleSequence != live?.visibleSequence {
             live = current
@@ -527,6 +543,18 @@ final class ChatModel {
         let lines = Self.haviLines(turns, updates: reports?.itemsFromPage ?? [])
         let liveID = run + "-result"
         let snapshot = lines.first(where: { $0.id == liveID })?.text ?? ""
+        // A completed turn can arrive in the POST receipt or after a live run.
+        // Do not replay cached history or fade text that was already streamed.
+        let completedID = previousRun.isEmpty ? submittedHaviID : previousRun
+        if !completedID.isEmpty, completedID != run, haviDelta.isEmpty,
+           let answer = lines.last(where: { $0.id == completedID + "-result" }),
+           !timeline.rows.contains(where: { $0.id == answer.id }) {
+            replyArrival = (answer.id, Date())
+        }
+        if !submittedHaviID.isEmpty, turns.containsID(submittedHaviID) {
+            activeInput = nil
+            submittedHaviID = ""
+        }
         // Reconnecting may return an older prefix of the active stream.
         if run.isEmpty || previousRun != run || !haviDelta.hasPrefix(snapshot) {
             haviDelta = run.isEmpty ? "" : snapshot
@@ -571,6 +599,7 @@ final class ChatModel {
     func workbook() async throws {
         let messages = try await api.call("/assistant/conversations/" + room.id.escaped + "/messages").rows()
         try Task.checkCancellation()
+        activeInput = nil
         replaceHistory(Self.turns(messages, book: true), cursor: Self.cursor(messages, limit: 30))
         let last = messages.max { $0.sequence.number < $1.sequence.number }
         if let last, ["planning", "queued", "running"].contains(last.status.string) {
@@ -741,12 +770,13 @@ final class ChatModel {
         let input = draft.outgoing
         let key = draft.pending.or(identifier())
         let idleCloud = room.channel == .cloud && run.isEmpty && !selectedAgent
-        if room.channel == .cloud || room.channel.device != nil {
+        do {
             let labels = documents.map(\.name) + (files.isEmpty ? [] : ["图片 × \(files.count)"])
             let preview = ([input] + labels).filter { !$0.isEmpty }.joined(separator: "\n")
             let preceding = timeline.lastPrompt.map { timeline.blocks[$0].id }
-            sentTurn = run.isEmpty && activeInput == nil
+            sentTurn = room.channel.agent && run.isEmpty && activeInput == nil
                 ? SentTurn(input: key, previous: preceding, text: input) : nil
+            sentArrival = (key, Date())
             submission = Line(id: key, text: preview, mine: true)
             loading = false
         }
@@ -866,6 +896,10 @@ final class ChatModel {
                 if !draft.effort.isEmpty { body["reasoning_effort"] = draft.effort }
                 if let model = draft.taskModel { body["task_model"] = model }
                 let receipt = try await postMessage("/havi/messages", body, id: key)
+                if !receipt.id.isEmpty {
+                    submittedHaviID = receipt.id
+                    if !timeline.rows.contains(where: { $0.id == receipt.id }) { activeInput = submission }
+                }
                 // Havi returns the turn itself. A short request may already
                 // have completed before the first event subscription starts.
                 if haviProgress == .sending {
@@ -880,6 +914,7 @@ final class ChatModel {
                     body["inputs"] = bookID.isEmpty ? [] : [["type": "file_version", "id": bookID]]
                 }
                 _ = try await postMessage("/assistant/conversations/" + room.id.escaped + "/messages", body, id: key)
+                activeInput = submission
             }
             // The append already returned the authoritative queue of this idle room.
             // Don't fetch bootstrap and the same queue again before the first token.

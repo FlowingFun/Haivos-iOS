@@ -6,6 +6,7 @@ struct DecisionInbox: View {
     let items: [JSON]
     let busy: Bool
     let warning: String
+    var cloud = false
     var autoOpen = false
     let refresh: () -> Void
     let submit: (JSON, Fields) -> Void
@@ -39,7 +40,7 @@ struct DecisionInbox: View {
             }
             .sheet(isPresented: $presented) {
                 if let request = active, current == request.decisionID {
-                    DecisionSheet(item: request, remaining: items.count - 1, busy: busy, warning: warning,
+                    DecisionSheet(item: request, cloud: cloud, remaining: items.count - 1, busy: busy, warning: warning,
                                   draft: $draft, refresh: refresh) { result in
                         guard current == request.decisionID, !busy else { return }
                         submit(request, result)
@@ -55,6 +56,7 @@ struct DecisionInbox: View {
 
 private struct DecisionSheet: View {
     let item: JSON
+    let cloud: Bool
     let remaining: Int
     let busy: Bool
     let warning: String
@@ -253,15 +255,21 @@ private struct DecisionSheet: View {
                     Text(verbatim: info.arguments.pretty).reading(code: true)
                         .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
                 }
-                let layout =
-                    typeSize.isAccessibilitySize || item.approval.allow_task.flag
-                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-                layout {
-                    Button("拒绝", role: .destructive) { submit(["decision": "deny"]) }.glassButton()
-                    if item.approval.allow_task.flag {
-                        Button("允许本任务") { submit(["decision": "allow_task"]) }.glassButton()
+                VStack(spacing: 6) {
+                    ForEach(ApprovalChoice.options(item, cloud: cloud), id: \.rawValue) { choice in
+                        Button {
+                            submit(["decision": choice.rawValue])
+                        } label: {
+                            Text(verbatim: choice.title).multilineTextAlignment(.leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, 14).padding(.vertical, 10)
+                                .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                                .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(RowPress()).foregroundStyle(Color.ink)
+                        .accessibilityIdentifier("approval-" + choice.rawValue)
                     }
-                    Button("仅允许本次") { submit(["decision": "allow_once"]) }.glassButton(primary: true)
                 }
             } else {
                 Text("需要在桌面端继续处理。")

@@ -182,7 +182,7 @@ struct Chat: View {
                         Group {
                             if model.room.channel.device != nil {
                                 RemoteThreadTitle(title: title, detail: model.room.context, running: model.executing,
-                                    waiting: !(model.live?.requests.isEmpty ?? true) || !model.requests.isEmpty)
+                                    waiting: !model.liveRequests.isEmpty || !model.requests.isEmpty)
                             } else {
                                 Group {
                                     VStack(spacing: 0) {
@@ -280,6 +280,10 @@ struct Chat: View {
                 .task(id: model.loading) {
                     guard !model.loading else { return }
                     switch ProcessInfo.processInfo.environment["GALLERY"] {
+                    case "questionsPermission", "questionsPermissionDark":
+                        let data: Fields = ["tool_name": "Bash", "call_id": "preview",
+                                            "arguments": ["command": "swift test"], "reason": "运行项目测试以验证这次修改。"]
+                        model.requests = [JSON(["type": "permission_request", "data": data] as Fields)]
                     case "questions", "questionsDark", "questionsLarge": model.requests = Gallery.questionSamples
                     case "search": searching = true
                     case "activity", "activityOpen", "activityOpenDark", "activityDark", "activityOpenDiff", "activityEmpty", "activityLarge", "activityApproval", "agentOpen", "agent", "agentDark", "keyboard", "long": Gallery.settled = true
@@ -354,7 +358,7 @@ struct Chat: View {
             if model.executing && model.room.channel == .workbook {
                 HStack {
                     ThinkingDots()
-                    Text((model.live?.requests.isEmpty ?? true) && model.requests.isEmpty ? "执行中" : "等待你确认").font(
+                    Text(model.liveRequests.isEmpty && model.requests.isEmpty ? "执行中" : "等待你确认").font(
                         .callout)
                     Spacer()
                 }.frame(minHeight: 36).padding(.horizontal, 20).frame(maxWidth: 760)
@@ -591,8 +595,7 @@ struct Chat: View {
 
     private func outgoing(_ item: Line) -> some View {
         MessageRow(line: item, model: model, streaming: true, canFork: false)
-            .transition(reduced ? .identity : .asymmetric(
-                insertion: .offset(y: 10).animation(.easeOut(duration: 0.16)), removal: .identity))
+            .id(item.id)
     }
 
     private var showHaviStage: Bool {
@@ -699,10 +702,10 @@ private struct ChatDecisions: View {
     let model: ChatModel
 
     var body: some View {
-        let pending = model.requests + (model.live?.requests ?? [])
+        let pending = model.requests + model.liveRequests
         if !pending.isEmpty {
             DecisionInbox(items: pending, busy: model.sending, warning: model.warning,
-                          autoOpen: true, refresh: { model.reload += 1 }) { item, result in
+                          cloud: model.room.channel == .cloud, autoOpen: true, refresh: { model.reload += 1 }) { item, result in
                 #if DEBUG
                 if ProcessInfo.processInfo.environment["GALLERY"]?.hasPrefix("questions") == true {
                     model.requests.removeAll { $0.decisionID == item.decisionID }

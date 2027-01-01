@@ -80,7 +80,7 @@ struct ChannelMark: View {
 // Keep the disclosure next to the title while the whole row remains tappable.
 private struct ToolStepStyle: DisclosureGroupStyle {
     @Environment(\.accessibilityReduceMotion) private var reduced
-    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 44
+    @ScaledMetric(relativeTo: .body) private var rowHeight: CGFloat = 32
 
     func makeBody(configuration: Configuration) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -270,6 +270,7 @@ struct MessageRow: View {
             }
         }
         .modifier(HaviReplyBubble(enabled: !line.mine && model.room.channel == .havi))
+        .modifier(MessageArrival(line: line, model: model))
         .padding(.vertical, line.tool.isEmpty ? 4 : 0).frame(maxWidth: .infinity, alignment: line.mine ? .trailing : .leading)
             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: line.mine ? 24 : 16, style: .continuous))
             .contextMenu {
@@ -725,4 +726,30 @@ private struct SelectableReply: UIViewRepresentable {
         return view
     }
     func updateUIView(_ view: UITextView, context: Context) {}
+}
+
+// Animate the rendered bubble only. Its measured height and scroll anchor stay fixed.
+private struct MessageArrival: ViewModifier {
+    let line: Line
+    let model: ChatModel
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var presented = false
+
+    func body(content: Content) -> some View {
+        let entering = !presented && !reduced && model.arriving(line)
+        content
+            .opacity(entering ? (line.mine ? 0.36 : 0.12) : 1)
+            .scaleEffect(entering ? (line.mine ? 0.94 : 0.985) : 1,
+                         anchor: line.mine ? .bottomTrailing : .topLeading)
+            .offset(y: entering ? (line.mine ? 18 : 9) : 0)
+            .onAppear {
+                guard !presented else { return }
+                if entering {
+                    withAnimation(line.mine ? .snappy(duration: 0.28) : .easeOut(duration: 0.32)) {
+                        presented = true
+                    }
+                }
+                model.didPresent(line)
+            }
+    }
 }

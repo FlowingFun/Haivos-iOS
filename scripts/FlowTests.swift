@@ -662,8 +662,49 @@ import Foundation
             posted.send()
             while posted.sending { await Task.yield() }
             precondition(posted.haviProgress == expected)
+            if receipt == "completed" {
+                id = "posted"
+                try await posted.havi()
+                let reply = posted.timeline.rows.last!
+                precondition(posted.activeInput == nil && posted.arriving(reply))
+                posted.didPresent(reply)
+                try await posted.havi()
+                precondition(!posted.arriving(reply))
+            }
         }
         print("Havi status, interruption, completion, attention and conversation isolation passed")
+    }
+
+    private static func testApprovalsAndBatch() {
+        func choices(_ tool: String, _ action: String = "", cloud: Bool = false, call: String = "c") -> [ApprovalChoice] {
+            let args = ["action": action, "grant_scope": action]
+            let data: Fields = ["tool_name": tool, "call_id": call, "arguments": args]
+            return ApprovalChoice.options(JSON(["type":"permission_request", "data":data] as Fields), cloud: cloud)
+        }
+        let single: [ApprovalChoice] = [.once, .deny]
+        precondition(choices("Bash", cloud: true) == [.once, .session, .deny])
+        precondition(choices("Edit") == [.once, .session, .deny])
+        precondition(choices("Bash", call: "external:1") == single)
+        precondition(choices("Conversation", "delete") == single && choices("Loop") == single)
+        precondition(choices("Extension") == single && choices("Computer", "batch") == single)
+        precondition(choices("Browser", "webmcp_call") == single && choices("Browser", cloud: true) == single)
+        precondition(choices("RequestPermissions", "next_bash") == single && choices("RequestPermissions", cloud: true) == single)
+        let task = JSON(["kind":"permission", "approval":["allow_task":true]] as Fields)
+        precondition(ApprovalChoice.options(task, cloud:false) == [.once, .task, .deny])
+        func frame(_ n: Int, _ type: String, _ data: Fields) -> JSON {
+            JSON(["sequence":n, "run_id":"r", "conversation_id":"c", "type":type, "data":data] as Fields)
+        }
+        var run = LiveRun(conversation:"c", run:"r")
+        let events = [frame(1,"text_delta",["content":"你好"]), frame(2,"text_delta",["content":"，"]),
+                      frame(2,"text_delta",["content":"重复"]), frame(3,"text_delta",["content":"世界"]),
+                      frame(4,"text_delta",["content":"下一段", "block_id":"next", "phase":"commentary"]),
+                      frame(5,"tool_call",["call_id":"x", "tool_name":"Computer", "arguments":["action":"batch"]]),
+                      frame(6,"permission_request",["call_id":"y", "parent_call_id":"x"])]
+        run.applyBatch(events)
+        precondition(run.lines[0].text == "你好，世界" && run.lines[1].commentary && run.sequence == 6)
+        precondition(run.requests[0].data.tool_name.string == "Computer")
+        precondition(ApprovalChoice.options(run.requests[0], cloud:false) == single)
+        print("Permission scopes, parent tools and streaming batch boundaries passed")
     }
 
     private static func testQuestions() {
@@ -886,6 +927,7 @@ import Foundation
 
     @MainActor static func main() async throws {
         testAnswerUI()
+        testApprovalsAndBatch()
         testQuestions()
         testPageDetails()
         testRefreshedContent()

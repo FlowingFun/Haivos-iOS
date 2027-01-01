@@ -44,7 +44,7 @@ struct ActivitySummary: View {
         let selected = !highlight.isEmpty && lines.contains { $0.id == highlight }
         let hasHeader = showTools && (count > 0 || timing != nil)
         let open = !hasHeader || selected || (overrideOpen ?? (active || timing?.failed == true))
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 4) {
             if hasHeader {
                 VStack(spacing: 0) {
                     Button {
@@ -63,7 +63,7 @@ struct ActivitySummary: View {
                             ExecutionGlyph(name: "ChevronRight", size: 14)
                                 .rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
                         }.executionText().foregroundStyle(Color.quiet)
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(RowPress()).accessibilityIdentifier("execution-summary")
@@ -113,7 +113,7 @@ private struct ToolSequence: View {
         let running = steps.contains { $0.running }
         let label = segment.family == .computer ? segment.computerTitle(active: running) : ToolOperation.summary(steps)
         let open = expanded || (!highlight.isEmpty && steps.contains { $0.id == highlight })
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             Button {
                 withAnimation(reduced ? nil : .easeInOut(duration: 0.2)) { expanded.toggle() }
             } label: {
@@ -124,7 +124,7 @@ private struct ToolSequence: View {
                     ExecutionGlyph(name: "ChevronRight", size: 14)
                         .rotationEffect(.degrees(open ? 90 : 0)).accessibilityHidden(true)
                 }.executionText().foregroundStyle(Color.quiet)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(RowPress()).accessibilityValue(open ? "已展开" : "已收起")
                 .accessibilityIdentifier("tool-summary")
             if open {
@@ -134,8 +134,8 @@ private struct ToolSequence: View {
                         MessageRow(line: step, model: model, streaming: streaming, canFork: false, operationLabel: titles[step.id])
                             .background(step.id == highlight ? Color.slate.opacity(0.17) : .clear)
                     }
-                }.padding(.leading, 16)
-                    .overlay(alignment: .leading) { Capsule().fill(Color.slate.opacity(0.23)).frame(width: 2) }
+                }.padding(.leading, 12)
+                    .overlay(alignment: .leading) { Capsule().fill(Color.slate.opacity(0.23)).frame(width: 1) }
                     .transition(.opacity)
             }
         }.executionBounds()
