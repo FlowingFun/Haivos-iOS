@@ -8,7 +8,7 @@ struct MainTabs: View {
     }
 
     @ScaledMetric(relativeTo: .title2) private var linkSize: CGFloat = 22
-    @ScaledMetric(relativeTo: .body) private var historySize: CGFloat = 17
+    @ScaledMetric(relativeTo: .body) private var historySize: CGFloat = 16.5
     @Environment(Session.self) var session
     @State private var index = HomeIndex()
     @State private var fetching = false
@@ -402,7 +402,7 @@ private struct RecentStack: View {
                 .accessibilityIdentifier(first && stacked ? "recent-expand" : "recent-room-\(item.id)")
                 .accessibilityHint(first && stacked ? "展开最近会话" : "打开会话")
                 .accessibilityValue(first && stacked ? "共 \(items.count) 条" : "")
-                .padding(.top, first ? 0 : 20)
+                .padding(.top, first ? 0 : 15)
                 .modifier(RecentVisibility(hidden: hidden))
                 .zIndex(first ? 1 : 0)
             }

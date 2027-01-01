@@ -47,6 +47,29 @@ final class NavigationTests: XCTestCase {
         }
     }
 
+    func testSignInLayout() {
+        let app = launch("login")
+        let user = find(app, "auth-user")
+        let password = find(app, "auth-password")
+        let initial = [user.frame, password.frame]
+        XCTAssertTrue(find(app, "authenticate").isHittable)
+        XCTAssertLessThan(initial[0].midY, initial[1].midY)
+        find(app, "auth-switch").tap()
+        let invitation = find(app, "auth-invitation")
+        XCTAssertTrue(invitation.isHittable)
+        XCTAssertEqual(user.frame.midY, initial[0].midY, accuracy: 1)
+        XCTAssertEqual(password.frame.midY, initial[1].midY, accuracy: 1)
+        XCTAssertGreaterThan(invitation.frame.midY, password.frame.midY)
+        capture("navRegister")
+        find(app, "auth-switch").tap()
+        XCTAssertTrue(invitation.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(user.frame.midY, initial[0].midY, accuracy: 1)
+        find(app, "authenticate").tap()
+        _ = find(app, "auth-validation")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        capture("navSignInValidation")
+    }
+
     func testAnswerSources() {
         let app = launch("answerHavi")
         XCTAssertFalse(app.staticTexts["answer-ui"].exists)

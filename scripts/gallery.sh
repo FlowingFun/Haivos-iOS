@@ -24,9 +24,11 @@ if [[ "${1:-}" = --sweep ]]; then
            homeLarge toolsLarge computerLarge preferencesLarge questionsLarge haviWorkingLarge
            launchDark loginDark registerDark dark homeOpenDark sidebarDark toolsDark computerDark computerDraftDark preferencesDark preferencesColorsDark haviThreadDark haviReplyDark haviActivityDark answerHaviDark agentDark questionsDark)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
-        pages=(avatar cardColors toolsAvatar toolsFull haviThread haviWorking typedHome inputRefold computer computerDismissed
-               agentOpen answerCompare questions login profile preferences preferencesLarge sidebarAccent sendAccent
-               composeDark toolsDark preferencesColorsDark questionsDark sidebarAccentDark)
+        pages=(launch login register loginKeyboard registerKeyboard home avatar cardColors homeOpen sidebar tools toolsAvatar toolsFull
+               haviThread haviWorking haviActivity typedHome inputRefold computer computerDraft computerDismissed activityOpen
+               agent agentOpen answerCompare richReply answerHavi questions profile usage preferences preferencesLarge sidebarAccent sendAccent
+               launchDark loginDark registerDark dark homeOpenDark sidebarDark composeDark toolsDark computerDark computerDraftDark activityOpenDark
+               preferencesDark preferencesColorsDark profileDark usageDark questionsDark sidebarAccentDark agentDark haviThreadDark haviActivityDark richReplyDark answerHaviDark)
     fi
 elif [[ "${1:-}" = --island ]]; then
     pages=(cardColors homeOpen typedHome homeKeyboard computer computerDraft haviThread haviWorking haviWaiting haviWorkingLarge haviStatusMotion homeOpenDark haviReplyDark)
@@ -255,7 +257,8 @@ run_checks() {
 }
 
 if [[ "${1:-}" = --sweep && "${PREVIEW_FOCUSED:-}" = true ]]; then
-    run_checks -only-testing:NavigationTests/NavigationTests/testRemoveImmediatelyAfterPin \
+    run_checks -only-testing:NavigationTests/NavigationTests/testSignInLayout \
+        -only-testing:NavigationTests/NavigationTests/testRemoveImmediatelyAfterPin \
         -only-testing:NavigationTests/NavigationTests/testLongPressAndRemove \
         -only-testing:NavigationTests/NavigationTests/testWorkspaceHeader \
         -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
@@ -264,7 +267,8 @@ if [[ "${1:-}" = --sweep && "${PREVIEW_FOCUSED:-}" = true ]]; then
         -only-testing:NavigationTests/NavigationTests/testStableTurn \
         -only-testing:NavigationTests/NavigationTests/testFocusAndDismiss
 elif [[ "${1:-}" = --sweep ]]; then
-    run_checks -only-testing:NavigationTests/NavigationTests/testFocusAndDismiss \
+    run_checks -only-testing:NavigationTests/NavigationTests/testSignInLayout \
+        -only-testing:NavigationTests/NavigationTests/testFocusAndDismiss \
         -only-testing:NavigationTests/NavigationTests/testQuestionQueue \
         -only-testing:NavigationTests/NavigationTests/testStableTurn \
         -only-testing:NavigationTests/NavigationTests/testAnswerSelect \

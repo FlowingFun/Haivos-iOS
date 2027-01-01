@@ -11,21 +11,25 @@ extension Color {
                     blue: CGFloat(code & 255) / 255, alpha: 1)
             })
     }
+    static func adaptive(_ pair: Palette.Pair, increased: (UInt32, UInt32)? = nil) -> Color {
+        adaptive(pair.light, pair.dark, increased: increased)
+    }
+
     // Shared by SwiftUI controls, attributed replies and UIKit bridges.
-    static let ink = adaptive(0x202129, 0xf2f3f7, increased: (0x090a0d, 0xffffff))
-    static let subtext = adaptive(0x626570, 0xadb0bc, increased: (0x272934, 0xe8e9f1))
+    static let ink = adaptive(Palette.ink, increased: (0x090a0d, 0xffffff))
+    static let subtext = adaptive(Palette.subtext, increased: (0x272934, 0xe8e9f1))
     static let quiet = adaptive(0x6a6e7c, 0x9da1b0, increased: (0x373b48, 0xd9dbe8))
-    static let graphite = adaptive(0x2d2f39, 0xe4e6ee)
+    static let graphite = adaptive(Palette.graphite)
     static let slate = subtext
     static let positive = adaptive(0x27765d, 0x95d7b9)
     static let caution = adaptive(0xa8561f, 0xf4bc88)
     static let issue = adaptive(0xb4364d, 0xffa1ae)
-    static let referenceLink = adaptive(0x305688, 0xaccdfa, increased: (0x173969, 0xe1efff))
-    static let paper = adaptive(0xfafafc, 0x101115, increased: (0xffffff, 0x000000))
-    static let panel = adaptive(0xeef0f5, 0x272a32)
+    static let referenceLink = adaptive(Palette.link, increased: (0x173969, 0xe1efff))
+    static let paper = adaptive(Palette.paper, increased: (0xffffff, 0x000000))
+    static let panel = adaptive(Palette.panel)
     static let mist = adaptive(0xe2e5f2, 0x282b36)
     static let inset = adaptive(0xe6e9f2, 0x333642)
-    static let line = adaptive(0xdbdce5, 0x393c46, increased: (0x999ca9, 0x858997))
+    static let line = adaptive(Palette.line, increased: (0x999ca9, 0x858997))
     static let canvas = paper
     static let groupedCanvas = adaptive(0xedf0f7, 0x15161c)
     static let sheetSurface = adaptive(0xffffff, 0x1b1d23)

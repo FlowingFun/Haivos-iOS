@@ -87,6 +87,7 @@ struct SignIn: View {
                     TextField("用户名", text: $user, prompt: Text("用户名").foregroundColor(.subtext)).textContentType(
                         .username
                     )
+                    .accessibilityIdentifier("auth-user")
                     .focused($field, equals: .username).submitLabel(.next)
                     .onSubmit { field = .password }
                 }
@@ -99,6 +100,7 @@ struct SignIn: View {
                             SecureField("密码", text: $password, prompt: Text("密码").foregroundColor(.subtext))
                         }
                     }.textContentType(register ? .newPassword : .password)
+                        .accessibilityIdentifier("auth-password")
                         .focused($field, equals: .password).submitLabel(register ? .next : .go)
                         .onSubmit { if register { field = .invitation } else { submit() } }
                     Button {
@@ -115,12 +117,19 @@ struct SignIn: View {
                         TextField("邀请码", text: $invitation, prompt: Text("邀请码").foregroundColor(.subtext)).focused(
                             $field, equals: .invitation
                         )
+                        .accessibilityIdentifier("auth-invitation")
                         .submitLabel(.go).onSubmit(submit)
                     }.transition(.opacity)
                 }
             }.glassPanel(25, tint: Color.sheetSurface.opacity(0.42), clear: true, focused: field != nil)
             .autocorrectionDisabled().textInputAutocapitalization(.never).disabled(busy)
-            if !error.isEmpty { Notice(error).padding(.top, 12) }
+            if !error.isEmpty {
+                Label(error, systemImage: "exclamationmark.circle")
+                    .font(.subheadline).foregroundStyle(Color.issue)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 5).padding(.top, 10)
+                    .accessibilityIdentifier("auth-validation")
+            }
             Button(action: submit) {
                 HStack(spacing: 10) {
                     if busy { ProgressView().tint(Palette.foreground(accent)) }
@@ -136,7 +145,8 @@ struct SignIn: View {
                 Text(register ? "返回登录" : "使用邀请码注册")
                     .interfaceText(.detail).fontWeight(.medium).foregroundStyle(Color.subtext)
                     .frame(maxWidth: .infinity, minHeight: 44)
-            }.disabled(busy).padding(.top, 12)
+            }.accessibilityIdentifier("auth-switch")
+                .disabled(busy).padding(.top, 12)
         }
     }
 

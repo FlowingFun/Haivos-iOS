@@ -92,7 +92,7 @@ struct ListPlaceholder: View {
                     Capsule().frame(height: 14).frame(maxWidth: index.isMultiple(of: 2) ? 180 : 132)
                 }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             }
-        }.foregroundStyle(.primary.opacity(0.10))
+        }.foregroundStyle(Color.ink.opacity(0.10))
             .overlay {
                 if delayed && phase == .active && !reduced && !lowPower {
                     TimelineView(.animation(minimumInterval: 1.0 / 24)) { tick in

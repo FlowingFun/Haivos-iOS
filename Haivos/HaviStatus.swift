@@ -92,7 +92,7 @@ struct HaviStatus: View {
                 .interactive(motion), in: Capsule())
         } else {
             Capsule().fill(active ? Color.statusSurface : Color.sheetSurface)
-                .overlay { Capsule().strokeBorder(Color.primary.opacity(0.15), lineWidth: 0.75) }
+                .overlay { Capsule().strokeBorder(Color.ink.opacity(0.15), lineWidth: 0.75) }
                 .shadow(color: Color.black.opacity(0.09), radius: 6, y: 2)
         }
     }

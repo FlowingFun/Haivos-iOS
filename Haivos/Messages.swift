@@ -575,7 +575,7 @@ struct ConversationDocument: View {
             Button { open() } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "doc.text").font(.title3)
-                        .frame(width: 38, height: 42).background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                        .frame(width: 38, height: 42).background(Color.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
                     VStack(alignment: .leading, spacing: 3) {
                         Text(file.label.string.or("查看附件")).font(.subheadline.weight(.medium))
                             .lineLimit(1).truncationMode(.middle)
@@ -585,8 +585,8 @@ struct ConversationDocument: View {
                     Spacer(minLength: 0)
                     Image(systemName: "arrow.down.circle").foregroundStyle(Color.quiet)
                 }.padding(10).frame(maxWidth: 280)
-                    .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 16))
-                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary.opacity(0.12)) }
+                    .background(Color.ink.opacity(0.035), in: RoundedRectangle(cornerRadius: 16))
+                    .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(Color.ink.opacity(0.12)) }
             }.buttonStyle(RowPress()).disabled(busy)
             if busy { ProgressView().frame(maxWidth: .infinity) }
             Notice(error)
@@ -719,7 +719,7 @@ private struct SelectableReply: UIViewRepresentable {
         view.font = .preferredFont(forTextStyle: .body)
         view.adjustsFontForContentSizeCategory = true
         view.backgroundColor = .clear
-        view.textColor = .label
+        view.textColor = UIColor(Color.ink)
         view.text = text
         view.delegate = context.coordinator
         return view

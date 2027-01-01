@@ -10,11 +10,12 @@ extension AnswerWidget.Program {
         <!doctype html><html><head>
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; worker-src blob:; base-uri 'none'; form-action 'none'">
         <style>
-        :root{color-scheme:light dark;--accent:#0987e3}body{margin:12px;font:15px/1.6 system-ui,sans-serif;overflow-wrap:anywhere;accent-color:var(--accent)}
+        \#(Palette.embeddedStyle)
+        body{background:var(--paper);margin:12px;font:15px/1.6 system-ui,sans-serif;overflow-wrap:anywhere;accent-color:var(--accent)}
         main{display:grid;gap:14px;padding:6px} label{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
         input,select,button{font:inherit;max-width:100%;min-width:0;box-sizing:border-box}
-        input[type=range]{flex:1} button,select,input[type=number]{border:1px solid #8886;border-radius:10px;color:inherit;background:#8881;padding:5px 12px}
-        button{cursor:pointer}output{font-size:1.35em;font-weight:600;color:var(--accent)} svg{width:100%;max-height:420px}
+        input[type=range]{flex:1} button,select,input[type=number]{border:1px solid var(--line);border-radius:16px;color:inherit;background:var(--panel);padding:8px 12px;min-height:44px}
+        button{cursor:pointer;background:var(--accent);color:var(--paper)}output{font-size:1.35em;font-weight:600;color:var(--accent)} svg{width:100%;max-height:420px}
         </style></head><body><main></main><script>
         "use strict";
         const root=document.querySelector("main"), ids=new Map(), controls=new Map();

@@ -23,7 +23,7 @@ struct ReplyTypography: Equatable {
 
     func lineHeight(level: Int, cell: Bool = false, natural: CGFloat) -> CGFloat {
         let standard = level == 0 ? body * 1.5 : size(level: level) * 1.3
-        let height = cell ? secondary * 1.4 : (havi && level == 0 ? 1.26 * body : standard)
+        let height = cell ? secondary * 1.4 : (havi && level == 0 ? 1.49 * body : standard)
         // Spacing is an adjustment around the default. Fallback fonts
         // always retain at least their natural line height.
         let adjustment = level > 0 ? 0 : (spacing - 5) * scale
@@ -170,12 +170,13 @@ enum ReplyFormula {
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:;
           style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
         <style>
-        :root{color-scheme:light dark}body{margin:0;color:CanvasText;background:transparent;font-family:-apple-system,system-ui;
+        \(Palette.embeddedStyle)
+        body{margin:0;background:transparent;font-family:-apple-system,system-ui;
         overflow-wrap:anywhere;-webkit-text-size-adjust:none}#math{display:flow-root;letter-spacing:.1px}
         #math .katex{font-size:1.12em;letter-spacing:normal}
         #math .katex-display{margin:.45em 0;overflow:auto hidden;padding:4px 0}
         #math .katex-display>.katex{min-width:max-content}
-        code{font-family:ui-monospace,Menlo,monospace;font-size:\(ReplyTypography.inlineRatio)em;background:rgba(128,128,128,.14);border-radius:4px}
+        code{font-family:ui-monospace,Menlo,monospace;font-size:\(ReplyTypography.inlineRatio)em;background:var(--panel);border-radius:4px}
         </style><div id="math"></div><script>\(runtime)</script>
         """
     }

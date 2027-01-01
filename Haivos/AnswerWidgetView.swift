@@ -92,7 +92,7 @@ private struct AnswerPlot: View {
         Chart {
             ForEach(data.points.indices, id: \.self) { index in mark(index) }
             if selection != nil && data.mode == "line" {
-                RuleMark(x: .value("序号", i)).foregroundStyle(Color.secondary.opacity(0.4))
+                RuleMark(x: .value("序号", i)).foregroundStyle(Color.subtext.opacity(0.4))
             }
         }.chartXAxis(.hidden)
         .chartOverlay { proxy in
@@ -316,7 +316,7 @@ private struct AnswerComparison: View {
         return HStack(spacing: 10) {
             if model.select == true {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+                    .foregroundStyle(selected ? Color.ink : Color.subtext)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: cells[0].text).fontWeight(.medium)

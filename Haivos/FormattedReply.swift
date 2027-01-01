@@ -17,7 +17,7 @@ private struct ReplyContent: View {
     var preferences = ReadingPreferences()
 
     private func gap(_ previous: ReplyBlock.Boundary, _ next: ReplyBlock, type: ReplyTypography) -> CGFloat {
-        if case .paragraph = previous, case .body = next { return (type.havi ? 20 : 22) * type.spaceScale }
+        if case .paragraph = previous, case .body = next { return 15 * type.spaceScale }
         return previous.spacing(before: next) * type.spaceScale
     }
 
@@ -76,7 +76,7 @@ private struct ReplyBlockView: View, Equatable {
         else { return Text(verbatim: value) }
         for run in parsed.runs {
             if run.inlinePresentationIntent?.contains(.code) == true {
-                parsed[run.range].backgroundColor = Color.primary.opacity(0.075)
+                parsed[run.range].backgroundColor = Color.ink.opacity(0.075)
                 parsed[run.range].font = Font.system(size: points * ReplyTypography.inlineRatio, design: .monospaced)
             } else if let url = run.link {
                 if AnswerLink.webURL(url) || url.scheme?.lowercased() == "mailto" {
@@ -109,9 +109,9 @@ private struct ReplyBlockView: View, Equatable {
             }
         case .quote(let value):
             inline(value).foregroundStyle(Color.quiet).padding(.leading, 12).overlay(alignment: .leading) {
-                Capsule().fill(Color.primary.opacity(0.2)).frame(width: 3)
+                Capsule().fill(Color.ink.opacity(0.2)).frame(width: 3)
             }
-        case .rule: Rectangle().fill(Color.primary.opacity(0.14)).frame(height: 1)
+        case .rule: Rectangle().fill(Color.ink.opacity(0.14)).frame(height: 1)
         case .answer(let card):
             AnswerWidgetView(card: card).id(card.id).textSelection(.disabled)
         case .code(let language, let value):
@@ -129,7 +129,7 @@ private struct ReplyBlockView: View, Equatable {
                                     .padding(.horizontal, 12).padding(.vertical, 10)
                             }
                         }
-                        Rectangle().fill(Color.primary.opacity(row == 0 ? 0.22 : 0.11))
+                        Rectangle().fill(Color.ink.opacity(row == 0 ? 0.22 : 0.11))
                             .frame(height: row == 0 ? 1 : 0.5).gridCellUnsizedAxes(.horizontal)
                     }
                 }
@@ -204,7 +204,7 @@ private struct ReplyCode: View {
                 return max(0, min(bounds.minY, proxy.size.height - headerHeight)).rounded()
             } action: { headerOffset = $0 }
             .overlay {
-                RoundedRectangle(cornerRadius: 16).strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: 16).strokeBorder(Color.ink.opacity(0.09), lineWidth: 0.5)
                     .allowsHitTesting(false)
             }
             .fullScreenCover(item: $viewer) { CodeViewer(input: $0) }

@@ -15,8 +15,9 @@ private struct ExecutionText: ViewModifier {
 
     func body(content: Content) -> some View {
         let type = preferences.typography
-        let font = UIFont.systemFont(ofSize: type.secondary)
-        content.font(Font(font)).lineSpacing(max(0, type.secondary * 1.36 - font.lineHeight))
+        let size = max(14, type.bodySize - 2) * type.scale
+        let font = UIFont.systemFont(ofSize: size)
+        content.font(Font(font)).lineSpacing(max(0, size * 1.47 - font.lineHeight))
             .monospacedDigit()
     }
 }

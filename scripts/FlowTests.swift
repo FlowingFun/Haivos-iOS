@@ -736,11 +736,25 @@ import Foundation
             let value = Double(channel & 255) / 255
             return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
         }
-        // Only custom accents use a fixed white foreground.
-        for (name, rgb) in Palette.choices where name != "默认" {
-            let luminance = 0.2126 * linear(rgb >> 16) + 0.7152 * linear(rgb >> 8) + 0.0722 * linear(rgb)
-            precondition(1.05 / (luminance + 0.05) >= 4.5, "Low button contrast for \(name)")
+        func luminance(_ rgb: UInt32) -> Double {
+            0.2126 * linear(rgb >> 16) + 0.7152 * linear(rgb >> 8) + 0.0722 * linear(rgb)
         }
+        func contrast(_ a: UInt32, _ b: UInt32) -> Double {
+            let x = luminance(a) + 0.05
+            let y = luminance(b) + 0.05
+            return max(x, y) / min(x, y)
+        }
+        for (name, rgb) in Palette.choices where name != "默认" {
+            precondition(contrast(0xffffff, rgb) >= 4.5, "Low button contrast for \(name)")
+        }
+        for text in [Palette.ink, Palette.subtext, Palette.graphite, Palette.link] {
+            for surface in [Palette.paper, Palette.panel] {
+                precondition(contrast(text.light, surface.light) >= 4.5)
+                precondition(contrast(text.dark, surface.dark) >= 4.5)
+            }
+        }
+        precondition(Palette.embeddedStyle.contains("--ink:#202129"))
+        precondition(Palette.embeddedStyle.contains("--ink:#f2f3f7"))
     }
 
     static func testTokenUsage() throws {
@@ -845,6 +859,7 @@ import Foundation
         let program = #"{"type":"interactive","title":"计算","html":"<output id='sum'></output>","script":"return {text:{sum:6}}"}"#
         guard case .interactive(let embedded) = parse(program) else { preconditionFailure() }
         let document = embedded.document()
+        precondition(document.contains("--ink:#202129") && document.contains("--ink:#f2f3f7"))
         precondition(document.contains("sandbox=\"allow-scripts\"") && document.contains("worker-src blob:")
                      && !document.contains(embedded.script) && !document.contains(embedded.html))
         print("Answer widgets, streaming, replay, citation folding, validation and offline isolation passed")
@@ -1390,7 +1405,8 @@ import Foundation
                 }
             }
         }
-        precondition(ReplyFormula.document(runtime: "").contains("font-size:0.92em"))
+        let formulaPage = ReplyFormula.document(runtime: "")
+        precondition(formulaPage.contains("font-size:0.92em") && formulaPage.contains(Palette.embeddedStyle))
         print("Streaming and replay spacing, inline code, line heights and dynamic sizes passed")
         let matrix = "\\[\n\\begin{matrix}\n1 & 2 \\\\\n\n3 & 4\n\\end{matrix}\n\\]"
         let math = "正文 $a^2$\n\n" + matrix + "\n\n末尾"

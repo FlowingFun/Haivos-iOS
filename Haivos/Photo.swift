@@ -85,7 +85,7 @@ struct SelectedPhoto: View {
     @State private var preview = false
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            RoundedRectangle(cornerRadius: 14).fill(Color.primary.opacity(0.06))
+            RoundedRectangle(cornerRadius: 14).fill(Color.ink.opacity(0.06))
             if let image {
                 Button {
                     preview = true

@@ -350,14 +350,14 @@ struct WorkspaceGlyph: View {
         switch tab {
         case .home:
             Image(active ? "HomeMarkFilled" : "HomeMark").renderingMode(.template).resizable().scaledToFit()
-                .frame(width: sidebar ? 24 : 20, height: sidebar ? 24 : 20)
+                .frame(width: sidebar ? 25 : 22, height: sidebar ? 25 : 22)
         case .havi:
             Image("HaviMark").renderingMode(.original).resizable().scaledToFit()
-                .frame(width: sidebar ? 28 : 23, height: sidebar ? 28 : 23)
+                .frame(width: sidebar ? 28 : 24, height: sidebar ? 28 : 24)
         case .tool(let item):
             Image(systemName: item.symbol).font(.system(size: sidebar ? 22 : 18, weight: .medium))
         case .more:
-            Image(systemName: "circle.grid.2x2").font(.system(size: sidebar ? 23 : 18, weight: .semibold))
+            Image(systemName: "circle.grid.2x2").font(.system(size: sidebar ? 23 : 19, weight: .semibold))
         }
     }
 }
