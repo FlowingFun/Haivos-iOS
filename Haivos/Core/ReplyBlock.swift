@@ -146,6 +146,28 @@ enum ReplyBlock: Equatable {
     case table([[String]])
     case answer(AnswerWidget)
 
+    fileprivate static func cells(_ row: String) -> [String] {
+        var row = row.trimmed
+        if row.first == "|" { row.removeFirst() }
+        var result = [String]()
+        var cell = ""
+        var escaped = false
+        var inSpan = false
+        for char in row {
+            if char == "|" && !escaped && !inSpan {
+                result.append(cell.trimmed)
+                cell = ""
+            } else {
+                if char == "`" && !escaped { inSpan.toggle() }
+                if char == "|" && escaped { cell.removeLast() }
+                cell.append(char)
+            }
+            escaped = char == "\\" && !escaped
+        }
+        if !cell.isEmpty || row.last != "|" { result.append(cell.trimmed) }
+        return result
+    }
+
     static func split(_ input: String) -> [Self] {
         var context = AnswerContext()
         return project(input, context: &context, assistant: false)
@@ -168,27 +190,6 @@ enum ReplyBlock: Equatable {
                 if !value.isEmpty { output.append(.body(value)) }
                 paragraph.removeAll(keepingCapacity: true)
             }
-        }
-        func cells(_ row: String) -> [String] {
-            var row = row.trimmed
-            if row.first == "|" { row.removeFirst() }
-            var result = [String]()
-            var cell = ""
-            var escaped = false
-            var inSpan = false
-            for char in row {
-                if char == "|" && !escaped && !inSpan {
-                    result.append(cell.trimmed)
-                    cell = ""
-                } else {
-                    if char == "`" && !escaped { inSpan.toggle() }
-                    if char == "|" && escaped { cell.removeLast() }
-                    cell.append(char)
-                }
-                escaped = char == "\\" && !escaped
-            }
-            if !cell.isEmpty || row.last != "|" { result.append(cell.trimmed) }
-            return result
         }
         func separator(_ row: String) -> Bool {
             guard row.contains("|") else { return false }
@@ -467,13 +468,54 @@ struct ReplyFrame {
     let blocks: [ReplyBlock]?
     let sources: AnswerSources
 
-    init(_ reply: StreamingReply) {
+    init(_ reply: StreamingReply, previous: Self? = nil) {
         self.reply = reply
         var context = reply.context
         text = reply.projectedTail
-        blocks = reply.plainTail ? nil : ReplyBlock.project(text, context: &context, writing: true)
+        if reply.plainTail {
+            blocks = nil
+        } else if let previous, previous.reply.sections.count == reply.sections.count,
+                  previous.sources == context.sources,
+                  let extended = previous.extendingRows(to: text) {
+            blocks = [extended]
+        } else {
+            blocks = ReplyBlock.project(text, context: &context, writing: true)
+        }
         sources = context.sources
     }
 
-    @concurrent static func prepare(_ reply: StreamingReply) async -> Self { Self(reply) }
+    // Reparse the last (possibly repaired) row and any new rows. Use the full
+    // parser for a changed prefix, mixed blocks, new syntax or an incomplete row.
+    private func extendingRows(to next: String) -> ReplyBlock? {
+        guard let blocks, blocks.count == 1, next.utf8.count <= 150_000,
+              let newline = text.utf8.lastIndex(of: 10) else { return nil }
+        let prefix = text.utf8[...newline]
+        guard next.utf8.starts(with: prefix),
+              !text.utf8.dropFirst(prefix.count).allSatisfy({ $0 == 32 || $0 == 9 || $0 == 13 }) else { return nil }
+        let rest = String(decoding: next.utf8.dropFirst(prefix.count), as: UTF8.self)
+            .replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        switch blocks[0] {
+        case .list(var items) where items.count >= 2:
+            items.removeLast()
+            for raw in rest {
+                guard let item = ReplyListItem(raw) else { return nil }
+                items.append(item)
+            }
+            return .list(items)
+        case .table(var rows) where rows.count >= 2:
+            rows.removeLast()
+            for raw in rest {
+                guard rows.count < 80, raw.contains("|") else { return nil }
+                let cells = ReplyBlock.cells(raw)
+                guard cells.count == rows[0].count else { return nil }
+                rows.append(cells)
+            }
+            return .table(rows)
+        default: return nil
+        }
+    }
+
+    @concurrent static func prepare(_ reply: StreamingReply, previous: Self? = nil) async -> Self {
+        Self(reply, previous: previous)
+    }
 }

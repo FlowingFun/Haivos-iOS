@@ -66,7 +66,7 @@ struct StreamParagraphs: View {
                 guard !Task.isCancelled else { return }
                 if let ready = input.reply { snapshot = ready }
                 else { snapshot.update(input.source) }
-                let next = await ReplyFrame.prepare(snapshot)
+                let next = await ReplyFrame.prepare(snapshot, previous: frame)
                 guard !Task.isCancelled else { return }
                 frame = next
             }

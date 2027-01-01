@@ -700,6 +700,18 @@ import Foundation
         precondition(after.blocks == nil && before.blocks != nil && run.activitySequence == revision)
         run.apply(event(5, "text_phase", ["block_id": "b", "phase": "commentary"]))
         precondition(run.activitySequence == 5 && TranscriptBlock.group(run.lines).count == 1)
+        for sample in ["- **第一项**\n- 第二项\n- [x] 已确认\n1. 文件\n普通正文",
+                       "| 日期 | 天气 |\n| --- | --- |\n| 今天 | 晴 |\n| 明天 | 多云 |\n正文",
+                       "1. 列表\r\n2. 文字\r\n3. 结束\n\n下一段"] {
+            var previous: ReplyFrame?
+            var reply = StreamingReply()
+            for ch in sample {
+                reply.append(String(ch))
+                let next = ReplyFrame(reply, previous: previous)
+                precondition(next.blocks == ReplyFrame(reply).blocks)
+                previous = next
+            }
+        }
         print("Stream frame snapshots, Markdown boundaries and execution revision isolation passed")
     }
 
