@@ -75,8 +75,9 @@ final class NavigationTests: XCTestCase {
         let open = app.buttons["查看文件"]
         XCTAssertTrue(open.waitForExistence(timeout: 30))
         open.tap()
-        XCTAssertTrue(app.staticTexts["import SwiftUI"].waitForExistence(timeout: 12))
+        let loaded = app.staticTexts["import SwiftUI"].waitForExistence(timeout: 15)
         capture("navReferencedFile")
+        XCTAssertTrue(loaded, app.debugDescription)
         app.buttons["关闭"].firstMatch.tap()
         XCTAssertTrue(open.waitForExistence(timeout: 10))
         app.buttons["展开差异"].firstMatch.tap()

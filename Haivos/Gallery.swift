@@ -365,7 +365,7 @@
 
         static func sample(_ path: String) throws -> JSON {
             switch path {
-            case "/haivos/conversations/1/files/document?path=Views%2FToolbar.swift":
+            case "/haivos/conversations/1/files/document?path=" + "Views/Toolbar.swift".escaped:
                 let code = """
                     import SwiftUI
 
