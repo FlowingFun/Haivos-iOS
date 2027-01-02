@@ -67,7 +67,7 @@ private struct ReplyBlockView: View, Equatable {
     @ViewBuilder var body: some View {
         switch block {
         case .body(let value):
-            inline(value, compact: false)
+            inline(value, compact: false).fixedSize(horizontal: false, vertical: true)
         case .heading(let value, let level):
             inline(value, level: level).accessibilityAddTraits(.isHeader)
         case .list(let items):
@@ -192,6 +192,7 @@ private struct ReplySourceText: View, Equatable {
     let language: String
     let value: String
     var writing = false
+    var wrap = false
 
     var body: some View {
         Group {
@@ -202,7 +203,7 @@ private struct ReplySourceText: View, Equatable {
             } else {
                 HighlightedSource(source: self)
             }
-        }.reading(code: true).fixedSize(horizontal: true, vertical: true).textSelection(.enabled)
+        }.reading(code: true).fixedSize(horizontal: !wrap, vertical: true).textSelection(.enabled)
     }
 }
 
@@ -283,6 +284,7 @@ private struct CodeViewer: View {
     @State private var preview: Bool
     @State private var launched: Bool
     @State private var openedSource: Bool
+    @State private var wrap = true
     @Environment(\.accessibilityReduceMotion) private var reduced
     @State private var failed = false
     @State private var revision = 0
@@ -307,7 +309,14 @@ private struct CodeViewer: View {
                     Text(verbatim: input.language.or("代码")).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                if input.kind != nil {
+                if !preview {
+                    Button {
+                        wrap.toggle()
+                    } label: {
+                        Image(systemName: wrap ? "arrow.left.and.right" : "return")
+                            .frame(width: ControlMetrics.hit, height: ControlMetrics.hit)
+                    }.accessibilityLabel(wrap ? "关闭自动换行" : "开启自动换行")
+                } else if input.kind != nil {
                     Button {
                         failed = false
                         loading = true
@@ -325,8 +334,8 @@ private struct CodeViewer: View {
             Divider()
             ZStack(alignment: .topLeading) {
                 if openedSource || !preview {
-                    ScrollView([.vertical, .horizontal]) {
-                        ReplySourceText(language: input.language, value: input.source).equatable().padding(16)
+                    ScrollView(wrap ? .vertical : [.vertical, .horizontal]) {
+                        ReplySourceText(language: input.language, value: input.source, wrap: wrap).equatable().padding(16)
                     }.opacity(preview ? 0 : 1).allowsHitTesting(!preview).accessibilityHidden(preview)
                 }
                 if launched || preview, let kind = input.kind {

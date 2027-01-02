@@ -145,11 +145,17 @@ private struct BubbleLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let bubble = subviews.first else { return .zero }
         let width = proposal.width.flatMap { $0.isFinite ? $0 * fraction : nil }
-        return bubble.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        let size = bubble.sizeThatFits(ProposedViewSize(width: width, height: nil))
+        // Intrinsic widths can be a fraction narrower than the width used to
+        // measure wrapped Chinese paragraphs. Keep the same proposal at placement.
+        guard let width, size.width < width else { return size }
+        let actual = min(width, ceil(size.width))
+        let placed = bubble.sizeThatFits(ProposedViewSize(width: actual, height: nil))
+        return CGSize(width: actual, height: max(size.height, placed.height))
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: nil))
     }
 }
 
@@ -215,6 +221,9 @@ struct MessageRow: View {
             }
             if !line.tool.isEmpty {
                 DisclosureGroup(isExpanded: $expanded) {
+                    if line.operation?.icon == .read, let path = line.operation?.paths.first {
+                        ReadActions(path: path, output: line.text + output)
+                    }
                     Text(verbatim: line.text + output).reading(code: true).textSelection(
                         .enabled
                     )
@@ -233,7 +242,7 @@ struct MessageRow: View {
                     }
                 }.disclosureGroupStyle(ToolStepStyle())
                     .task(id: expanded) { if expanded && output.isEmpty { await loadTool() } }
-                FileDiff(changes: line.changes)
+                FileDiff(changes: line.changes, fallback: line.operation?.paths.first ?? "")
             } else {
                 if !line.text.isEmpty {
                     if line.mine {
@@ -515,7 +524,7 @@ struct FileLink: View {
     @State private var url: URL?
     @State private var busy = false
     @State private var error = ""
-    @State private var directory: URL?
+    @State private var download: PreviewDownload?
     var body: some View {
         VStack {
             Button(file.name.string.or("打开成果"), systemImage: "doc") {
@@ -524,40 +533,65 @@ struct FileLink: View {
                     defer { busy = false }
                     do {
                         let api = session.api
-                        let data = try await api.download(
-                            api.request("/assistant/files/" + file.id.escaped + "/content"))
-                        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(identifier())
-                        let name = (file.name.string as NSString).lastPathComponent
-                        guard !name.isEmpty, ![".", "..", "/"].contains(name) else { throw Failure("文件名无效。") }
-                        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                        let path = folder.appendingPathComponent(name)
-                        try data.write(to: path, options: .completeFileProtection)
-                        directory = folder
-                        url = path
+                        error = ""
+                        let request = try api.request("/assistant/files/" + file.id.escaped + "/content")
+                        let item = try await PreviewDownload.fetch(request, filename: (file.name.string as NSString).lastPathComponent)
+                        download = item
+                        url = item.url
                     } catch { self.error = error.localizedDescription }
                 }
             }.glassButton().disabled(busy)
             if busy { ProgressView().frame(maxWidth: .infinity) }
             if !error.isEmpty { Notice(error) }
         }.quickLookPreview($url).onChange(of: url) {
-            if url == nil, let directory { try? FileManager.default.removeItem(at: directory) }
+            if url == nil { download = nil }
         }
+    }
+}
+
+private struct ReadActions: View {
+    let path: String
+    let output: String
+    @Environment(\.projectLinks) private var projectLinks
+    @Environment(\.openURL) private var openURL
+    @State private var showing = false
+    var body: some View {
+        HStack {
+            if projectLinks, let url = URL(string: path.escaped), ProjectReference(url.absoluteString) != nil {
+                Button("查看文件", systemImage: "doc.text") { openURL(url) }
+            }
+            Spacer()
+            CopyControl(value: output, label: "复制读取记录")
+            Button("展开读取记录", systemImage: "arrow.up.left.and.arrow.down.right") { showing = true }
+                .labelStyle(.iconOnly).frame(width: 44, height: 44)
+        }.font(.subheadline)
+            .sheet(isPresented: $showing) {
+                NavigationStack {
+                    ScrollView {
+                        Text(verbatim: output).reading(code: true).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading).padding()
+                    }.navigationTitle((path as NSString).lastPathComponent).navigationBarTitleDisplayMode(.inline)
+                        .toolbar { Button("完成") { showing = false } }
+                }
+            }
     }
 }
 
 struct FileDiff: View {
     let changes: JSON
+    let fallback: String
     var body: some View {
         if !changes.missing {
             let files = changes.files.items.isEmpty ? [changes] : changes.files.items
             ForEach(files.indices, id: \.self) { index in
                 let file = files[index]
                 let diff = file.diff.missing ? file : file.diff
+                let path = file.file_path.string.or(files.count == 1 ? fallback : "")
                 let hunks = diff.hunks.items
                 if diff.truncated.flag || hunks.contains(where: { !($0.lines.raw as? [Any] ?? []).isEmpty }) {
-                    DetailFold(title: file.file_path.string.or("文件改动"),
+                    DetailFold(title: path.or("文件改动"),
                                changes: (diff.additions.number, diff.deletions.number), compact: true) {
-                        DiffLines(hunks: hunks, path: file.file_path.string)
+                        DiffLines(hunks: hunks, path: path)
                         if diff.truncated.flag { Text("内容已截断，请在电脑上查看完整差异。").font(.caption) }
                     }
                 }
@@ -631,7 +665,7 @@ struct ConversationDocument: View {
     @State private var preview: URL?
     @State private var busy = false
     @State private var error = ""
-    @State private var folder: URL?
+    @State private var download: PreviewDownload?
     var body: some View {
         VStack(alignment: .leading) {
             Button { open() } label: {
@@ -653,7 +687,7 @@ struct ConversationDocument: View {
             if busy { ProgressView().frame(maxWidth: .infinity) }
             Notice(error)
         }.quickLookPreview($preview).onChange(of: preview) {
-            if preview == nil, let folder { try? FileManager.default.removeItem(at: folder) }
+            if preview == nil { download = nil }
         }
     }
     func open() {
@@ -665,20 +699,14 @@ struct ConversationDocument: View {
                 let route =
                     (room.channel == .havi ? "/havi/" : "/haivos/") + "attachments/" + file.attachment_id.string.escaped
                     + "/content"
-                let bytes = try await api.download(api.request(route))
-                let location = FileManager.default.temporaryDirectory.appendingPathComponent(identifier())
+                error = ""
                 let raw = (file.label.string as NSString).lastPathComponent
                 let filename =
                     room.channel == .havi || raw.isEmpty || !raw.contains(".") || [".", ".."].contains(raw)
                     ? "附件.txt" : String(raw.suffix(70))
-                let url = location.appendingPathComponent(filename)
-                try await Task.detached {
-                    try FileManager.default.createDirectory(at: location, withIntermediateDirectories: true)
-                    try bytes.write(to: url, options: .completeFileProtection)
-                }.value
-                folder = location
-                preview = url
-                error = ""
+                let item = try await PreviewDownload.fetch(api.request(route), filename: filename)
+                download = item
+                preview = item.url
             } catch { self.error = error.localizedDescription }
         }
     }

@@ -1,4 +1,5 @@
 import QuickLook
+import SafariServices
 import SwiftUI
 
 struct SourceTree: View {
@@ -99,11 +100,12 @@ private struct SourceViewer: View {
     @State private var file: SourceFile?
     @State private var draft = ""
     @State private var editor = false
+    @State private var markdown = false
     @State private var discard = false
     @State private var busy = false
     @State private var error = ""
     @State private var preview: URL?
-    @State private var folder: URL?
+    @State private var download: PreviewDownload?
     var changed: Bool { editor && file?.text != draft }
     var filename: String { (path as NSString).lastPathComponent }
     var body: some View {
@@ -121,7 +123,21 @@ private struct SourceViewer: View {
                 } else if file.text.isEmpty {
                     StatePanel(title: "空文件", detail: "", symbol: "doc")
                 } else {
-                    SourceText(text: file.text, line: line, reference: reference)
+                    if ["md", "markdown", "mdx"].contains((filename as NSString).pathExtension.lowercased()),
+                       file.text.utf8.count <= 100_000 {
+                        Picker("查看方式", selection: $markdown) {
+                            Text("原文").tag(false)
+                            Text("排版").tag(true)
+                        }.pickerStyle(.segmented).padding(.horizontal)
+                    }
+                    if markdown {
+                        ScrollView {
+                            FormattedReply(source: file.text).equatable()
+                                .frame(maxWidth: .infinity, alignment: .leading).padding()
+                        }.modifier(ConversationLinks())
+                    } else {
+                        SourceText(text: file.text, line: line, reference: reference)
+                    }
                 }
             } else if !busy && !error.isEmpty {
                 Button("重新读取") { Task { await load() } }.glassButton().padding(.horizontal)
@@ -159,7 +175,7 @@ private struct SourceViewer: View {
                 }
             }
             .quickLookPreview($preview)
-            .onChange(of: preview) { if preview == nil, let folder { try? FileManager.default.removeItem(at: folder) } }
+            .onChange(of: preview) { if preview == nil { download = nil } }
             .task { if file == nil { await load() } }
     }
     func load() async {
@@ -187,22 +203,36 @@ private struct SourceViewer: View {
         guard !busy, !filename.isEmpty, ![".", ".."].contains(filename) else { return }
         busy = true
         defer { busy = false }
-        let location = FileManager.default.temporaryDirectory.appendingPathComponent(identifier())
         do {
-            let req = try session.api.request(root + "/content?path=" + path.escaped)
-            let (url, response) = try await Service.session.download(for: req)
-            try Service.validate(response)
-            try FileManager.default.createDirectory(at: location, withIntermediateDirectories: true)
-            let destination = location.appendingPathComponent(filename)
-            try FileManager.default.moveItem(at: url, to: destination)
-            try FileManager.default.setAttributes(
-                [.protectionKey: FileProtectionType.complete], ofItemAtPath: destination.path)
-            folder = location
-            preview = destination
-        } catch {
-            try? FileManager.default.removeItem(at: location)
-            self.error = error.localizedDescription
-        }
+            let request = try session.api.request(root + "/content?path=" + path.escaped)
+            let item = try await PreviewDownload.fetch(request, filename: filename)
+            download = item
+            preview = item.url
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+// Stream attachments directly to protected temporary storage. The last
+// reference is released on dismissal, or if the presenting row disappears.
+final class PreviewDownload: Sendable {
+    let url: URL
+    private init(url: URL) { self.url = url }
+    deinit { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+
+    static func fetch(_ request: URLRequest, filename: String) async throws -> PreviewDownload {
+        guard !filename.isEmpty, ![".", "..", "/"].contains(filename),
+              !filename.contains("/"), !filename.contains("\0") else { throw Failure("文件名无效。") }
+        let (temporary, response) = try await Service.session.download(for: request)
+        let manager = FileManager.default
+        defer { try? manager.removeItem(at: temporary) }
+        try Service.validate(response)
+        try Task.checkCancellation()
+        let folder = manager.temporaryDirectory.appendingPathComponent(identifier(), isDirectory: true)
+        let item = PreviewDownload(url: folder.appendingPathComponent(filename))
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        try manager.moveItem(at: temporary, to: item.url)
+        try manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: item.url.path)
+        return item
     }
 }
 
@@ -240,7 +270,6 @@ private struct SourceText: View {
     }
 }
 
-import SafariServices
 
 private struct ProjectLinksKey: EnvironmentKey {
     static let defaultValue = false
@@ -262,10 +291,10 @@ private struct ReadingTarget: Identifiable {
 // Keep presentation on the transcript, so consolidating the streaming row
 // into history cannot dismiss a preview or recreate the conversation.
 struct ConversationLinks: ViewModifier {
-    let room: Room
+    var room: Room? = nil
     @State private var target: ReadingTarget?
     func body(content: Content) -> some View {
-        let available = room.channel == .cloud && !room.id.isEmpty
+        let available = room?.channel == .cloud && room?.id.isEmpty == false
         content.environment(\.projectLinks, available)
             .environment(\.openURL, OpenURLAction { url in
                 if AnswerLink.webURL(url) {
@@ -278,20 +307,29 @@ struct ConversationLinks: ViewModifier {
                 return .handled
             })
             .sheet(item: $target) { item in
-                if let file = item.file {
+                if let file = item.file, let room {
                     ReferencedFile(room: room, reference: file)
-                } else {
+                } else if AnswerLink.webURL(item.url) {
                     WebReader(url: item.url).ignoresSafeArea()
                 }
             }
-            .onChange(of: room.id) { target = nil }
+            .onChange(of: room?.id) { target = nil }
     }
 }
 
 private struct WebReader: UIViewControllerRepresentable {
     let url: URL
+    @Environment(\.dismiss) private var dismiss
+    class Coordinator: NSObject, SFSafariViewControllerDelegate {
+        let close: () -> Void
+        init(close: @escaping () -> Void) { self.close = close }
+        func safariViewControllerDidFinish(_ controller: SFSafariViewController) { close() }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator { dismiss() } }
     func makeUIViewController(context: Context) -> SFSafariViewController {
-        SFSafariViewController(url: url)
+        let reader = SFSafariViewController(url: url)
+        reader.delegate = context.coordinator
+        return reader
     }
     func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
 }
