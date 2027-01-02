@@ -189,23 +189,18 @@ struct AnswerSources: Equatable {
                 continue
             } else if c == "]", let open = labels.popLast(), input.first == "(" {
                 lower = open
-                var rest = input.dropFirst()
-                var depth = 1
+                let rest = input.dropFirst()
+                let bounded = rest.prefix(8193)
+                guard let close = StreamingInline.destinationEnd(bounded),
+                      rest[..<close].utf8.count <= 8192 else { continue }
                 var address = ""
-                while let next = rest.first, address.utf8.count < 8192 {
-                    rest.removeFirst()
-                    if next == "\\", let literal = rest.first {
-                        address.append(literal)
-                        rest.removeFirst()
-                        continue
-                    }
-                    if next == "(" { depth += 1 }
-                    if next == ")" { depth -= 1 }
-                    if depth == 0 { break }
+                var escaped = false
+                for next in rest[..<close] {
+                    if next == "\\" && !escaped { escaped = true; continue }
                     address.append(next)
+                    escaped = false
                 }
-                guard depth == 0 else { continue }
-                input = rest
+                input = rest[close...].dropFirst()
                 if open != text.startIndex && text[text.index(before: open)] == "!" { continue }
                 title = String(text[text.index(after: open)..<start])
                 guard !title.trimmed.isEmpty else { continue }
@@ -214,7 +209,7 @@ struct AnswerSources: Equatable {
                     target = String(target.dropFirst().prefix(upTo: close))
                 } else if let space = target.firstIndex(where: \.isWhitespace) {
                     let suffix = String(target[space...]).trimmed
-                    guard suffix.hasPrefix("\"") && suffix.hasSuffix("\"") else { continue }
+                    guard (suffix.hasPrefix("\"") && suffix.hasSuffix("\"")) || (suffix.hasPrefix("'") && suffix.hasSuffix("'")) || (suffix.hasPrefix("(") && suffix.hasSuffix(")")) else { continue }
                     target = String(target[..<space])
                 }
             } else if c == "<", input.hasPrefix("http"), let close = input.firstIndex(of: ">") {

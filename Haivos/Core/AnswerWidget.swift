@@ -17,6 +17,13 @@ struct AnswerWidget: Equatable {
         let points: [Point]
         let unit, tone: String?
         let layout: Layout?
+        // Layout hints reserve space. They may never clip a returned point.
+        var slots: Int { max(points.count, layout?.count ?? 0) }
+        var limits: ClosedRange<Double> {
+            let lo = min(0, layout?.min ?? 0, points.map(\.value).min() ?? 0)
+            let hi = max(0, layout?.max ?? 0, points.map(\.value).max() ?? 0)
+            return lo...(hi == lo ? 1 : hi)
+        }
         struct Layout: Equatable, Decodable { let count: Int; let min, max: Double }
         struct Point: Equatable, Decodable {
             let label: String
@@ -159,6 +166,23 @@ struct AnswerWidget: Equatable {
                 }
             }
             return true
+        }
+
+        var budgetUnit: String? {
+            guard let budget, let col = budget.column else { return nil }
+            return budget.unit ?? columns[col].unit
+        }
+
+        var budgetScale: Double {
+            guard let budget, let col = budget.column else { return 0 }
+            return max(budget.max ?? 0, rows.compactMap { $0[col].number }.max() ?? 0)
+        }
+
+        func remaining(_ index: Int, limit: Double?) -> Double? {
+            guard rows.indices.contains(index), let budget, let col = budget.column,
+                  let cost = rows[index][col].number else { return nil }
+            let left = (limit ?? budget.value) - cost
+            return left.isFinite && left >= 0 ? left : nil
         }
 
         func indices(query: String, budget limit: Double?, order: Sort?) -> [Int] {

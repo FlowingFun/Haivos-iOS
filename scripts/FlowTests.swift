@@ -991,6 +991,22 @@ import Foundation
         precondition(table.indices(query: "京", budget: nil, order: nil) == [0])
         precondition(parse(compare.replacingOccurrences(of: "36", with: "true")) == .unavailable)
         precondition(parse(compare.replacingOccurrences(of: "column\":1", with: "column\":3")) == .unavailable)
+        let budget = #"{"type":"compare","columns":[{"label":"城市"},{"label":"价格","unit":"元"}],"rows":[["北京",36],["上海",18]],"budget":{"column":1,"label":"预算","min":0,"max":30,"value":20}}"#
+        guard case .compare(let priced) = parse(budget) else { preconditionFailure() }
+        precondition(priced.budgetScale == 36 && priced.budgetUnit == "元")
+        precondition(priced.remaining(0, limit: 20) == nil && priced.remaining(1, limit: nil) == 2)
+        precondition(priced.indices(query: "", budget: 10, order: nil).isEmpty)
+        precondition(priced.indices(query: "", budget: 30, order: nil) == [1])
+        let plotted = #"{"type":"chart","title":"变化","mode":"line","layout":{"count":4,"min":-1,"max":5},"points":[["甲",-3],["乙",6]]}"#
+        guard case .chart(let plot) = parse(plotted) else { preconditionFailure() }
+        precondition(plot.slots == 4 && plot.limits == -3...6)
+        var palette = AnswerContext()
+        let firstChart = palette.styled(widget)
+        let nextChart = palette.styled(AnswerWidget(id: "next", summary: "变化", content: .chart(plot)))
+        guard case .chart(let firstPlot) = firstChart.content, case .chart(let nextPlot) = nextChart.content else {
+            preconditionFailure()
+        }
+        precondition(firstPlot.tone == "blue" && nextPlot.tone == "teal" && palette.styled(widget) == firstChart)
         let calc = #"{"type":"calculator","fields":[{"id":"n","label":"数量","value":5}],"results":[{"label":"费用","formula":"n*20"}]}"#
         guard case .calculator = parse(calc) else { preconditionFailure() }
         precondition(parse(calc.replacingOccurrences(of: "n*20", with: "m/0")) == .unavailable)
@@ -1428,6 +1444,34 @@ import Foundation
         precondition(stream.sections == ["**先检查** 🧭"] && stream.tail == code)
         stream.update(incoming + "\n\n最后一段")
         precondition(stream.sections == ["**先检查** 🧭", code] && stream.tail == "最后一段")
+        func displayed(_ text: String) -> String {
+            var reply = StreamingReply()
+            reply.append(text)
+            precondition(reply.tail == text)
+            return reply.projectedTail
+        }
+        for (text, expected) in [
+            ("**重要*", "**重要**"), ("**加粗 *斜体", "**加粗 *斜体***"), ("~~删除", "~~删除~~"),
+            ("__强调 ", "__强调__ "), ("说明 `", "说明 "), ("**内容 `value", "**内容 `value`**"),
+            ("参考 [**文档**](https://exa", "参考 **文档**"), ("图片 ![说明](https://example.com", "图片 "),
+            ("参考 [文档](<https://a.org/a)b> \"标题 )", "参考 文档"),
+            ("路径 \u{e200}filecite\u{e202}file", "路径 ")
+        ] { precondition(displayed(text) == expected, text) }
+        for literal in ["`[文档](https://a.org`", "\\[示例](https://a.org", "    **literal", "a_b_c", "$$x_*",
+                        "~~~text\n[原文](url", "[文档](https://a.org/a(b))", "2 * 3 = 6", "**完整**",
+                        "[文档](<https://example.com/a)b> \"title )\")", "- [x] 完成\n- [ ] 待办"] {
+            precondition(displayed(literal) == literal, literal)
+        }
+        for destination in ["https://a.org/q(a)?index=1", "/workspace/a.swift:19", "https://a.org/foo\\)bar"] {
+            let link = "见 [文档](" + destination + ")"
+            for end in link.indices {
+                let preview = displayed(String(link[..<end]))
+                precondition(!preview.contains("/") && !preview.contains("[") && !preview.contains("]"), preview)
+            }
+            precondition(displayed(link) == link)
+        }
+        precondition(ReplyBlock.split("~~~swift\r\nx~~~\r\n\r\n## 后文") == [.code("swift","x"),.heading("后文",2)])
+        precondition(ReplyBlock.split("~~~swift\nx~~~\n~~~") == [.code("swift","x~~~")])
         var heading = StreamingReply()
         heading.append("**先检查")
         precondition(heading.paragraph(0) == "**先检查**" && heading.tail == "**先检查")
@@ -1561,7 +1605,10 @@ import Foundation
         precondition(!mathStream.isPlain(0) && mathStream.sections == ["正文 $a^2$", matrix])
         precondition(ReplyBlock.split(math) == [.body("正文 $a^2$"), .body(matrix), .body("末尾")])
         precondition(ReplyFormula.needsTypesetting(matrix) && ReplyFormula.needsTypesetting("行内 $a^2$"))
-        precondition(!ReplyFormula.needsTypesetting("单价 $12"))
+        for literal in ["单价 $12", "价格 $20 和 $30。", "`$abc$`", "[文档](https://a.com/$x$)", "\\$x\\$"] {
+            precondition(!ReplyFormula.needsTypesetting(literal))
+        }
+        precondition(ReplyFormula.needsTypesetting("单价 $20，公式 $a^2$"))
         precondition(PreviewLanguage(tag: "TSX title", code: "export default App") == .tsx)
         precondition(PreviewLanguage(tag: "xml", code: "<svg></svg>") == .svg)
         precondition(PreviewLanguage(tag: "xml", code: "<doc/>") == nil)

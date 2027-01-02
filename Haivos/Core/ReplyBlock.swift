@@ -32,6 +32,14 @@ private struct CodeFence {
         }
     }
 
+    func attachedEnd(_ line: String) -> String? {
+        guard let end = line.lastIndex(where: { !$0.isWhitespace }), line[end] == marker else { return nil }
+        let body = line[...end]
+        let n = body.reversed().prefix { $0 == marker }.count
+        guard n >= length, let last = body.dropLast(n).last, !last.isWhitespace, last != "\\" else { return nil }
+        return String(body.dropLast(n))
+    }
+
     func closes(_ line: String) -> Bool {
         line.first == marker && line.count >= length && line.allSatisfy { $0 == marker }
     }
@@ -39,6 +47,7 @@ private struct CodeFence {
 
 // Keep Markdown markers and blank lines inside display math out of the block parser.
 private struct DisplayMath {
+    var open: Bool { end != nil }
     private var end: String?
 
     mutating func consumes(_ line: String) -> Bool {
@@ -83,6 +92,23 @@ struct ReplyListItem: Equatable {
 struct AnswerContext {
     var sources = AnswerSources()
     var ids = Set<String>()
+    private var tones: [[String]: String] = [:]
+    private var used = Set<String>()
+
+    // Only earlier charts influence the automatic tone. Reserve red for
+    // explicit warnings, and keep the same metric consistent across cards.
+    mutating func styled(_ widget: AnswerWidget) -> AnswerWidget {
+        guard case .chart(let chart) = widget.content, chart.tone != "categorical" else { return widget }
+        let metric = [chart.title, chart.unit ?? ""]
+        let palette = ["blue", "teal", "purple", "amber", "indigo", "gray"]
+        let tone = chart.tone ?? tones[metric] ?? palette.first { !used.contains($0) } ?? "blue"
+        tones[metric] = tone
+        used.insert(tone)
+        if used.isSuperset(of: palette) { used.removeAll() }
+        let colored = AnswerWidget.ChartData(title: chart.title, mode: chart.mode, points: chart.points,
+                                            unit: chart.unit, tone: tone, layout: chart.layout)
+        return AnswerWidget(id: widget.id, summary: widget.summary, content: .chart(colored))
+    }
 
     static func readable(_ text: String) -> String {
         guard text.contains("answer-ui") else { return text }
@@ -223,10 +249,20 @@ enum ReplyBlock: Equatable {
                 let start = i
                 let widget = assistant && fence.isAnswer(raw)
                 fence.advance(lines, index: &i, widget: widget)
+                // Only repair unclosed historical code. A valid closing line
+                // makes earlier marker suffixes literal, even in examples.
+                if !writing && !widget && i == lines.count,
+                   let attached = (start..<i).first(where: { fence.attachedEnd(lines[$0]) != nil }),
+                   let last = fence.attachedEnd(lines[attached]) {
+                    let code = (lines[start..<attached] + [last]).joined(separator: "\n")
+                    output.append(.code(fence.language, code))
+                    i = attached + 1
+                    continue
+                }
                 let value = lines[start..<i].joined(separator: "\n")
                 if widget {
                     let card = AnswerWidget.parse(value, closed: i < lines.count, writing: writing, ids: &context.ids)
-                    output.append(.answer(card))
+                    output.append(.answer(context.styled(card)))
                 } else {
                     output.append(.code(fence.language, value))
                 }
@@ -274,6 +310,123 @@ enum ReplyBlock: Equatable {
         }
         flush()
         return output
+    }
+}
+
+// Repair only the last displayed line. The original Markdown stays available
+// for history, copying and subsequent deltas.
+enum StreamingInline {
+    // The same boundary is used for complete citations and partial destinations.
+    static func destinationEnd(_ source: Substring) -> String.Index? {
+        var depth = 1
+        var quoted: Character?
+        var escaped = false, space = false
+        for index in source.indices {
+            let c = source[index]
+            if escaped { escaped = false; continue }
+            if c == "\\" { escaped = true; continue }
+            if let closing = quoted {
+                if c == closing { quoted = nil }
+            } else if c == "<" { quoted = ">" }
+            else if space && (c == "\"" || c == "'") { quoted = c }
+            else if c == "(" { depth += 1 }
+            else if c == ")" {
+                depth -= 1
+                if depth == 0 { return index }
+            }
+            space = c.isWhitespace
+        }
+        return nil
+    }
+
+    static func display(_ line: Substring) -> String {
+        guard !line.hasPrefix("    "), line.first != "\t", !line.hasPrefix("$$"),
+              !line.hasPrefix("\\["), !line.hasPrefix("> ```"), !line.hasPrefix("> ~~~"),
+              !line.hasPrefix("[") || !line.contains("]: ") else { return String(line) }
+        var input = line
+        var brackets: [String.Index] = []
+        var markers: [String] = []
+        var ticks = 0
+        var end = line.endIndex
+        var label: Range<String.Index>?
+        var math = false
+        func pending(_ open: String.Index, _ close: String.Index) {
+            let image = open > line.startIndex && line[line.index(before: open)] == "!"
+            end = image ? line.index(before: open) : open
+            if !image { label = line.index(after: open)..<close }
+        }
+        while let c = input.first {
+            let start = input.startIndex
+            input.removeFirst()
+            if c == "\\" && ticks == 0 { input = input.dropFirst(); continue }
+            if c == "$" && input.first == "$" && ticks == 0 { input.removeFirst(); math.toggle(); continue }
+            if math { continue }
+            if c == "`" {
+                let n = input.prefix { $0 == c }.count + 1
+                input = input.dropFirst(n - 1)
+                if ticks == n { ticks = 0 }
+                else if ticks == 0 {
+                    if input.isEmpty { end = start; break }
+                    ticks = n
+                }
+                continue
+            }
+            if ticks != 0 { continue }
+            if c == "<", let close = input.firstIndex(of: ">") {
+                input = input[close...].dropFirst()
+                continue
+            }
+            if c == "\u{e200}" {
+                let prefix = "filecite\u{e202}"
+                if prefix.hasPrefix(input) || (input.hasPrefix(prefix) && !input.contains("\u{e201}")) {
+                    end = start
+                    break
+                }
+            }
+            if c == "[" { brackets.append(start); continue }
+            if c == "]", let open = brackets.popLast() {
+                if input.isEmpty { pending(open, start); break }
+                if input.first == "(" {
+                    guard let close = destinationEnd(input.dropFirst()) else { pending(open, start); break }
+                    input = input[close...].dropFirst()
+                }
+                continue
+            }
+            guard c == "*" || c == "_" || c == "~" else { continue }
+            let n = input.prefix { $0 == c }.count + 1
+            input = input.dropFirst(n - 1)
+            guard c == "~" ? n == 2 : n <= 3 else { continue }
+            let before = start == line.startIndex ? nil : line[line.index(before: start)]
+            if c == "_", let before, let after = input.first,
+               before.isLetter || before.isNumber, after.isLetter || after.isNumber { continue }
+            var count = n
+            if before?.isWhitespace == false {
+                while let last = markers.last, last.first == c, count > 0 {
+                    if count < last.count {
+                        if input.isEmpty { end = start }
+                        count = 0
+                    } else {
+                        count -= last.count
+                        markers.removeLast()
+                    }
+                }
+            }
+            if count > 0, input.first?.isWhitespace == false {
+                markers.append(String(repeating: c, count: count))
+            } else if count > 0, input.isEmpty, before?.isWhitespace != false {
+                end = start
+            }
+        }
+        if end == line.endIndex, let open = brackets.first { pending(open, end) }
+        var result = String(line[..<end])
+        if let label { result += line[label] }
+        guard !math else { return result }
+        if ticks > 0 { result += String(repeating: "`", count: ticks) }
+        if !markers.isEmpty {
+            let cut = result.lastIndex(where: { !$0.isWhitespace }).map { result.index(after: $0) } ?? result.startIndex
+            result.insert(contentsOf: markers.reversed().joined(), at: cut)
+        }
+        return result
     }
 }
 
@@ -335,24 +488,9 @@ struct StreamingReply {
         let start = text.lastIndex(where: { $0.isNewline }).map { text.index(after: $0) } ?? text.startIndex
         let line = text[start...]
         if CodeFence(String(line).trimmed) != nil { return text }
-        if !line.contains("\\") {
-            if line.filter({ $0 == "`" }).count == 1, !line.hasSuffix("`") {
-                return text + "`"
-            }
-            if !line.contains("`"), !line.contains("***"), let open = line.range(of: "**", options: .backwards) {
-                let rest = line[open.upperBound...]
-                if line.components(separatedBy: "**").count.isMultiple(of: 2) {
-                    let prefix = String(text[..<open.lowerBound])
-                    if rest.isEmpty { return prefix }
-                    if rest.first?.isWhitespace == false {
-                        let core = rest.last == "*" ? rest.dropLast() : rest
-                        let value = String(core).trimmingCharacters(in: .whitespaces)
-                        if !value.isEmpty { return prefix + "**" + value + "**" + String(core.dropFirst(value.count)) }
-                    }
-                }
-            }
-        }
-        return text
+        guard !display.open else { return text }
+        let repaired = StreamingInline.display(line)
+        return repaired == line ? text : String(text[..<start]) + repaired
     }
 
     // While a widget is still being delivered, its growing JSON payload
@@ -377,7 +515,7 @@ struct StreamingReply {
         if !tailHasMarkup {
             tailHasMarkup = bytes.contains { byte in
                 switch byte {
-                case 9, 35, 36, 41, 42, 43, 45, 46, 60, 62, 91, 92, 95, 96, 124, 126: return true
+                case 9, 35, 36, 58, 238, 41, 42, 43, 45, 46, 60, 62, 91, 92, 95, 96, 124, 126: return true
                 default: return false
                 }
             }
@@ -488,6 +626,13 @@ struct ReplyFrame {
         self.reply = reply
         var context = reply.context
         text = reply.projectedTail
+        if let previous, previous.text == text, previous.reply.sections == reply.sections,
+           previous.reply.plainTail == reply.plainTail {
+            // Hidden widget payloads and partial link destinations need no reparse.
+            blocks = previous.blocks
+            sources = previous.sources
+            return
+        }
         if reply.plainTail {
             blocks = nil
         } else if let code = reply.openCode(text) {

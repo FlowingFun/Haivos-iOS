@@ -159,9 +159,35 @@ enum PreviewLanguage: String {
 enum ReplyFormula {
     static func needsTypesetting(_ text: String) -> Bool {
         guard text.utf8.count <= 100_000 else { return false }
-        if text.contains("\\(") || text.contains("\\[") || text.contains("$$") { return true }
-        guard let first = text.firstIndex(of: "$") else { return false }
-        return text[text.index(after: first)...].contains("$")
+        guard text.contains("$") || text.contains("\\(") || text.contains("\\[") else { return false }
+        // Match the renderer's single-dollar rules without mounting WebKit
+        // for prices, literal code samples or Markdown link destinations.
+        var input = text[...]
+        var ticks = 0
+        var dollar: String.Index?
+        while let c = input.first {
+            let at = input.startIndex
+            input.removeFirst()
+            if c == "`" {
+                let run = input.prefix { $0 == c }.count + 1
+                input = input.dropFirst(run - 1)
+                if ticks == run { ticks = 0 } else if ticks == 0 { ticks = run }
+                continue
+            }
+            if ticks != 0 { continue }
+            if c == "\\" {
+                if input.first == "(" || input.first == "[" { return true }
+                input = input.dropFirst()
+            } else if c == "]", input.first == "(", let close = StreamingInline.destinationEnd(input.dropFirst()) {
+                input = input[close...].dropFirst()
+            } else if c == "$" {
+                if input.first == "$" { return true }
+                if let start = dollar, start < at, !text[text.index(before: at)].isWhitespace,
+                   input.first?.isNumber != true { return true }
+                dollar = input.first?.isWhitespace == false ? input.startIndex : nil
+            }
+        }
+        return false
     }
 
     static func document(runtime: String) -> String {

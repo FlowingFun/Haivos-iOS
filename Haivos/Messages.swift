@@ -70,6 +70,8 @@ struct StreamParagraphs: View {
                     next = await ReplyFrame.prepare(snapshot: input.source, previous: frame)
                 }
                 guard !Task.isCancelled else { return }
+                if let frame, frame.text == next.text, frame.reply.sections == next.reply.sections,
+                   frame.reply.plainTail == next.reply.plainTail { continue }
                 frame = next
             }
         }
