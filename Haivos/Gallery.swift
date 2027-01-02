@@ -187,6 +187,11 @@
                         case "project-branches":
                             let feature = page == "computerLongDraft" ? "feature/sync-offline-drafts-on-ios" : "feature/drafts"
                             return JSON(["is_git": true, "current_branch": "main", "branches": ["main", feature]] as Fields)
+                        case "project-document":
+                            let bytes = Data("import SwiftUI\n// 电脑会话\nstruct Toolbar {\n    let spacing = 8\n}".utf8)
+                            return JSON(["conversation_id": "1", "path": "Views/Toolbar.swift", "offset": 0,
+                                         "total": bytes.count, "version": String(repeating: "a", count: 64),
+                                         "data_base64": bytes.base64EncodedString()] as Fields)
                         case "snapshot":
                             if page == "activityEmpty" { return JSON(["messages": [Fields](), "run": ["active": false]] as Fields) }
                             return try Self.sample("/bootstrap?preview")

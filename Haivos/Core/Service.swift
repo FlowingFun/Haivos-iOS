@@ -219,7 +219,7 @@ struct Service {
             try Task.checkCancellation()
             guard state.request_id.string == requestID else { throw Failure("电脑回执与当前操作不符。") }
             if state.state.string == "completed" {
-                if ["projects", "conversations", "snapshot", "events", "image", "models", "queue"].contains(operation) {
+                if ["projects", "conversations", "snapshot", "events", "image", "models", "queue", "project-document"].contains(operation) {
                     _ = try? await call(receipt, method: "DELETE")
                 }
                 guard state.result.ok.flag else { throw Failure(state.result.error.string.or("电脑未能完成此操作。"), 422) }

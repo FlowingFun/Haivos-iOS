@@ -14,6 +14,58 @@ import Foundation
 #endif
 
 @main struct FlowTests {
+    private static func testComputerDocument(_ origin: URL) async throws {
+        let room = Room(channel: .computer("mac"), id: "thread")
+        let path = "Sources/中文.swift"
+        let text = String(repeating: "x", count: ComputerDocument.chunk - 1) + "中文\r\n"
+        let data = Data(text.utf8)
+        let revision = String(repeating: "a", count: 64)
+        var api = Service(origin)
+        var requests = [String]()
+        var consumed = [String]()
+        api.sampleWrite = { route, fields in
+            let command = JSON(fields)
+            precondition(route == "/remote/devices/mac/commands" && command.operation.string == "project-document")
+            let input = command.payload
+            let offset = input.offset.number
+            precondition(input.path.string == path && input.conversation_id.string == room.id)
+            precondition(offset == requests.count * ComputerDocument.chunk)
+            precondition(offset == 0 ? input.version.missing : input.version.string == revision)
+            requests.append(route + "/" + command.request_id.string)
+            let value: Fields = ["conversation_id": room.id, "path": path, "offset": offset, "total": data.count,
+                "version": revision, "data_base64": data.dropFirst(offset).prefix(ComputerDocument.chunk).base64EncodedString()]
+            return JSON(["request_id": command.request_id.string, "state": "completed",
+                         "result": ["ok": true, "value": value] as Fields] as Fields)
+        }
+        api.sample = { route in consumed.append(route); return JSON() }
+        let loaded = try await ComputerDocument.read(room: room, path: path, api: api)
+        precondition(loaded == text.replacingOccurrences(of: "\r\n", with: "\n") && requests.count == 2 && requests == consumed)
+        for key in ["conversation_id", "path", "total", "offset", "version", "data_base64"] {
+            var index = 0
+            api.sampleRelay = { operation in
+                precondition(index <= 1 && operation == "project-document")
+                let offset = index * ComputerDocument.chunk
+                var part: Fields = ["conversation_id": room.id, "path": path, "offset": offset, "total": data.count,
+                    "version": revision, "data_base64": data.dropFirst(offset).prefix(ComputerDocument.chunk).base64EncodedString()]
+                if index == 1 { part[key] = key == "version" ? String(repeating: "b", count: 64) : "" }
+                index += 1
+                return JSON(part)
+            }
+            do {
+                _ = try await ComputerDocument.read(room: room, path: path, api: api)
+                preconditionFailure("Accepted a mismatched document part")
+            } catch is Failure { precondition(index == 2) }
+        }
+        let payload = Data([0, 255, 3, 255])
+        api.sampleRelay = { _ in
+            JSON(["conversation_id": room.id, "path": "project.PDF", "offset": 0, "total": payload.count,
+                  "version": revision, "data_base64": payload.base64EncodedString()] as Fields)
+        }
+        let binary = try await ComputerDocument.bytes(room: room, path: "project.PDF", api: api)
+        precondition(binary == payload && ComputerDocument.isMedia("project.PDF") && !ComputerDocument.isMedia("file.swift"))
+        print("Computer document binding, UTF-8 chunks, receipt cleanup and revision checks passed")
+    }
+
     @MainActor private static func testComputerDraft(_ origin: URL) async throws {
         let operation = RemoteCreation(host: "mac", kind: .conversation(project: "mobile"))
         var commands = [String]()
@@ -1162,6 +1214,7 @@ import Foundation
         try await testHaviProgress(origin)
         print("Computer selection, Havi bootstrap, stream continuity, badges and activity groups passed")
         try await testRemoteCreation(origin)
+        try await testComputerDocument(origin)
         try await testComputerDraft(origin)
         try await testCloudTurn(origin)
         let profile = AccountProfile<String>()

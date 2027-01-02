@@ -96,6 +96,8 @@ private struct SourceViewer: View {
     let path: String
     var line = 0
     var reference: ProjectReference?
+    var computer: Room?
+    @State private var remoteText: String?
     @Environment(Session.self) private var session
     @State private var file: SourceFile?
     @State private var draft = ""
@@ -111,8 +113,10 @@ private struct SourceViewer: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !error.isEmpty { Notice(error).padding(.horizontal) }
-            if let file {
-                if !file.reason.isEmpty {
+            if computer != nil, let download {
+                RemotePreview(item: download)
+            } else if let text = remoteText ?? file?.text {
+                if let file, !file.reason.isEmpty {
                     Text(file.reason).font(.footnote).foregroundStyle(Color.subtext).padding(.horizontal)
                 }
                 if editor {
@@ -120,11 +124,11 @@ private struct SourceViewer: View {
                         .never
                     ).disabled(busy).scrollContentBackground(.hidden).padding(10)
                         .glassPanel(20).padding(.horizontal, 12)
-                } else if file.text.isEmpty {
+                } else if text.isEmpty {
                     StatePanel(title: "空文件", detail: "", symbol: "doc")
                 } else {
                     if ["md", "markdown", "mdx"].contains((filename as NSString).pathExtension.lowercased()),
-                       file.text.utf8.count <= 100_000 {
+                       text.utf8.count <= 100_000 {
                         Picker("查看方式", selection: $markdown) {
                             Text("原文").tag(false)
                             Text("排版").tag(true)
@@ -132,17 +136,19 @@ private struct SourceViewer: View {
                     }
                     if markdown {
                         ScrollView {
-                            FormattedReply(source: file.text).equatable()
+                            FormattedReply(source: text).equatable()
                                 .frame(maxWidth: .infinity, alignment: .leading).padding()
                         }.modifier(ConversationLinks())
                     } else {
-                        SourceText(text: file.text, line: line, reference: reference)
+                        SourceText(text: text, line: line, reference: reference)
                     }
                 }
             } else if !busy && !error.isEmpty {
                 Button("重新读取") { Task { await load() } }.glassButton().padding(.horizontal)
-                Button("系统预览", systemImage: "eye") { Task { await openMedia() } }
-                    .glassButton().padding(.horizontal)
+                if computer == nil {
+                    Button("系统预览", systemImage: "eye") { Task { await openMedia() } }
+                        .glassButton().padding(.horizontal)
+                }
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .overlay { if busy { PageLoading() } }
@@ -156,8 +162,8 @@ private struct SourceViewer: View {
                     HeaderControl(placement: .confirmationAction, text: true) {
                         Button("保存") { Task { await save() } }.disabled(!changed || busy)
                     }
-                } else if let file, reference != nil {
-                    HeaderControl(placement: .topBarTrailing) { CopyControl(value: file.text, label: "复制文件内容") }
+                } else if let text = remoteText ?? file?.text, reference != nil {
+                    HeaderControl(placement: .topBarTrailing) { CopyControl(value: text, label: "复制文件内容") }
                 } else if let file, file.reason.isEmpty {
                     HeaderControl(placement: .topBarTrailing, text: true) {
                         Button("编辑") {
@@ -176,15 +182,28 @@ private struct SourceViewer: View {
             }
             .quickLookPreview($preview)
             .onChange(of: preview) { if preview == nil { download = nil } }
-            .task { if file == nil { await load() } }
+            .task { if file == nil && remoteText == nil && download == nil { await load() } }
     }
     func load() async {
         guard !busy else { return }
         busy = true
         defer { busy = false }
         do {
-            let value = try await session.api.call(root + "/document?path=" + path.escaped)
-            file = try SourceFile(value, path: path)
+            if let computer {
+                if ComputerDocument.isMedia(path) {
+                    let bytes = try await ComputerDocument.bytes(room: computer, path: path, api: session.api)
+                    let item = try await PreviewDownload.store(bytes, filename: filename)
+                    guard QLPreviewController.canPreview(item.url as NSURL) else {
+                        throw Failure("系统不支持此文件格式，请在电脑上查看。")
+                    }
+                    download = item
+                } else {
+                    remoteText = try await ComputerDocument.read(room: computer, path: path, api: session.api)
+                }
+            } else {
+                let value = try await session.api.call(root + "/document?path=" + path.escaped)
+                file = try SourceFile(value, path: path)
+            }
             error = ""
         } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
     }
@@ -219,6 +238,17 @@ final class PreviewDownload: Sendable {
     private init(url: URL) { self.url = url }
     deinit { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
 
+    static func store(_ bytes: Data, filename: String) async throws -> PreviewDownload {
+        try Task.checkCancellation()
+        guard !bytes.isEmpty, ComputerDocument.isMedia(filename), filename == (filename as NSString).lastPathComponent,
+              !filename.contains("\0") else { throw Failure("预览文件无效。") }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(identifier(), isDirectory: true)
+        let item = PreviewDownload(url: folder.appendingPathComponent(filename))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try bytes.write(to: item.url, options: .completeFileProtection)
+        return item
+    }
+
     static func fetch(_ request: URLRequest, filename: String) async throws -> PreviewDownload {
         guard !filename.isEmpty, ![".", "..", "/"].contains(filename),
               !filename.contains("/"), !filename.contains("\0") else { throw Failure("文件名无效。") }
@@ -234,6 +264,25 @@ final class PreviewDownload: Sendable {
         try manager.setAttributes([.protectionKey: FileProtectionType.complete], ofItemAtPath: item.url.path)
         return item
     }
+}
+
+private struct RemotePreview: UIViewControllerRepresentable {
+    let item: PreviewDownload
+    final class Coordinator: NSObject, QLPreviewControllerDataSource {
+        let item: PreviewDownload
+        init(_ item: PreviewDownload) { self.item = item }
+        func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+        func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+            item.url as NSURL
+        }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(item) }
+    func makeUIViewController(context: Context) -> QLPreviewController {
+        let controller = QLPreviewController()
+        controller.dataSource = context.coordinator
+        return controller
+    }
+    func updateUIViewController(_ controller: QLPreviewController, context: Context) {}
 }
 
 private struct SourceText: View {
@@ -294,7 +343,7 @@ struct ConversationLinks: ViewModifier {
     var room: Room? = nil
     @State private var target: ReadingTarget?
     func body(content: Content) -> some View {
-        let available = room?.channel == .cloud && room?.id.isEmpty == false
+        let available = room?.channel.agent == true && room?.id.isEmpty == false
         content.environment(\.projectLinks, available)
             .environment(\.openURL, OpenURLAction { url in
                 if AnswerLink.webURL(url) {
@@ -345,7 +394,9 @@ private struct ReferencedFile: View {
     var body: some View {
         NavigationStack {
             Group {
-                if let resolved {
+                if room.channel.device != nil {
+                    SourceViewer(root: "", path: reference.path, line: reference.line, reference: reference, computer: room)
+                } else if let resolved {
                     SourceViewer(root: room.desk + "/files", path: resolved, line: reference.line, reference: reference)
                 } else if error.isEmpty {
                     ProgressView()
@@ -360,6 +411,7 @@ private struct ReferencedFile: View {
                 ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
             }
         }.task(id: attempt) {
+            guard room.channel.device == nil else { return }
             error = ""
             do {
                 var cwd = ""

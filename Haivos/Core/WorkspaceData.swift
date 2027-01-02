@@ -433,3 +433,58 @@ struct ProjectReference: Equatable {
         return 0
     }
 }
+
+// A chunk can end inside a UTF-8 scalar. Decode only after all offsets,
+// identities and the desktop's file revision agree.
+enum ComputerDocument {
+    static let chunk = 512 * 1024
+    static func isMedia(_ path: String) -> Bool {
+        ["pdf", "png", "jpg", "jpeg", "webp", "gif", "docx", "pptx", "xlsx"]
+            .contains((path as NSString).pathExtension.lowercased())
+    }
+
+    static func bytes(room: Room, path: String, api: Service) async throws -> Data {
+        let limit = (isMedia(path) ? 8 : 2) * 1024 * 1024
+        guard let device = room.channel.device, !device.isEmpty, !room.id.isEmpty else {
+            throw Failure("请先连接会话所在的电脑。")
+        }
+        var buffer = Data()
+        var version: String?
+        var size: Int?
+        repeat {
+            try Task.checkCancellation()
+            var request: Fields = ["conversation_id": room.id, "path": path, "offset": buffer.count]
+            if let version { request["version"] = version }
+            let part: JSON
+            do {
+                part = try await api.relay(device, "project-document", request)
+            } catch let failure as Failure where [400, 403, 404].contains(failure.status) {
+                throw Failure("无法查看文件，请检查电脑连接、访问权限及桌面端和中继版本。")
+            }
+            try Task.checkCancellation()
+            let revision = part.version.string
+            guard part.conversation_id.string == room.id, part.path.string == path,
+                  part.offset.raw as? Int == buffer.count, let total = part.total.raw as? Int,
+                  (0...limit).contains(total), size == nil || total == size,
+                  revision.utf8.count == 64, revision.allSatisfy({ $0.isASCII && $0.isHexDigit }),
+                  version == nil || revision == version,
+                  let encoded = part.data_base64.raw as? String, encoded.utf8.count <= (chunk + 2) / 3 * 4,
+                  let bytes = Data(base64Encoded: encoded), bytes.count == min(chunk, total - buffer.count)
+            else { throw Failure("文件已变化或分段不完整，请重新读取。") }
+            version = revision
+            size = total
+            buffer.append(bytes)
+            if buffer.count == total { break }
+        } while buffer.count < limit
+        guard buffer.count == size else { throw Failure("文件不完整，请重新读取。") }
+        return buffer
+    }
+
+    static func read(room: Room, path: String, api: Service) async throws -> String {
+        let buffer = try await bytes(room: room, path: path, api: api)
+        guard !buffer.contains(0), let text = String(data: buffer, encoding: .utf8) else {
+            throw Failure("仅支持 2 MB 以内的 UTF-8 文本文件。")
+        }
+        return String(text.dropFirst(text.hasPrefix("\u{feff}") ? 1 : 0)).replacingOccurrences(of: "\r\n", with: "\n")
+    }
+}

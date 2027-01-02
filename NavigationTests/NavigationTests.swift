@@ -70,6 +70,19 @@ final class NavigationTests: XCTestCase {
         capture("navSignInValidation")
     }
 
+    func testComputerFileReview() {
+        let app = launch("activityOpenDiff")
+        let open = app.buttons["查看文件"]
+        XCTAssertTrue(open.waitForExistence(timeout: 30))
+        open.tap()
+        let loaded = app.staticTexts["// 电脑会话"].waitForExistence(timeout: 15)
+        capture("navComputerDocument")
+        XCTAssertTrue(loaded, app.debugDescription)
+        XCTAssertFalse(app.buttons["编辑"].exists)
+        app.buttons["关闭"].firstMatch.tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+    }
+
     func testFileReview() {
         let app = launch("fileReview")
         let open = app.buttons["查看文件"]
