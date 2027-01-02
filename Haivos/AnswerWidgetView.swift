@@ -292,16 +292,18 @@ private struct AnswerComparison: View {
             }
         }
         if rows.isEmpty { Text("没有符合条件的选项").foregroundStyle(Color.quiet) }
-        VStack(spacing: 0) {
-            ForEach(Array(rows.prefix(expanded ? rows.count : 6)), id: \.self) { i in
-                if i != rows.first { Divider() }
-                if model.select == true {
-                    Button { selection = i } label: {
-                        row(i, selected: (selection ?? model.selected) == i)
-                    }.buttonStyle(RowPress()).accessibilityIdentifier("answer-option-\(i)")
-                        .accessibilityAddTraits((selection ?? model.selected) == i ? .isSelected : [])
-                } else { row(i, selected: false) }
+        // Measure the complete headings and values before using a table.
+        // Narrow bubbles and accessibility sizes keep the labeled rows.
+        let visible = Array(rows.prefix(expanded ? rows.count : 6))
+        if model.select != true && !typeSize.isAccessibilitySize && model.columns.count <= 5 &&
+            model.columns.allSatisfy({ $0.label.utf8.count < 80 && ($0.unit?.utf8.count ?? 0) < 32 }) &&
+            visible.allSatisfy({ model.rows[$0][0].text.utf8.count < 80 && model.rows[$0].dropFirst().allSatisfy { $0.number != nil && $0.text.utf8.count < 64 } }) && !visible.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                table(visible).fixedSize()
+                cards(visible)
             }
+        } else {
+            cards(visible)
         }
         if rows.count > 6 {
             Button { expanded.toggle() } label: {
@@ -309,6 +311,47 @@ private struct AnswerComparison: View {
                     .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
         }
+    }
+
+    private func value(_ row: Int, _ column: Int) -> String {
+        let unit = model.columns[column].unit ?? ""
+        let separator = ["%", "％", "‰"].contains(unit) || unit.isEmpty ? "" : " "
+        return model.rows[row][column].text + separator + unit
+    }
+
+    private func table(_ visible: [Int]) -> some View {
+        Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 9) {
+            GridRow {
+                Text(verbatim: model.columns[0].label).foregroundStyle(Color.quiet).gridColumnAlignment(.leading)
+                ForEach(1..<model.columns.count, id: \.self) { column in
+                    Text(verbatim: model.columns[column].label).foregroundStyle(Color.quiet)
+                }
+            }.accessibilityAddTraits(.isHeader)
+            ForEach(visible, id: \.self) { i in
+                Divider().gridCellUnsizedAxes(.horizontal)
+                GridRow {
+                    Text(verbatim: model.rows[i][0].text).fontWeight(.medium)
+                    ForEach(1..<model.columns.count, id: \.self) { j in
+                        Text(verbatim: value(i, j)).monospacedDigit()
+                            .accessibilityLabel(model.columns[j].label + " " + value(i, j))
+                    }
+                }.accessibilityElement(children: .combine)
+            }
+        }.font(.footnote)
+    }
+
+    private func cards(_ visible: [Int]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(visible, id: \.self) { i in
+                if i != visible.first { Divider() }
+                if model.select == true {
+                    Button { selection = i } label: {
+                        row(i, selected: (selection ?? model.selected) == i)
+                    }.buttonStyle(RowPress()).accessibilityIdentifier("answer-option-\(i)")
+                        .accessibilityAddTraits((selection ?? model.selected) == i ? .isSelected : [])
+                } else { row(i, selected: false) }
+            }
+        }.fixedSize(horizontal: false, vertical: true)
     }
 
     private func row(_ index: Int, selected: Bool) -> some View {
@@ -322,14 +365,22 @@ private struct AnswerComparison: View {
                 Text(verbatim: cells[0].text).fontWeight(.medium)
                 ForEach(1..<cells.count, id: \.self) { i in
                     let column = model.columns[i]
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text(verbatim: column.label).foregroundStyle(Color.quiet)
-                        Spacer(minLength: 4)
-                        Text(verbatim: cells[i].text + (column.unit.map { " " + $0 } ?? "")).monospacedDigit()
-                    }.font(.footnote)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(verbatim: column.label).foregroundStyle(Color.quiet)
+                            Spacer(minLength: 4)
+                            Text(verbatim: value(index, i)).monospacedDigit()
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: column.label).foregroundStyle(Color.quiet)
+                            Text(verbatim: value(index, i)).monospacedDigit()
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }.font(.footnote).fixedSize(horizontal: false, vertical: true)
                 }
             }
-        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).padding(.vertical, 7).contentShape(Rectangle())
+        }.fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.vertical, 10).contentShape(Rectangle())
     }
 }
 

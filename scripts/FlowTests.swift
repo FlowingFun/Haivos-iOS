@@ -949,6 +949,24 @@ import Foundation
                      "看 [GitHub / org / repo](https://github.com/org/repo?version=1) 后继续。")
         precondition(links.extract("结论。 [文档](https://support.apple.com/zh-cn/123)") ==
                      "结论。 [Apple 支持](https://support.apple.com/zh-cn/123)")
+        let title = String(repeating: "国民经济和社会发展统计公报", count: 8)
+        let address = "https://www.stats.gov.cn/sj/" + String(repeating: "x", count: 128) + "?year=2025#results"
+        let report = "[\(title)](\(address))"
+        let citations = "正常修订。\n**来源：**\(report)、\(a)。 \(b) \(report)"
+        var grouped = AnswerSources()
+        precondition(grouped.extract(citations) == "正常修订。")
+        precondition(grouped.links.map(\.id) == [address, "https://www.example.org/a_(b)", "https://b.org"])
+        precondition(grouped.extract("数据来源：\(report)").isEmpty && grouped.count == 3)
+        precondition(grouped.extract("正文。来源：\(a)") == "正文。")
+        precondition(grouped.extract("见\(report)了解详情") == "见[stats.gov.cn](\(address))了解详情")
+        precondition(AnswerSources.compactInline("读 \(address) 了解") == "读 [stats.gov.cn](\(address)) 了解")
+        precondition(AnswerSources.compactInline("假设 \(a) \(b)") == "假设 \(a) \(b)")
+        var growing = StreamingReply()
+        growing.append(citations)
+        let visible = ReplyFrame(growing)
+        precondition(visible.blocks == [.body("正常修订。")] && visible.sources.links == grouped.links)
+        growing.append("\n\n")
+        precondition(growing.context.sources.links == grouped.links && growing.prepared[0] == visible.blocks)
         let longText = String(repeating: "文", count: 50_001)
         precondition(ReplyBlock.project(longText + "\n" + card, context: &context) == [.body(longText + "\n三天气温")])
         precondition(links.extract("详情见\(a)。 \(b) \(b)") == "详情见\(a)。")

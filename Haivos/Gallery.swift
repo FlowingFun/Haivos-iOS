@@ -111,7 +111,7 @@
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
                     case "haviArrival", "haviWorking", "haviReplyDark", "haviWaiting", "haviWorkingLarge", "haviStatusMotion",
-                         "answerHavi", "answerHaviDark", "answerHaviLarge", "haviHelloDark", "haviThreadLarge", "haviThread", "haviThreadDark", "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
+                         "answerHaviGDP", "answerHaviGDPDark", "answerHaviGDPLarge", "answerHavi", "answerHaviDark", "answerHaviLarge", "haviHelloDark", "haviThreadLarge", "haviThread", "haviThreadDark", "havi", "haviReduced", "haviLarge", "haviDark": MainTabs(selected: 1)
                     case "haviActivity", "haviActivityLarge", "haviActivityDark": PushedPreview(page: page) { Inventory(mode: .activity) }
                     case "haviTopics": MainTabs(selected: 1)
                     case "haviChat": PushedPreview(page: page) { Chat(room: Room(channel: .havi, id: "day", title: "周末徒步计划")) }
@@ -311,6 +311,17 @@
             详细风力可查看[逐小时预报](https://www.weather.com.cn/)，以最新预报为准。 [北京天气预报](https://www.weather.com.cn/weather/101010100.shtml) [中央气象台](https://www.nmc.cn/) [北京市气象局](https://bj.cma.gov.cn/)
             """
             switch page {
+            case "answerHaviGDP", "answerHaviGDPDark", "answerHaviGDPLarge":
+                return """
+                2025 年实际增长 5%，名义增长 4%。
+
+                ~~~answer-ui
+                {"v":1,"id":"gdp5","summary":"近五年增长率","widget":{"type":"compare","columns":[{"label":"年份"},{"label":"实际增速","unit":"%"},{"label":"名义增速","unit":"%"},{"label":"平减指数","unit":"%"}],"rows":[["2021",8.4,13.4,4.6],["2022",3,5.1,2],["2023",5.2,4.9,-0.3],["2024",5,4.2,-0.8],["2025",5,4,-1]]}}
+                ~~~
+
+                部分年份的初步核算与最终核实数据存在差异。
+                **来源：**[中华人民共和国国民经济和社会发展统计公报](https://www.stats.gov.cn/sj/tjgb/)、[国民经济运行情况](https://www.stats.gov.cn/sj/zxfb/)。 [统计公报](https://www.stats.gov.cn/sj/tjgb/) [季度数据](https://data.stats.gov.cn/)
+                """
             case "answerCompare":
                 return """
                 下面列出了三条高铁路线，选择一条就能标记你的偏好。
@@ -459,6 +470,10 @@
                     return JSON(rows)
                 }
                 if let page = ProcessInfo.processInfo.environment["GALLERY"], page.hasPrefix("answerHavi") {
+                    if page.hasPrefix("answerHaviGDP") {
+                        return JSON([["id": "growth", "content": "近五年的 GDP 增速是多少？", "sequence": 1,
+                                      "status": "completed", "output": Self.answer(page)] as Fields])
+                    }
                     let items = [["url": "https://www.nmc.cn/", "title": "中央气象台"],
                                  ["url": "https://bj.cma.gov.cn/", "title": "北京市气象局"]]
                     let summary = ["sources": [["scope": "天气预报", "status": "success", "items": items] as Fields]]

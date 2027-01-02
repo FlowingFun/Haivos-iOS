@@ -21,7 +21,8 @@ struct AnswerLink: Equatable, Identifiable {
         title.isEmpty || title == id || title == id.components(separatedBy: "://").last || title.lowercased() == site
     }
     var shortened: String {
-        ([siteLabel] + url.pathComponents.filter { $0 != "/" }.suffix(2)).joined(separator: " / ")
+        let label = ([siteLabel] + url.pathComponents.filter { $0 != "/" }.suffix(2)).joined(separator: " / ")
+        return label.prefix(49).count > 48 ? siteLabel : label
     }
     static func webURL(_ url: URL) -> Bool {
         ["http", "https"].contains(url.scheme?.lowercased() ?? "") &&
@@ -73,6 +74,18 @@ struct AnswerSources: Equatable {
         }
     }
 
+    // Unlike the desktop React renderer we receive raw Markdown, including
+    // emphasis around the heading and soft breaks within the same paragraph.
+    private static func sourceHeading(_ prefix: String) -> Range<String.Index>? {
+        let start = prefix.lastIndex { $0.isNewline || "。！？!?".contains($0) }
+            .map { prefix.index(after: $0) } ?? prefix.startIndex
+        let label = String(prefix[start...]).trimmed
+        guard label.utf8.count <= 80, label.range(
+            of: #"(?i)^(?:\*\*|__)?(?:来源|资料来源|数据来源|参考(?:资料|来源|链接|文献)?|sources?|references?)(?:\*\*|__)?\s*[：:]?\s*(?:\*\*|__)?$"#,
+            options: .regularExpression) != nil else { return nil }
+        return start..<prefix.endIndex
+    }
+
     // Mirror client-protocol/markdownSources.ts. Never move an ordinary link
     // out of a sentence, or interpret the contents of an inline code span.
     mutating func extract(_ text: String) -> String {
@@ -81,24 +94,44 @@ struct AnswerSources: Equatable {
         guard !tokens.isEmpty else { return text }
         var end = text.endIndex
         var first = tokens.count
+        var sentenceBreak: Int?
         for i in tokens.indices.reversed() {
             let between = text[tokens[i].range.upperBound..<end]
-            if !between.allSatisfy({ $0.isWhitespace || ",，、;；。.".contains($0) }) { break }
-            if tokens.count - first >= 2, between.count > 1, let mark = between.first,
-               "。.".contains(mark), between.dropFirst().allSatisfy(\.isWhitespace) { break }
+            if !between.allSatisfy({ $0.isWhitespace || ",，、;；。.·|".contains($0) }) { break }
+            if sentenceBreak == nil, tokens.count - first >= 2, between.count > 1, let mark = between.first,
+               "。.".contains(mark), between.dropFirst().allSatisfy(\.isWhitespace) { sentenceBreak = first }
             first = i
             end = tokens[i].range.lowerBound
         }
+        if first < tokens.count {
+            let before = String(text[..<end]).trimmed
+            if let heading = Self.sourceHeading(before) {
+                for token in tokens[first...] { insert(token.link) }
+                return Self.compactInline(String(before[..<heading.lowerBound]).trimmed)
+            }
+            if let sentenceBreak {
+                first = sentenceBreak
+                end = tokens[first].range.lowerBound
+            }
+        }
         let stops = "。！？.!?"
         let prefix = String(text[..<end]).trimmed
-        let heading = prefix.range(of: #"^(来源|参考(资料|来源|链接)?|sources?|references?)[：:\s]*$"#,
-                                   options: [.regularExpression, .caseInsensitive]) != nil
         let afterSentence = prefix.last.map { stops.contains($0) } ?? true
-        if first < tokens.count && (heading || tokens.count - first >= (afterSentence ? 2 : 3)) {
+        if first < tokens.count && tokens.count - first >= (afterSentence ? 2 : 3) {
             for token in tokens[first...] { insert(token.link) }
-            return heading ? "" : prefix
+            return Self.compactInline(prefix)
         }
 
+        return Self.render(text, tokens: tokens, compactCitations: true)
+    }
+
+    static func compactInline(_ text: String) -> String {
+        guard text.contains("://") else { return text }
+        return render(text, tokens: scan(text), compactCitations: false)
+    }
+
+    private static func render(_ text: String, tokens: [Token], compactCitations: Bool) -> String {
+        let stops = "。！？.!?"
         var output = ""
         var cursor = text.startIndex
         for (i, token) in tokens.enumerated() {
@@ -111,9 +144,11 @@ struct AnswerSources: Equatable {
             let isolated = (left.map { stops.contains($0) } ?? (i == 0))
                 && after.allSatisfy { $0.isWhitespace || stops.contains($0) }
             output += before
-            if wrapped || isolated || token.link.bare {
+            let citation = compactCitations && (wrapped || isolated)
+            let oversized = token.link.title.prefix(49).count > 48
+            if citation || token.link.bare || oversized {
                 let target = token.link.id
-                let name = (wrapped || isolated ? token.link.siteLabel : token.link.shortened)
+                let name = (citation || (oversized && !token.link.bare) ? token.link.siteLabel : token.link.shortened)
                     .replacingOccurrences(of: "\\", with: "\\\\")
                     .replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
                 let destination = target.contains("(") || target.contains(")") ? "<" + target + ">" : target

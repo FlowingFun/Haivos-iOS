@@ -60,14 +60,14 @@ private struct ReplyBlockView: View, Equatable {
 
     let type: ReplyTypography
 
-    private func inline(_ value: String, level: Int = 0, cell: Bool = false, bold: Bool = false) -> some View {
-        ReplyInline(value: value, level: level, cell: cell, bold: bold, type: type).equatable()
+    private func inline(_ value: String, compact: Bool = true, level: Int = 0, cell: Bool = false, bold: Bool = false) -> some View {
+        ReplyInline(source: value, compact: compact, level: level, cell: cell, bold: bold, type: type).equatable()
     }
 
     @ViewBuilder var body: some View {
         switch block {
         case .body(let value):
-            inline(value)
+            inline(value, compact: false)
         case .heading(let value, let level):
             inline(value, level: level).accessibilityAddTraits(.isHeader)
         case .list(let items):
@@ -360,12 +360,14 @@ private struct CodeViewer: View {
 // A growing list or table invalidates its block, but the finished cells keep
 // their parsed attributed strings and formula views.
 private struct ReplyInline: View, Equatable {
-    let value: String
+    let source: String
+    let compact: Bool
     let level: Int
     let cell: Bool
     let bold: Bool
     let type: ReplyTypography
     @ViewBuilder var body: some View {
+        let value = compact ? AnswerSources.compactInline(source) : source
         if ReplyFormula.needsTypesetting(value) {
             FormulaText(text: value, level: level, cell: cell, bold: bold, type: type)
         } else {
