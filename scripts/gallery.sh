@@ -37,12 +37,9 @@ elif [[ "${1:-}" = --island ]]; then
     pages=(cardColors homeOpen typedHome homeKeyboard computer computerDraft haviThread haviWorking haviWaiting haviWorkingLarge haviStatusMotion homeOpenDark haviReplyDark)
 elif [[ "${1:-}" = --answers ]]; then
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
-        pages=(fileReview activityOpenDiff answerHaviGDP)
+        pages=(fileReview activityOpenDiff answerHaviGDP answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc sidebarProbe sidebarMotion)
     else
         pages=(fileReview activityOpenDiff questions questionsDark questionsLarge questionsPermission questionsPermissionDark answerHaviGDP answerHaviGDPDark answerHaviGDPLarge answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc answerFlow answerProgram richReply sidebarProbe)
-    fi
-    if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
-        pages=(answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc sidebarProbe sidebarMotion)
     fi
 elif [[ "${1:-}" = --profile ]]; then
     pages=(preferences profile usage usageLarge usageEmpty profileDark usageDark)
