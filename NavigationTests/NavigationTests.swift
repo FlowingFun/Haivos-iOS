@@ -325,8 +325,10 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(fork.frame.midX - copy.frame.midX, 32, accuracy: 1)
         XCTAssertLessThanOrEqual(copy.frame.maxX, fork.frame.minX + 0.5)
         XCTAssertTrue(copy.isHittable && fork.isHittable)
+        XCTAssertEqual(copy.label, "复制")
         copy.tap()
-        XCTAssertTrue(copy.wait(for: \.label, toEqual: "已复制", timeout: 2))
+        // XCTest's first predicate poll may be delayed on a busy simulator.
+        XCTAssertTrue(copy.label == "已复制" || copy.wait(for: \.label, toEqual: "已复制", timeout: 2))
         capture("navAnswerCopied")
         XCTAssertTrue(copy.wait(for: \.label, toEqual: "复制", timeout: 5))
         XCTAssertFalse(app.buttons["分享回复"].exists)

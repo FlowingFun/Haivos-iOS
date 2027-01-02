@@ -699,7 +699,7 @@ struct CopyControl: View {
             .sensoryFeedback(.success, trigger: copies)
             .task(id: copies) {
                 guard copies > 0, copied else { return }
-                do { try await Task.sleep(for: .milliseconds(1200)) } catch { return }
+                do { try await Task.sleep(for: .milliseconds(2400)) } catch { return }
                 copied = false
             }
     }
