@@ -251,8 +251,12 @@ final class ChatModel {
     // and terminal events bypass the timer, so they are never delayed.
     private func enqueue(_ event: JSON) {
         buffered.append(event)
-        let firstText = event.type.string == "text_delta" && live?.lines.last?.text.isEmpty != false && room.channel.agent
-        if firstText || event.type.string != "text_delta" || buffered.count >= 64 {
+        let text = event.type.string == "text_delta"
+        // A preceding tool often has a nonempty description. It must not
+        // delay the first token of the next assistant block.
+        let firstText = text && (room.channel == .havi ? haviDelta.isEmpty :
+            live?.lines.last?.id != "live-" + run + "-" + event.data.block_id.string)
+        if firstText || !text || buffered.count >= 64 {
             publish()
         } else if publishTask == nil {
             publishTask = Task { [weak self] in

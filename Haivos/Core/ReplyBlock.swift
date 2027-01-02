@@ -295,6 +295,20 @@ struct StreamingReply {
     private var tailHasMarkup = false
     private var lineStart = 0
     private var fence: CodeFence?
+    private var codeStart: Int?
+
+    // Only a single, still-open code fence at the start of the tail can
+    // bypass the block parser. A partial closing marker can turn into code
+    // again on the next keystroke.
+    fileprivate func openCode(_ text: String) -> ReplyBlock? {
+        guard let start = codeStart, let fence, text.utf8.count >= start,
+              text.utf8.count <= 150_000, !text.utf8.contains(13) else { return nil }
+        if text.utf8.count >= lineStart {
+            let last = String(decoding: text.utf8.dropFirst(lineStart), as: UTF8.self)
+            if fence.closes(last.trimmed) { return nil }
+        }
+        return .code(fence.language, String(decoding: text.utf8.dropFirst(start), as: UTF8.self))
+    }
     private var display = DisplayMath()
     private var snapshot: String?
 
@@ -385,11 +399,13 @@ struct StreamingReply {
             if let current = fence {
                 guard current.closes(line), pendingPrefix == nil || CodeFence.topLevel(raw) else { continue }
                 pendingPrefix = nil
+                codeStart = nil
                 fence = nil
             } else if display.consumes(line) {
                 continue
             } else if let opening = CodeFence(line) {
                 if opening.isAnswer(raw) { pendingPrefix = tail }
+                else if lineStart == raw.utf8.count + 1 { codeStart = lineStart }
                 fence = opening
                 continue
             } else if !line.isEmpty {
@@ -474,6 +490,8 @@ struct ReplyFrame {
         text = reply.projectedTail
         if reply.plainTail {
             blocks = nil
+        } else if let code = reply.openCode(text) {
+            blocks = [code]
         } else if let previous, previous.reply.sections.count == reply.sections.count,
                   previous.sources == context.sources,
                   let extended = previous.extendingRows(to: text) {
@@ -513,6 +531,12 @@ struct ReplyFrame {
             return .table(rows)
         default: return nil
         }
+    }
+
+    @concurrent static func prepare(snapshot: String, previous: Self?) async -> Self {
+        var reply = previous?.reply ?? StreamingReply()
+        reply.update(snapshot)
+        return Self(reply, previous: previous)
     }
 
     @concurrent static func prepare(_ reply: StreamingReply, previous: Self? = nil) async -> Self {

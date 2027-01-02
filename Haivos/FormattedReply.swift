@@ -116,8 +116,10 @@ private struct ReplyCode: View {
     let language: String
     let value: String
 
+    let writing: Bool
     let preview: PreviewLanguage?
     @State private var collapsed = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var headerOffset: CGFloat = 0
     @ScaledMetric(relativeTo: .caption) private var labelSize: CGFloat = 12
     @ScaledMetric(relativeTo: .caption) private var labelLine: CGFloat = 16
@@ -128,6 +130,7 @@ private struct ReplyCode: View {
     init(language: String, value: String, writing: Bool) {
         self.language = language
         self.value = value
+        self.writing = writing
         // Sticky-header offsets change on every scroll frame. Classify once
         // when the fence changes, outside the offset-driven view body.
         preview = writing ? nil : PreviewLanguage(tag: language, code: value)
@@ -145,19 +148,19 @@ private struct ReplyCode: View {
                         Text(verbatim: language.or("代码")).font(.system(size: labelSize, weight: .medium))
                             .tracking(0.2).lineLimit(1).frame(minHeight: labelLine)
                     }.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                }.accessibilityLabel((collapsed ? "展开" : "折叠") + language.or("代码"))
+                }.buttonStyle(RowPress()).accessibilityLabel((collapsed ? "展开" : "折叠") + language.or("代码"))
                 Spacer(minLength: 0)
                 if let preview {
                     Button {
                         viewer = CodeViewerInput(language: language, source: value, kind: preview, showPreview: true)
                     } label: {
-                        Image(systemName: "play").frame(width: 32, height: 44)
+                        Image(systemName: "play").frame(width: typeSize.isAccessibilitySize ? 44 : 32, height: 44)
                     }.accessibilityLabel("预览代码")
                 }
                 Button {
                     viewer = CodeViewerInput(language: language, source: value, kind: preview, showPreview: false)
                 } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 32, height: 44)
+                    Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: typeSize.isAccessibilitySize ? 44 : 32, height: 44)
                 }.accessibilityLabel("全屏查看代码")
                 CopyControl(value: value, label: "复制代码", compact: true)
             }.font(.system(size: 16)).foregroundStyle(Color.quiet).buttonStyle(TranscriptActionStyle())
@@ -167,7 +170,7 @@ private struct ReplyCode: View {
                 .offset(y: collapsed ? 0 : headerOffset).zIndex(1)
             if !collapsed {
                 ScrollView(.horizontal) {
-                    ReplySourceText(language: language, value: value).equatable()
+                    ReplySourceText(language: language, value: value, writing: writing).equatable()
                         .padding(.horizontal, 16).padding(.bottom, 16)
                 }.transition(reduced ? .identity : .opacity)
             }
@@ -188,10 +191,13 @@ private struct ReplyCode: View {
 private struct ReplySourceText: View, Equatable {
     let language: String
     let value: String
+    var writing = false
 
     var body: some View {
         Group {
-            if value.utf8.count > CodeToken.byteLimit {
+            // Keep the fence monochrome until sealed instead of flashing
+            // between plain and highlighted runs on every delta.
+            if writing || value.utf8.count > CodeToken.byteLimit {
                 Text(verbatim: value)
             } else {
                 HighlightedSource(source: self)

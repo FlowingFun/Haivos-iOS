@@ -61,12 +61,14 @@ struct StreamParagraphs: View {
             updates = continuation
             defer { continuation.finish() }
             continuation.yield(Input(reply: reply, source: source))
-            var snapshot = StreamingReply()
             for await input in stream {
                 guard !Task.isCancelled else { return }
-                if let ready = input.reply { snapshot = ready }
-                else { snapshot.update(input.source) }
-                let next = await ReplyFrame.prepare(snapshot, previous: frame)
+                let next: ReplyFrame
+                if let ready = input.reply {
+                    next = await ReplyFrame.prepare(ready, previous: frame)
+                } else {
+                    next = await ReplyFrame.prepare(snapshot: input.source, previous: frame)
+                }
                 guard !Task.isCancelled else { return }
                 frame = next
             }
@@ -369,9 +371,10 @@ struct MessageRow: View {
                         } else {
                             Image("ConversationFork").resizable().scaledToFit().frame(width: 16, height: 16)
                         }
-                    }.frame(width: 32, height: 44)
+                    }.frame(width: typeSize.isAccessibilitySize ? 44 : 32, height: 44)
                 }
-                .buttonStyle(TranscriptActionStyle()).accessibilityLabel("从此处创建新会话")
+                .buttonStyle(TranscriptActionStyle())
+                .accessibilityLabel(model.forkingID == line.id ? "正在创建新会话" : "从此处创建新会话")
                 .accessibilityIdentifier("fork-answer")
                 .disabled(!model.writable || model.sending)
             }
@@ -667,6 +670,7 @@ struct CopyControl: View {
     var inline = false
     var assistant = false
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var copies = 0
     @State private var copied = false
     var body: some View {
@@ -687,9 +691,10 @@ struct CopyControl: View {
                 }
             }
             .foregroundStyle(copied ? Color.positive : (inline ? Color.quiet : Color.subtext))
-            .frame(width: inline || compact ? 32 : 44, height: 44).contentShape(Rectangle())
+            .frame(width: (inline || compact) && !typeSize.isAccessibilitySize ? 32 : 44, height: 44).contentShape(Rectangle())
             .animation(reduced ? nil : .easeOut(duration: 0.15), value: copied)
         }.buttonStyle(TranscriptActionStyle()).accessibilityLabel(copied ? "已复制" : label)
+            .onChange(of: value) { copied = false }
             .onDisappear { copied = false }
             .sensoryFeedback(.success, trigger: copies)
             .task(id: copies) {
@@ -772,21 +777,24 @@ struct MessageArrival: ViewModifier {
     let line: Line
     let model: ChatModel
     @Environment(\.accessibilityReduceMotion) private var reduced
+    @Environment(\.conservePower) private var lowPower
     @State private var released = false
 
     func body(content: Content) -> some View {
         let pending = !released && model.arriving(line)
         let entering = pending && !reduced
+        let moving = entering && !lowPower
         let mine = line.mine
         return content
             .opacity(entering ? 0.18 : 1)
-            .scaleEffect(entering ? (mine ? 0.86 : 0.95) : 1,
+            .scaleEffect(moving ? (mine ? 0.86 : 0.95) : 1,
                          anchor: mine ? .bottomTrailing : .topLeading)
-            .offset(x: entering && mine ? 8 : 0, y: entering ? (mine ? 32 : 16) : 0)
+            .offset(x: moving && mine ? 8 : 0, y: moving ? (mine ? 32 : 16) : 0)
             .overlay {
                 if entering {
                     BubbleDisplayGate {
-                        withAnimation(mine ? .snappy(duration: 0.4) : .easeOut(duration: 0.36)) {
+                        let arrival = mine ? Animation.snappy(duration: 0.4) : .easeOut(duration: 0.36)
+                        withAnimation(lowPower ? .easeOut(duration: 0.16) : arrival) {
                             released = true
                         }
                         model.didPresent(line)

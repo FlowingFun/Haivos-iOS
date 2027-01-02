@@ -712,6 +712,33 @@ import Foundation
                 previous = next
             }
         }
+        // The optimized open fence must agree with the complete renderer
+        // even when a closing delimiter arrives one character at a time.
+        for sample in ["```swift\nlet emoji = \"🐈\"\n\nlet a = 2\n  ```x\n```\n正文",
+                       "~~~js\n\n\nconst x = 1\n~~~~\n\n**结束**",
+                       "```python\r\nprint(123)\r\n```",
+                       "标题\n```sh\necho 1\n```",
+                       "```answer-ui\n{}\n```"] {
+            var reply = StreamingReply()
+            for ch in sample {
+                reply.append(String(ch))
+                let frame = ReplyFrame(reply)
+                if let blocks = frame.blocks {
+                    var context = reply.context
+                    precondition(blocks == ReplyBlock.project(frame.text, context: &context, writing: true))
+                }
+            }
+        }
+        var snapshot: ReplyFrame?
+        for text in ["第一段\n\n- A\n- B", "第一段\n\n- A\n- BC", "回退", "", "新的\n\n**内容**"] {
+            let frame = await ReplyFrame.prepare(snapshot: text, previous: snapshot)
+            var fresh = StreamingReply()
+            fresh.append(text)
+            let full = ReplyFrame(fresh)
+            precondition(frame.reply.sections == fresh.sections && frame.text == full.text &&
+                         frame.blocks == full.blocks && frame.sources == full.sources)
+            snapshot = frame
+        }
         print("Stream frame snapshots, Markdown boundaries and execution revision isolation passed")
     }
 

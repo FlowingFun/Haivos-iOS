@@ -25,7 +25,10 @@ struct Chat: View {
     @Environment(\.dynamicTypeSize) private var titleType
     private let newChat: (() -> Void)?
     @State private var readingPosition = ReadingPosition()
-    @State private var viewport: TranscriptViewport?
+    // Only the jump button needs to observe the end threshold. Keep the
+    // changing document extent out of the chat's render dependencies.
+    @State private var awayFromEnd = false
+    private var viewport: TranscriptViewport? { readingPosition.viewport }
     @GestureState private var draggingTranscript = false
     @State private var lookingBack = false
     @State private var requestedPage = true
@@ -504,7 +507,7 @@ struct Chat: View {
                     reader.scrollTo("bottom", anchor: .bottom)
                 }
                 .overlay(alignment: .bottom) {
-                    let visible = scrollMode == .readingHistory && !locating && viewport?.atEnd == false
+                    let visible = scrollMode == .readingHistory && !locating && awayFromEnd
                     ZStack {
                         if visible {
                             Button {
@@ -585,9 +588,13 @@ struct Chat: View {
         } action: { next in
             guard let next else { return }
             let previous = viewport
-            viewport = next
+            readingPosition.viewport = next
+            if previous?.atEnd != next.atEnd { awayFromEnd = !next.atEnd }
             guard !searching, !locating, target.isEmpty else { return }
-            if scrollMode.moved(from: previous, to: next, draggingBack: lookingBack) {
+            var mode = scrollMode
+            let follow = mode.moved(from: previous, to: next, draggingBack: lookingBack)
+            if mode != scrollMode { scrollMode = mode }
+            if follow {
                 // A new easing curve per token repeatedly cancels the last scroll.
                 reader.scrollTo("bottom", anchor: .bottom)
             }
@@ -755,6 +762,7 @@ final class ReadingPosition {
     let markers = NSHashTable<Marker>.weakObjects()
     var pending: (id: String, point: UnitPoint)?
 
+    var viewport: TranscriptViewport?
     var searchOrigin: ReadingAnchor?
     var last: ReadingAnchor?
 

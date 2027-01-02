@@ -71,6 +71,7 @@ struct CardPress: ButtonStyle {
 // Show touch-down immediately, even if the finger lifts within one frame.
 struct TranscriptActionStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -78,7 +79,7 @@ struct TranscriptActionStyle: ButtonStyle {
         configuration.label
             .scaleEffect(down && !reduce ? 0.84 : 1)
             .background {
-                Circle().fill(Color.primary.opacity(down ? 0.14 : 0))
+                Circle().fill(Color.primary.opacity(down ? (contrast == .increased ? 0.24 : 0.14) : 0))
                     .frame(width: 30, height: 30)
             }
             .opacity(enabled ? 1 : 0.44)
