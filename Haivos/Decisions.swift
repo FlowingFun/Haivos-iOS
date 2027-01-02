@@ -68,6 +68,9 @@ private struct DecisionSheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showPage = false
     @State private var skip = false
+    @State private var reviewing = false
+    @State private var deciding: ApprovalChoice?
+    @State private var forward = true
     @State private var questionHeight: CGFloat = 294
     @ScaledMetric(relativeTo: .body) private var controlsHeight: CGFloat = 142
     @Environment(\.accessibilityReduceTransparency) private var solid
@@ -86,7 +89,7 @@ private struct DecisionSheet: View {
                         Text("\(draft.page + 1) / \(prompts.count)").monospacedDigit().fixedSize()
                     }
                 } else {
-                    Text("等待处理")
+                    Text(item.needsPermission ? "操作审批" : "等待处理")
                 }
                 Spacer(minLength: 0)
                 if remaining > 0 && !typeSize.isAccessibilitySize {
@@ -110,13 +113,21 @@ private struct DecisionSheet: View {
                     confirmation.padding(20)
                         .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { questionHeight = $0 }
                 }
-            }.scrollDismissesKeyboard(.interactively).id(draft.page)
+            }.scrollDismissesKeyboard(.interactively)
+                .id(draft.page)
+                .transition(reduced ? .identity : .asymmetric(
+                    insertion: .opacity.combined(with: .offset(x: forward ? 14 : -14)),
+                    removal: .opacity.combined(with: .offset(x: forward ? -14 : 14))))
             if !warning.isEmpty {
-                Text(warning).font(.footnote).foregroundStyle(Color.quiet).lineLimit(3).padding(.horizontal, 20)
+                HStack {
+                    Text(verbatim: warning).font(.footnote).foregroundStyle(Color.quiet).lineLimit(3)
+                    Button("刷新") { refresh() }.buttonStyle(RowPress()).frame(minHeight: 44)
+                }.padding(.horizontal, 20)
             }
             if asking { footer(prompts) }
         }
         .disabled(busy)
+        .onChange(of: busy) { _, pending in if !pending { deciding = nil } }
         .presentationBackground(Color.sheetSurface.opacity(solid || contrast == .increased ? 1 : 0.98))
         .presentationDetents(detents(asking: asking))
         .confirmationDialog("跳过本次询问？", isPresented: $skip, titleVisibility: .visible) {
@@ -158,7 +169,20 @@ private struct DecisionSheet: View {
                 .accessibilityAddTraits(selected ? .isSelected : [])
                 .accessibilityIdentifier("choice-" + label)
             }
-            TextField(prompt.options.items.isEmpty ? "输入回答" : "其他回答", text: Binding(
+            let other = draft.other.contains(key)
+            if !prompt.options.items.isEmpty {
+                Button {
+                    draft.toggleOther(for: prompt)
+                    writing = draft.other.contains(key)
+                } label: {
+                    optionRow(JSON(["label": "其他"]), multi: multi, selected: other)
+                }
+                .buttonStyle(RowPress())
+                .accessibilityAddTraits(other ? .isSelected : [])
+                .accessibilityIdentifier("decision-other")
+            }
+            if prompt.options.items.isEmpty || other {
+                TextField(prompt.options.items.isEmpty ? "输入回答" : "其他回答", text: Binding(
                 get: { draft.notes[key] ?? "" }, set: { draft.write($0, for: prompt) }), axis: .vertical)
                 .textFieldStyle(.plain).font(.body).lineSpacing(3).lineLimit(1...5).focused($writing)
                 .padding(.horizontal, 14).padding(.vertical, 12).frame(minHeight: 48)
@@ -170,6 +194,7 @@ private struct DecisionSheet: View {
                         .allowsHitTesting(false)
                 }
                 .accessibilityIdentifier("decision-note")
+            }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -178,7 +203,17 @@ private struct DecisionSheet: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: option.label.string).interfaceText(.emphasizedRow)
+                let presented = option.presentedOption
+                if presented.recommended {
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        Text(verbatim: presented.title).interfaceText(.emphasizedRow)
+                        Text("推荐").font(.caption.weight(.medium)).foregroundStyle(tint)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(tint.opacity(0.09), in: Capsule()).fixedSize()
+                    }
+                } else {
+                    Text(verbatim: presented.title).interfaceText(.emphasizedRow)
+                }
                 if !option.description.string.isEmpty {
                     Text(verbatim: option.description.string).interfaceText(.detail).foregroundStyle(Color.subtext)
                 }
@@ -208,11 +243,10 @@ private struct DecisionSheet: View {
                 Button { move(-1) } label: {
                     Text("上一步").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                 }.buttonStyle(RowPress()).foregroundStyle(Color.subtext).accessibilityIdentifier("decision-back")
-            } else {
-                Button { skip = true } label: {
-                    Text("跳过").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-                }.buttonStyle(RowPress()).foregroundStyle(Color.quiet)
             }
+            Button { writing = false; skip = true } label: {
+                Text("跳过").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }.buttonStyle(RowPress()).foregroundStyle(Color.quiet).accessibilityIdentifier("decision-skip")
             if !stacked { Spacer(minLength: 4) }
             Button {
                 if last { writing = false; submit(["answers": answers, "cancelled": false]) }
@@ -232,19 +266,15 @@ private struct DecisionSheet: View {
 
     private func move(_ delta: Int) {
         writing = false
+        forward = delta > 0
         withAnimation(reduced ? nil : .easeInOut(duration: 0.18)) { draft.page += delta }
     }
 
-    private func approvalTitle(_ info: JSON) -> String {
-        switch info.tool_name.string {
-        case "Bash": "是否运行以下命令？"
-        case "Edit", "Write": "是否修改以下文件？"
-        case "Read": "是否读取以下文件？"
-        case "Computer": "是否在以下 macOS 应用执行操作？"
-        case "RequestPermissions": "是否允许读取以下本机路径？"
-        case "Extension": "是否执行以下扩展操作？"
-        default: info.tool_name.string.isEmpty ? "是否执行以下操作？" : "确认操作 · " + info.tool_name.string
-        }
+    private func argumentText(_ text: String) -> some View {
+        Text(verbatim: text).reading(code: true)
+            .frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled).padding(12)
+            .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var confirmation: some View {
@@ -261,28 +291,38 @@ private struct DecisionSheet: View {
                     }
             } else if item.needsPermission {
                 let info = item.data.missing ? item.approval : item.data
-                Text(verbatim: approvalTitle(info)).font(.headline)
+                let review = ApprovalReview(info)
+                Text(verbatim: review.title).font(.headline)
                 if !info.action.string.isEmpty { Text(verbatim: info.action.string) }
-                let args = info.arguments
-                let command = info.tool_name.string == "Bash" ? args.command.string : ""
-                if !info.reason.string.isEmpty && info.reason.string != command {
-                    Text(verbatim: info.reason.string).font(.subheadline).foregroundStyle(Color.subtext)
+                if !review.reason.isEmpty {
+                    Text(verbatim: review.reason).font(.subheadline).foregroundStyle(Color.subtext)
                 }
-                if !args.missing {
-                    let onlyCommand = !command.isEmpty && (args.raw as? Fields)?.count == 1
-                    Text(verbatim: onlyCommand ? command : args.pretty).reading(code: true)
-                        .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
-                        .padding(12).background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+                if review.deletesData {
+                    Label("同时删除插件数据", systemImage: "exclamationmark.triangle")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(Color.caution)
+                }
+                if !review.detail.isEmpty { argumentText(review.detail) }
+                if review.showArguments {
+                    if review.detail.isEmpty { argumentText(info.arguments.pretty) }
+                    else {
+                        DisclosureGroup("审批详情", isExpanded: $reviewing) {
+                            if reviewing { argumentText(info.arguments.pretty) }
+                        }.font(.subheadline).tint(Color.subtext)
+                    }
                 }
                 VStack(spacing: 6) {
                     ForEach(ApprovalChoice.options(item, cloud: cloud), id: \.rawValue) { choice in
                         Button {
+                            deciding = choice
                             submit(["decision": choice.rawValue])
                         } label: {
                             Text(verbatim: choice.title).multilineTextAlignment(.leading)
                                 .fixedSize(horizontal: false, vertical: true)
-                                .padding(.horizontal, 14).padding(.vertical, 10)
+                                .padding(.leading, 14).padding(.trailing, 40).padding(.vertical, 10)
                                 .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+                                .overlay(alignment: .trailing) {
+                                    if busy && deciding == choice { ProgressView().controlSize(.small).padding(.trailing, 14) }
+                                }
                                 .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
                                 .contentShape(Rectangle())
                         }

@@ -69,6 +69,23 @@ final class AttachmentCache {
 
     func resource(for key: NSString) -> PhotoResource? { cache.object(forKey: key) }
 
+    func load(id: String, room: Room, api: Service, pixels: Int) async throws -> PhotoResource {
+        let key = AttachmentKey.make(room: room, id: id, pixels: pixels) as NSString
+        if let cached = resource(for: key) { return cached }
+        let bytes: Data
+        if let device = room.channel.device {
+            let result = try await api.relay(device, "image", ["conversation_id": room.id, "attachment_id": id])
+            bytes = Data(base64Encoded: result.data_base64.string) ?? Data()
+        } else {
+            bytes = try await api.download(api.request("/haivos/attachments/" + id.escaped + "/content"))
+        }
+        let image = try await Photo.thumbnail(bytes, pixels: pixels)
+        try Task.checkCancellation()
+        let photo = PhotoResource(image: image, bytes: bytes)
+        insert(photo, key: key)
+        return photo
+    }
+
     func insert(_ resource: PhotoResource, key: NSString) {
         guard let bitmap = resource.image.cgImage else { return }
         let cost = bitmap.bytesPerRow * bitmap.height + resource.bytes.count
@@ -118,6 +135,9 @@ struct PhotoPresentation: ViewModifier {
     let image: UIImage
     let bytes: Data
     @Binding var presented: Bool
+    var siblings: [String] = []
+    var start = ""
+    var model: ChatModel? = nil
     @Namespace private var zoom
     @Environment(\.accessibilityReduceMotion) private var reduced
 
@@ -135,8 +155,88 @@ struct PhotoPresentation: ViewModifier {
     private var viewer: some View {
         ZStack(alignment: .topTrailing) {
             Color.black.ignoresSafeArea()
-            FullPhoto(thumbnail: image, bytes: bytes).ignoresSafeArea()
+            if let model, siblings.count > 1, let index = siblings.firstIndex(of: start) {
+                PhotoPages(ids: siblings, initial: index, model: model, thumbnail: image, bytes: bytes)
+            } else {
+                FullPhoto(thumbnail: image, bytes: bytes).ignoresSafeArea()
+            }
             SheetClose().buttonStyle(WorkspaceHeaderButton()).padding(12)
+        }
+    }
+}
+
+// Scope paging to one message. Only the active page decodes a full-size
+// bitmap, and a later page can retry independently of its thumbnail.
+private struct PhotoPages: View {
+    let ids: [String]
+    let initial: Int
+    let model: ChatModel
+    let thumbnail: UIImage
+    let bytes: Data
+    @State private var selected: Int?
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        let index = selected.flatMap { ids.indices.contains($0) ? $0 : nil } ?? initial
+        TabView(selection: Binding(get: { index }, set: { selected = $0 })) {
+            ForEach(ids.indices, id: \.self) { i in
+                Group {
+                    if i == initial {
+                        FullPhoto(thumbnail: thumbnail, bytes: bytes, active: index == i)
+                    } else {
+                        PhotoPage(id: ids[i], model: model, active: index == i)
+                    }
+                }.tag(i)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never)).ignoresSafeArea()
+        .overlay(alignment: .bottom) {
+            HStack(spacing: 6) {
+                arrow(-1, index: index)
+                Text("\(index + 1) / \(ids.count)").font(.subheadline).monospacedDigit()
+                arrow(1, index: index)
+            }.foregroundStyle(.white).background(.black.opacity(0.65), in: Capsule())
+                .safeAreaPadding(.bottom, 14)
+        }
+    }
+
+    private func arrow(_ direction: Int, index: Int) -> some View {
+        Button {
+            withAnimation(reduced ? nil : .easeInOut(duration: 0.22)) { selected = index + direction }
+        } label: {
+            Image(systemName: direction < 0 ? "chevron.backward" : "chevron.forward")
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }.buttonStyle(IconPress()).disabled(!ids.indices.contains(index + direction))
+            .accessibilityLabel(direction < 0 ? "上一张图片" : "下一张图片")
+    }
+}
+
+private struct PhotoPage: View {
+    let id: String
+    let model: ChatModel
+    let active: Bool
+    @Environment(Session.self) private var session
+    @State private var resource: PhotoResource?
+    @State private var retry = 0
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let resource {
+                FullPhoto(thumbnail: resource.image, bytes: resource.bytes, active: active)
+            } else if failed {
+                Button("重新加载图片") { retry += 1 }.glassButton()
+            } else {
+                ProgressView().tint(.white)
+            }
+        }.task(id: "\(id)-\(active)-\(retry)") {
+            guard active else { return }
+            failed = false
+            do {
+                let loaded = try await session.attachments.load(id: id, room: model.room, api: model.api, pixels: 432)
+                try Task.checkCancellation()
+                resource = loaded
+            } catch { if !Task.isCancelled { failed = true } }
         }
     }
 }
@@ -144,11 +244,13 @@ struct PhotoPresentation: ViewModifier {
 private struct FullPhoto: View {
     let thumbnail: UIImage
     let bytes: Data
+    var active = true
     @State private var original: UIImage?
 
     var body: some View {
         ZoomPhoto(image: original ?? thumbnail)
-            .task {
+            .task(id: active) {
+                guard active else { original = nil; return }
                 // Limit only the display bitmap. Keep the attachment data unchanged.
                 let full = try? await Photo.thumbnail(bytes, pixels: 4096)
                 if !Task.isCancelled { original = full }

@@ -204,7 +204,7 @@ struct MessageRow: View {
             if line.photos.count > 1 {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 2), spacing: 4) {
                     ForEach(line.photos, id: \.self) { id in
-                        Attachment(id: id, model: model, thumbnail: true)
+                        Attachment(id: id, model: model, thumbnail: true, siblings: line.photos)
                     }
                 }.frame(maxWidth: 278)
             } else if let id = line.photos.first {
@@ -456,6 +456,7 @@ struct Attachment: View {
     let id: String
     let model: ChatModel
     var thumbnail = false
+    var siblings: [String] = []
     @Environment(Session.self) private var session
     @State private var photo: PhotoResource?
     @State private var preview = false
@@ -478,8 +479,9 @@ struct Attachment: View {
                             .aspectRatio(contentMode: thumbnail ? .fill : .fit)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .clipShape(RoundedRectangle(cornerRadius: thumbnail ? 12 : 16))
-                    }.accessibilityLabel("预览图片")
-                        .modifier(PhotoPresentation(image: photo.image, bytes: photo.bytes, presented: $preview))
+                    }.buttonStyle(CardPress()).accessibilityLabel("预览图片")
+                        .modifier(PhotoPresentation(image: photo.image, bytes: photo.bytes, presented: $preview,
+                                                    siblings: siblings, start: id, model: model))
                 } else if failure {
                     Button("重新加载图片") { retry += 1 }.glassButton()
                 } else if nearby {
@@ -491,27 +493,10 @@ struct Attachment: View {
             } action: { nearby = $0.shouldLoad(previous: nearby) }
             .task(id: "\(visible)-\(retry)-\(key)") {
                 guard visible else { photo = nil; return }
-                let cache = session.attachments
                 failure = false
-                if let cached = cache.resource(for: key as NSString) {
-                    display(cached)
-                    return
-                }
-                photo = nil
                 do {
-                    let bytes: Data
-                    if let device = room.channel.device {
-                        let result = try await model.api.relay(
-                            device, "image", ["conversation_id": room.id, "attachment_id": id])
-                        bytes = Data(base64Encoded: result.data_base64.string) ?? Data()
-                    } else {
-                        bytes = try await model.api.download(
-                            model.api.request("/haivos/attachments/" + id.escaped + "/content"))
-                    }
-                    let image = try await Photo.thumbnail(bytes, pixels: pixels)
+                    let resource = try await session.attachments.load(id: id, room: room, api: model.api, pixels: pixels)
                     try Task.checkCancellation()
-                    let resource = PhotoResource(image: image, bytes: bytes)
-                    cache.insert(resource, key: key as NSString)
                     display(resource)
                 } catch { if !Task.isCancelled { failure = true } }
             }

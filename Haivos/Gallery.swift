@@ -106,7 +106,7 @@
                     case "models", "modelsOpen", "modelsDark": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
-                    case "answerCompare", "answerFlow", "answerProgram", "questions", "questionsDark", "questionsLarge", "questionsPermission", "questionsPermissionDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
+                    case "photoGroup", "answerCompare", "answerFlow", "answerProgram", "questions", "questionsDark", "questionsLarge", "questionsPermission", "questionsPermissionDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
@@ -206,6 +206,14 @@
                         session.profile.rename("林一")
                     }
                     if page.hasPrefix("profile") { session.profile.rename("林一") }
+                    if page == "photoGroup" {
+                        for id in ["HaviMascot", "Emblem"] {
+                            if let image = UIImage(named: id), let data = image.pngData() {
+                                let key = AttachmentKey.make(room: Room(channel: .cloud, id: "1"), id: id, pixels: 432)
+                                session.attachments.insert(PhotoResource(image: image, bytes: data), key: key as NSString)
+                            }
+                        }
+                    }
                     if page == "directory" { session.togglePin("2") }
                     #if targetEnvironment(simulator)
                     // Each gallery launch has its own fixture, independent of the previous pin test.
@@ -247,7 +255,7 @@
                     ["label": "内部测试", "description": "先收集团队反馈，再逐步开放"],
                     ["label": "全部用户", "description": "通过验收后直接推送给所有用户"]]],
                 ["header": "验收内容", "question": "上线前需要核对哪些功能？", "multi_select": true,
-                 "options": [["label": "离线草稿"], ["label": "文件预览"]]]
+                 "options": [["label": "离线草稿 (Recommended)"], ["label": "文件预览"]]]
             ]
             let second: [Fields] = [["header": "发布时间", "question": "计划什么时候发布？",
                                      "options": [["label": "周四"], ["label": "周五"]]]]
@@ -552,6 +560,11 @@
                         ["message_id": "b", "display_type": "tool_call", "data": ["tool_name": "更新工具栏", "result": "完成", "diff": diff] as Fields],
                         ["message_id": "c", "display_type": "assistant", "data": ["content": "按钮间距已从 4 点调到 8 点。"]]
                     ]
+                }
+                if page == "photoGroup" {
+                    let images = [["id": "HaviMascot"], ["id": "Emblem"]]
+                    rows = [["message_id": "gallery", "display_type": "assistant",
+                             "data": ["images": images, "content": "两张图片"] as Fields]]
                 }
                 if page.hasPrefix("answer") {
                     rows = [["message_id": "r", "display_type": "assistant", "data": ["content": Self.answer(page)]]]

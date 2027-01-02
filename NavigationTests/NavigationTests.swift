@@ -444,14 +444,36 @@ final class NavigationTests: XCTestCase {
         capture("navRecentThread")
     }
 
+    func testPhotoGroup() {
+        let app = launch("photoGroup")
+        let first = app.buttons.matching(NSPredicate(format: "label == %@", "预览图片")).firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 30))
+        first.tap()
+        let next = app.buttons["下一张图片"]
+        let previous = app.buttons["上一张图片"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        XCTAssertTrue(next.isEnabled && !previous.isEnabled)
+        next.tap()
+        XCTAssertTrue(previous.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+        XCTAssertFalse(next.isEnabled)
+        capture("navPhotoGroup")
+        previous.tap()
+        XCTAssertTrue(next.wait(for: \.isEnabled, toEqual: true, timeout: 8))
+    }
+
     func testQuestionQueue() {
         let app = launch("questions")
         let next = find(app, "decision-next")
         XCTAssertFalse(next.isEnabled)
         XCTAssertFalse(app.buttons["choice-周五"].exists)
-        find(app, "choice-内部测试").tap()
+        let internalOnly = find(app, "choice-内部测试")
+        internalOnly.tap()
+        internalOnly.tap()
+        XCTAssertTrue(next.isEnabled)
         capture("navQuestionFirst")
         find(app, "decision-next").tap()
+        XCTAssertTrue(find(app, "decision-skip").isEnabled)
+        XCTAssertTrue(find(app, "decision-other").exists)
         find(app, "choice-文件预览").tap()
         find(app, "decision-back").tap()
         find(app, "decision-close").tap()

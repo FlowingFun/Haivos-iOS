@@ -36,7 +36,7 @@ if [[ "${1:-}" = --sweep ]]; then
 elif [[ "${1:-}" = --island ]]; then
     pages=(cardColors homeOpen typedHome homeKeyboard computer computerDraft haviThread haviWorking haviWaiting haviWorkingLarge haviStatusMotion homeOpenDark haviReplyDark)
 elif [[ "${1:-}" = --answers ]]; then
-    pages=(answerHaviGDP answerHaviGDPDark answerHaviGDPLarge answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc answerFlow answerProgram richReply sidebarProbe)
+    pages=(questions questionsDark questionsLarge questionsPermission questionsPermissionDark answerHaviGDP answerHaviGDPDark answerHaviGDPLarge answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc answerFlow answerProgram richReply sidebarProbe)
     if [[ "${PREVIEW_FOCUSED:-}" = true ]]; then
         pages=(answerHavi answerHaviDark answerHaviLarge answerCompare answerCalc sidebarProbe sidebarMotion)
     fi
@@ -304,7 +304,10 @@ elif [[ "${1:-}" = --island ]]; then
         -only-testing:NavigationTests/NavigationTests/testHomeStackSwipes \
         -only-testing:NavigationTests/NavigationTests/testRecentStackExpandsBeforeOpening
 elif [[ "${1:-}" = --answers ]]; then
-    run_checks -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
+    run_checks -only-testing:NavigationTests/NavigationTests/testQuestionQueue \
+        -only-testing:NavigationTests/NavigationTests/testApprovalScopes \
+        -only-testing:NavigationTests/NavigationTests/testPhotoGroup \
+        -only-testing:NavigationTests/NavigationTests/testHaviProfileShowsActivity \
         -only-testing:NavigationTests/NavigationTests/testSidebarSwipeAndReverse \
         -only-testing:NavigationTests/NavigationTests/testOpenThreadFromTools \
         -only-testing:NavigationTests/NavigationTests/testAnswerSelect \
