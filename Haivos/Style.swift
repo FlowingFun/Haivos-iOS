@@ -222,7 +222,7 @@ struct DetailFold<Content: View>: View {
             #if DEBUG
             .onAppear {
                 let scene = ProcessInfo.processInfo.environment["GALLERY"]
-                if (scene == "modelsOpen" && title == "通用助手") || (scene == "activityOpenDiff" && changes != nil) {
+                if (scene == "modelsOpen" && title == "通用助手") || ((scene == "activityOpenDiff" || scene == "fileReview") && changes != nil) {
                     expanded = true
                 }
             }

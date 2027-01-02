@@ -70,6 +70,22 @@ final class NavigationTests: XCTestCase {
         capture("navSignInValidation")
     }
 
+    func testFileReview() {
+        let app = launch("fileReview")
+        let open = app.buttons["查看文件"]
+        XCTAssertTrue(open.waitForExistence(timeout: 30))
+        open.tap()
+        XCTAssertTrue(app.staticTexts["import SwiftUI"].waitForExistence(timeout: 12))
+        capture("navReferencedFile")
+        app.buttons["关闭"].firstMatch.tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        app.buttons["展开差异"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["完成"].waitForExistence(timeout: 10))
+        capture("navExpandedDiff")
+        app.buttons["完成"].firstMatch.tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+    }
+
     func testAnswerSources() {
         let app = launch("answerHavi")
         XCTAssertFalse(app.staticTexts["answer-ui"].exists)

@@ -108,6 +108,10 @@ struct References: View {
                         }
                     }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(RowPress())
+                    .contextMenu {
+                        Button("复制链接", systemImage: "doc.on.doc") { UIPasteboard.general.url = link.url }
+                        ShareLink(item: link.url)
+                    }
             }
             ForEach(sources.notes.indices, id: \.self) { index in
                 let note = sources.notes[index]

@@ -554,10 +554,10 @@ struct FileDiff: View {
                 let file = files[index]
                 let diff = file.diff.missing ? file : file.diff
                 let hunks = diff.hunks.items
-                if hunks.contains(where: { !($0.lines.raw as? [Any] ?? []).isEmpty }) {
+                if diff.truncated.flag || hunks.contains(where: { !($0.lines.raw as? [Any] ?? []).isEmpty }) {
                     DetailFold(title: file.file_path.string.or("文件改动"),
                                changes: (diff.additions.number, diff.deletions.number), compact: true) {
-                        DiffLines(hunks: hunks)
+                        DiffLines(hunks: hunks, path: file.file_path.string)
                         if diff.truncated.flag { Text("内容已截断，请在电脑上查看完整差异。").font(.caption) }
                     }
                 }
@@ -569,24 +569,58 @@ struct FileDiff: View {
 // Only materialize the lines of a change once the file is expanded.
 private struct DiffLines: View {
     let hunks: [JSON]
+    let path: String
+    @Environment(\.openURL) private var openURL
+    @Environment(\.projectLinks) private var projectLinks
+    @State private var expanded = false
 
     var body: some View {
-        let rows = hunks.flatMap { $0.lines.items }
-        return ScrollView([.horizontal, .vertical]) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(rows.indices, id: \.self) { index in
-                    let row = rows[index]
-                    let add = row.type.string == "add"
-                    let del = row.type.string == "del"
-                    let color: Color = add ? .positive : (del ? .issue : .ink)
-                    Text(verbatim: (add ? "+ " : (del ? "− " : "  ")) + row.text.string)
-                        .foregroundStyle(color).padding(.horizontal, 10).padding(.vertical, 2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(color.opacity(add || del ? 0.09 : 0))
+        let rows = ReviewLine.recorded(hunks)
+        if !rows.isEmpty {
+            HStack {
+                if projectLinks, let url = URL(string: path.escaped), ProjectReference(url.absoluteString) != nil {
+                    Button("查看文件", systemImage: "doc.text") { openURL(url) }
                 }
-            }.reading(code: true).textSelection(.enabled)
-        }.frame(maxHeight: 360).background(Color.panel, in: RoundedRectangle(cornerRadius: 12))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+                Spacer()
+                CopyControl(value: rows.map { $0.sign + $0.content }.joined(separator: "\n"), label: "复制差异")
+                Button("展开差异", systemImage: "arrow.up.left.and.arrow.down.right") { expanded = true }
+                    .labelStyle(.iconOnly).frame(width: 44, height: 44)
+            }.font(.subheadline)
+            content(rows).frame(maxHeight: 360).background(Color.panel, in: RoundedRectangle(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .sheet(isPresented: $expanded) {
+                    NavigationStack {
+                        content(rows).navigationTitle((path as NSString).lastPathComponent.or("文件改动"))
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar { Button("完成") { expanded = false } }
+                    }
+                }
+        }
+    }
+
+    private func content(_ rows: [ReviewLine]) -> some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(rows) { row in ChangeRow(row: row) }
+            }
+        }
+    }
+}
+
+struct ChangeRow: View {
+    let row: ReviewLine
+    var body: some View {
+        let color: Color = row.sign == "+" ? .positive : row.sign == "−" ? .issue : .ink
+        let gap = row.sign == "⋯"
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(row.number > 0 ? String(row.number) : "").font(.caption.monospacedDigit())
+                .foregroundStyle(Color.quiet).frame(minWidth: 32, alignment: .trailing).fixedSize()
+            Text(row.sign).foregroundStyle(gap ? Color.quiet : color)
+            Text(verbatim: row.content.or(" ")).foregroundStyle(color).fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+        }.reading(code: true).padding(.horizontal, 6).padding(.vertical, 3)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(color.opacity(gap ? 0.04 : row.sign == " " ? 0 : 0.09))
     }
 }
 

@@ -154,6 +154,7 @@ struct Chat: View {
                 home.welcome()
             } else {
                 transcript.frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .modifier(ConversationLinks(room: model.room))
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .background { GlassCanvas(context: isHavi ? .havi : (tabRoot ? .home : .reading)) }

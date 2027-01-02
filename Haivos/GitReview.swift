@@ -184,14 +184,7 @@ private struct ReviewBody: View {
             if mode == 0 {
                 if let lines {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(lines) { row in
-                            let color: Color = row.sign == "+" ? .green : row.sign == "−" ? .red : .clear
-                            HStack(alignment: .top, spacing: 7) {
-                                Text(row.sign).foregroundStyle(color)
-                                Text(verbatim: row.content).textSelection(.enabled)
-                            }.reading(code: true).padding(3).frame(maxWidth: .infinity, alignment: .leading).background(
-                                color.opacity(0.12))
-                        }
+                        ForEach(lines) { row in ChangeRow(row: row) }
                     }
                 } else if loaded {
                     Text("改动较大，请切换到原文件或修改后查看全文。").foregroundStyle(Color.subtext)

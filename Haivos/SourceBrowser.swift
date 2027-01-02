@@ -94,6 +94,7 @@ private struct SourceViewer: View {
     let root: String
     let path: String
     var line = 0
+    var reference: ProjectReference?
     @Environment(Session.self) private var session
     @State private var file: SourceFile?
     @State private var draft = ""
@@ -120,7 +121,7 @@ private struct SourceViewer: View {
                 } else if file.text.isEmpty {
                     StatePanel(title: "空文件", detail: "", symbol: "doc")
                 } else {
-                    SourceText(text: file.text, line: line)
+                    SourceText(text: file.text, line: line, reference: reference)
                 }
             } else if !busy && !error.isEmpty {
                 Button("重新读取") { Task { await load() } }.glassButton().padding(.horizontal)
@@ -139,6 +140,8 @@ private struct SourceViewer: View {
                     HeaderControl(placement: .confirmationAction, text: true) {
                         Button("保存") { Task { await save() } }.disabled(!changed || busy)
                     }
+                } else if let file, reference != nil {
+                    HeaderControl(placement: .topBarTrailing) { CopyControl(value: file.text, label: "复制文件内容") }
                 } else if let file, file.reason.isEmpty {
                     HeaderControl(placement: .topBarTrailing, text: true) {
                         Button("编辑") {
@@ -204,10 +207,20 @@ private struct SourceViewer: View {
 }
 
 private struct SourceText: View {
-    let text: String
+    let lines: [String]
     let line: Int
+    let end: Int
+    let missing: Bool
+    init(text: String, line: Int, reference: ProjectReference?) {
+        let parts = text.components(separatedBy: "\n")
+        lines = parts
+        let start = reference?.location(in: parts) ?? line
+        self.line = start
+        end = max(start, reference?.end ?? 0)
+        missing = start > parts.count || (start == 0 && !(reference?.heading ?? "").isEmpty)
+    }
     var body: some View {
-        let lines = text.components(separatedBy: "\n")
+        if missing { Text("未找到引用位置，已显示完整文件。").font(.footnote).foregroundStyle(Color.quiet) }
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
@@ -217,12 +230,108 @@ private struct SourceText: View {
                                 minWidth: 34, alignment: .trailing)
                             Text(verbatim: lines[i]).reading(code: true).textSelection(.enabled)
                         }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(i + 1 == line ? Color.yellow.opacity(0.18) : Color.clear)
+                            .background(i + 1 >= line && i + 1 <= end ? Color.yellow.opacity(0.18) : Color.clear)
                     }
                 }.padding(.trailing)
             }.background { GlassCanvas(context: .reading) }.onAppear {
                 if line > 0 && line <= lines.count { proxy.scrollTo(line - 1, anchor: .center) }
             }
+        }
+    }
+}
+
+import SafariServices
+
+private struct ProjectLinksKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var projectLinks: Bool {
+        get { self[ProjectLinksKey.self] }
+        set { self[ProjectLinksKey.self] = newValue }
+    }
+}
+
+private struct ReadingTarget: Identifiable {
+    let id = UUID()
+    let url: URL
+    var file: ProjectReference?
+}
+
+// Keep presentation on the transcript, so consolidating the streaming row
+// into history cannot dismiss a preview or recreate the conversation.
+struct ConversationLinks: ViewModifier {
+    let room: Room
+    @State private var target: ReadingTarget?
+    func body(content: Content) -> some View {
+        let available = room.channel == .cloud && !room.id.isEmpty
+        content.environment(\.projectLinks, available)
+            .environment(\.openURL, OpenURLAction { url in
+                if AnswerLink.webURL(url) {
+                    target = ReadingTarget(url: url)
+                } else if available, url.scheme == nil, let file = ProjectReference(url.absoluteString) {
+                    target = ReadingTarget(url: url, file: file)
+                } else {
+                    return url.scheme?.lowercased() == "mailto" ? .systemAction : .discarded
+                }
+                return .handled
+            })
+            .sheet(item: $target) { item in
+                if let file = item.file {
+                    ReferencedFile(room: room, reference: file)
+                } else {
+                    WebReader(url: item.url).ignoresSafeArea()
+                }
+            }
+            .onChange(of: room.id) { target = nil }
+    }
+}
+
+private struct WebReader: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> SFSafariViewController {
+        SFSafariViewController(url: url)
+    }
+    func updateUIViewController(_ controller: SFSafariViewController, context: Context) {}
+}
+
+private struct ReferencedFile: View {
+    let room: Room
+    let reference: ProjectReference
+    @Environment(Session.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var resolved: String?
+    @State private var error = ""
+    @State private var attempt = 0
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let resolved {
+                    SourceViewer(root: room.desk + "/files", path: resolved, line: reference.line, reference: reference)
+                } else if error.isEmpty {
+                    ProgressView()
+                } else {
+                    VStack(spacing: 12) {
+                        Text(verbatim: reference.path).font(.callout.monospaced()).textSelection(.enabled)
+                        Notice(error)
+                        Button("重试") { attempt += 1 }.glassButton()
+                    }.padding()
+                }
+            }.toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
+            }
+        }.task(id: attempt) {
+            error = ""
+            do {
+                var cwd = ""
+                if reference.path.hasPrefix("/") {
+                    let info = try await session.api.call(room.desk + "/workspace-directories")
+                    cwd = info.cwd.string
+                }
+                guard let path = reference.relative(to: cwd) else { throw Failure("文件不在当前项目目录中。") }
+                resolved = path
+            } catch { self.error = error.localizedDescription }
         }
     }
 }

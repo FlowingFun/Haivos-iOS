@@ -59,6 +59,23 @@ struct ReviewLine: Identifiable, Sendable {
     let id: Int
     let sign: String
     let content: String
+    var number = 0
+
+    static func recorded(_ hunks: [JSON]) -> [Self] {
+        var rows = [Self]()
+        for hunk in hunks {
+            let lines = hunk.lines.items
+            guard !lines.isEmpty else { continue }
+            if !rows.isEmpty { rows.append(Self(id: rows.count, sign: "⋯", content: "")) }
+            for item in lines {
+                let deleted = item.type.string == "del"
+                rows.append(Self(id: rows.count, sign: deleted ? "−" : item.type.string == "add" ? "+" : " ",
+                                 content: item.text.string, number: deleted ? item.old.number : item.new.number))
+            }
+        }
+        return rows
+    }
+
     static func comparison(_ original: String, _ modified: String) async -> [Self]? {
         guard original.utf8.count + modified.utf8.count <= 180_000 else { return nil }
         let a = original.components(separatedBy: "\n")
@@ -81,14 +98,14 @@ struct ReviewLine: Identifiable, Sendable {
         var j = 0
         while i < a.count || j < b.count {
             if removed.contains(i) {
-                output.append(Self(id: output.count, sign: "−", content: a[i]))
+                output.append(Self(id: output.count, sign: "−", content: a[i], number: i + 1))
                 i += 1
             } else if added.contains(j) {
-                output.append(Self(id: output.count, sign: "+", content: b[j]))
+                output.append(Self(id: output.count, sign: "+", content: b[j], number: j + 1))
                 j += 1
             } else {
                 guard i < a.count, j < b.count else { return nil }
-                output.append(Self(id: output.count, sign: " ", content: a[i]))
+                output.append(Self(id: output.count, sign: " ", content: a[i], number: i + 1))
                 i += 1
                 j += 1
             }
@@ -359,5 +376,60 @@ enum RecentStackGesture {
         let predicted = (y + 0.15 * velocity) * direction
         // Either direction travels a quarter of the reveal distance before settling.
         return predicted >= 32
+    }
+}
+
+// Never pass a message target to the device filesystem. Only the conversation's
+// workspace API can resolve it, and only after a user opens the reference.
+struct ProjectReference: Equatable {
+    let path: String
+    var line = 0
+    var end = 0
+    var heading = ""
+
+    init?(_ target: String) {
+        let parts = target.trimmed.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)
+        guard let first = parts.first, !first.contains("?"), var name = first.removingPercentEncoding,
+              !name.isEmpty, !name.hasPrefix("//"), !name.hasPrefix("~"), !name.contains("\\"),
+              name.rangeOfCharacter(from: .controlCharacters) == nil else { return nil }
+        if parts.count == 2 {
+            guard let hash = parts[1].removingPercentEncoding else { return nil }
+            if let match = hash.uppercased().wholeMatch(of: #/L([0-9]+)(?:C[1-9][0-9]*)?(?:-L([0-9]+)(?:C[1-9][0-9]*)?)?/#) {
+                guard let start = Int(match.1), start > 0, let last = Int(match.2 ?? match.1), last >= start else { return nil }
+                line = start
+                end = last
+            } else { heading = hash }
+        }
+        if line == 0, let match = name.wholeMatch(of: #/([^:]+):([0-9]+)(?::[1-9][0-9]*)?/#) {
+            guard let start = Int(match.2), start > 0 else { return nil }
+            line = start
+            end = start
+            name = String(match.1)
+        }
+        guard !name.contains(":"), !name.contains("?"), !name.hasSuffix("/"),
+              !name.split(separator: "/").contains("..") else { return nil }
+        while name.hasPrefix("./") { name.removeFirst(2) }
+        guard !name.isEmpty, name != ".", !name.hasPrefix("//") else { return nil }
+        path = name
+    }
+
+    func relative(to cwd: String) -> String? {
+        guard path.hasPrefix("/") else { return path }
+        guard cwd.hasPrefix("/"), cwd != "/" else { return nil }
+        let prefix = cwd.hasSuffix("/") ? cwd : cwd + "/"
+        guard path.hasPrefix(prefix) else { return nil }
+        return String(path.dropFirst(prefix.count))
+    }
+
+    func location(in lines: [String]) -> Int {
+        guard line == 0, !heading.isEmpty else { return line }
+        for (index, item) in lines.enumerated() {
+            let title = item.drop(while: { $0 == "#" })
+            guard title.count < item.count, title.first == " " else { continue }
+            let slug = String(title).trimmed.lowercased().replacing(#/[^\p{L}\p{M}\p{N}\s_-]/#, with: "")
+                .replacing(#/\s/#, with: "-")
+            if slug == heading.lowercased() { return index + 1 }
+        }
+        return 0
     }
 }

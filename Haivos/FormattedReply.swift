@@ -360,6 +360,11 @@ private struct CodeViewer: View {
 // A growing list or table invalidates its block, but the finished cells keep
 // their parsed attributed strings and formula views.
 private struct ReplyInline: View, Equatable {
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.source == rhs.source && lhs.compact == rhs.compact && lhs.level == rhs.level &&
+            lhs.cell == rhs.cell && lhs.bold == rhs.bold && lhs.type == rhs.type
+    }
+    @Environment(\.projectLinks) private var projectLinks
     let source: String
     let compact: Bool
     let level: Int
@@ -381,12 +386,28 @@ private struct ReplyInline: View, Equatable {
               var parsed = try? AttributedString(
                 markdown: value, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))
         else { return Text(verbatim: value) }
+        if value.contains("filecite") {
+            // Work on parsed text so code spans and existing links stay literal.
+            for run in parsed.runs.reversed() where run.link == nil && run.inlinePresentationIntent?.contains(.code) != true {
+                let raw = String(parsed[run.range].characters)
+                for match in raw.matches(of: #/filecite([^\n]+)/#).reversed() {
+                    let target = String(match.1).trimmed
+                    let start = parsed.characters.index(run.range.lowerBound, offsetBy: raw.distance(from: raw.startIndex, to: match.range.lowerBound))
+                    let end = parsed.characters.index(start, offsetBy: match.0.count)
+                    var label = AttributedString(target, attributes: run.attributes)
+                    if projectLinks, ProjectReference(target) != nil { label.link = URL(string: target) }
+                    parsed.replaceSubrange(start..<end, with: label)
+                }
+            }
+        }
         for run in parsed.runs {
             if run.inlinePresentationIntent?.contains(.code) == true {
                 parsed[run.range].backgroundColor = Color.ink.opacity(0.075)
                 parsed[run.range].font = Font.system(size: points * ReplyTypography.inlineRatio, design: .monospaced)
-            } else if let url = run.link {
-                if AnswerLink.webURL(url) || url.scheme?.lowercased() == "mailto" {
+            }
+            if let url = run.link {
+                if AnswerLink.webURL(url) || url.scheme?.lowercased() == "mailto" ||
+                    (projectLinks && url.scheme == nil && ProjectReference(url.absoluteString) != nil) {
                     parsed[run.range].foregroundColor = Color.referenceLink
                     parsed[run.range].underlineStyle = .single
                 } else {

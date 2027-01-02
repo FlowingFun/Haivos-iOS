@@ -106,7 +106,7 @@
                     case "models", "modelsOpen", "modelsDark": PushedPreview(page: page) { ModelDirectory() }
                     case "keyboard":
                         PushedPreview(page: page) { Chat(room: Room(channel: .cloud), initial: "请帮我梳理这周的工作安排") }
-                    case "photoGroup", "answerCompare", "answerFlow", "answerProgram", "questions", "questionsDark", "questionsLarge", "questionsPermission", "questionsPermissionDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
+                    case "fileReview", "photoGroup", "answerCompare", "answerFlow", "answerProgram", "questions", "questionsDark", "questionsLarge", "questionsPermission", "questionsPermissionDark", "agentOpen", "agent", "agentDark", "richReply", "richReplyDark", "richReplyLarge", "long", "historyStart", "historyAdded", "streamPreview", "search", "quote", "send", "sendDark", "sendAccent", "access", "compactDraft", "stopping", "stopExpanded", "emptyExpanded":
                         PushedPreview(page: page) {
                             Chat(room: Room(channel: .cloud, id: "1", title: "梳理本周发布计划", context: "移动端"))
                         }
@@ -365,6 +365,22 @@
 
         static func sample(_ path: String) throws -> JSON {
             switch path {
+            case "/haivos/conversations/1/files/document?path=Views%2FToolbar.swift":
+                let code = """
+                    import SwiftUI
+
+                    struct Toolbar: View {
+                        let spacing = 8
+
+                        var body: some View {
+                            HStack(spacing: spacing) {
+                                Text("工具栏")
+                            }
+                        }
+                    }
+                    """
+                return JSON(["path": "Views/Toolbar.swift", "workspace_key": "demo", "version": "1",
+                             "newline": "lf", "text": code])
             case "/haivos/conversations":
                 if let scene = ProcessInfo.processInfo.environment["GALLERY"], scene.hasPrefix("stackCards") {
                     let stamp = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-59 * 60))
@@ -550,15 +566,23 @@
                     rows = earlier + rows
                 }
                 let page = ProcessInfo.processInfo.environment["GALLERY"] ?? ""
-                if page == "activityOpenDiff" {
-                    let lines = [["type": "del", "text": "let spacing = 4"], ["type": "add", "text": "let spacing = 8"]]
-                    let diff: Fields = ["file_path": "Views/Toolbar.swift", "additions": 1, "deletions": 1,
-                                        "hunks": [["lines": lines]]]
+                if page == "activityOpenDiff" || page == "fileReview" {
+                    let lines: [Fields] = [
+                        ["type": "context", "new": 3, "text": "struct Toolbar: View {"],
+                        ["type": "del", "old": 4, "text": "    let spacing = 4"],
+                        ["type": "add", "new": 4, "text": "    let spacing = 8"]
+                    ]
+                    let later: [Fields] = [
+                        ["type": "del", "old": 7, "text": "        HStack {"],
+                        ["type": "add", "new": 7, "text": "        HStack(spacing: spacing) {"]
+                    ]
+                    let diff: Fields = ["file_path": "Views/Toolbar.swift", "additions": 2, "deletions": 2,
+                                        "hunks": [["lines": lines], ["lines": later]]]
                     rows = [
                         ["message_id": "a", "display_type": "user", "data": ["content": "调整工具栏按钮间距"]],
                         ["message_id": "hint", "display_type": "commentary", "data": ["content": "正在核对工具栏布局。"]],
                         ["message_id": "b", "display_type": "tool_call", "data": ["tool_name": "更新工具栏", "result": "完成", "diff": diff] as Fields],
-                        ["message_id": "c", "display_type": "assistant", "data": ["content": "按钮间距已从 4 点调到 8 点。"]]
+                        ["message_id": "c", "display_type": "assistant", "data": ["content": "按钮间距已从 4 点调到 8 点。查看 [工具栏实现](Views/Toolbar.swift#L4-L7)。"]]
                     ]
                 }
                 if page == "photoGroup" {

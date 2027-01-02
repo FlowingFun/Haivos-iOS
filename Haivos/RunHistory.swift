@@ -178,6 +178,6 @@ struct ExecutionTranscript: View {
             if !model.warning.isEmpty { Notice(model.warning) }
             TranscriptRows(lines: Line.historyPage(page.messages.items), model: model, inspection: true)
             if page.messages.items.isEmpty { StatePanel(title: "暂时没有记录", detail: "下拉刷新以查看最新进展。", symbol: "clock") }
-        }.navigationTitle("执行过程").task { model.configure(session.api, account: nil) }
+        }.modifier(ConversationLinks(room: model.room)).navigationTitle("执行过程").task { model.configure(session.api, account: nil) }
     }
 }

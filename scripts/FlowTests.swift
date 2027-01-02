@@ -1651,6 +1651,14 @@ import Foundation
         let snapshot: Fields = [
             "workspace_key": "abc", "version": "one", "path": "a.txt", "text": "\u{feff}a\r\nb", "newline": "crlf",
         ]
+        let projectLink = ProjectReference("./Sources/Foo%20Bar.swift#L13C2-L15")
+        precondition(projectLink?.path == "Sources/Foo Bar.swift" && projectLink?.line == 13 && projectLink?.end == 15)
+        precondition(ProjectReference("/work/a.swift:2:4")?.relative(to: "/work") == "a.swift")
+        precondition(ProjectReference("/work-other/a.swift")?.relative(to: "/work") == nil)
+        precondition(ProjectReference("a.md#中文-标题")?.location(in: ["# 其他", "## 中文 标题！"]) == 2)
+        for invalid in ["//host/path", "https://host", "file:///tmp/x", "./%2e%2e/a", "x%00", "a#L0", "a#L9-L3", "#top", "javascript:run"] {
+            precondition(ProjectReference(invalid) == nil)
+        }
         let source = try SourceFile(JSON(snapshot), path: "a.txt")
         precondition(source.text == "a\nb")
         let change = JSON(try source.save(source.text + "\nc"))
@@ -1665,6 +1673,12 @@ import Foundation
         precondition(FileChange.allCases.filter { $0.contains(unknown) } == [.untracked])
         let both = JSON(["index": "A", "worktree": "M"])
         precondition(FileChange.allCases.filter { $0.contains(both) } == [.unstaged, .staged])
+        let recorded = ReviewLine.recorded([
+            JSON(["lines": [["type": "del", "text": "    old", "old": 15] as Fields]]),
+            JSON(["lines": [["type": "add", "text": "", "new": 32] as Fields]])
+        ])
+        precondition(recorded.map(\.number) == [15, 0, 32] && recorded.map(\.sign) == ["−", "⋯", "+"])
+        precondition(recorded[0].content == "    old" && recorded[2].content.isEmpty)
         let comparison = await ReviewLine.comparison("a\nb\nc", "a\nd\nc\ne")
         precondition(comparison?.filter { $0.sign == "−" }.map(\.content) == ["b"])
         precondition(comparison?.filter { $0.sign == "+" }.map(\.content) == ["d", "e"])
